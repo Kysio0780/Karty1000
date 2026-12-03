@@ -1,0 +1,675 @@
+export type Suit = "spades" | "hearts" | "clubs" | "diamonds";
+export type Rank = "9" | "J" | "Q" | "K" | "10" | "A";
+export type Phase =
+  | "bidding"
+  | "talon"
+  | "exchange"
+  | "contract"
+  | "playing"
+  | "trickEnd"
+  | "roundEnd"
+  | "gameOver";
+
+export interface Card {
+  id: string;
+  suit: Suit;
+  rank: Rank;
+}
+
+export interface Play {
+  player: number;
+  card: Card;
+}
+
+export interface GameEvent {
+  id: number;
+  text: string;
+  kind: "info" | "bid" | "meld" | "trick";
+  round: number;
+}
+
+export interface RoundResult {
+  points: number[];
+  changes: number[];
+  fulfilled: boolean;
+}
+
+export interface GameState {
+  version: 1;
+  gameId: string;
+  playerNames: string[];
+  phase: Phase;
+  hands: Card[][];
+  talon: Card[];
+  revealedTalon: Card[];
+  dealer: number;
+  turn: number;
+  bidder: number;
+  bid: number;
+  passed: boolean[];
+  trump: Suit | null;
+  melded: Suit[][];
+  trick: Play[];
+  lastTrick: Play[];
+  trickWinner: number | null;
+  roundPoints: number[];
+  tricksWon: number[];
+  scores: number[];
+  round: number;
+  log: GameEvent[];
+  eventId: number;
+  result: RoundResult | null;
+  winner: number | null;
+}
+
+export type GameAction =
+  | { type: "BID"; player: number; amount: number }
+  | { type: "PASS"; player: number }
+  | { type: "TAKE_TALON"; player: number }
+  | { type: "EXCHANGE"; player: number; cards: string[] }
+  | { type: "DECLARE"; player: number; amount: number }
+  | { type: "PLAY"; player: number; cardId: string }
+  | { type: "COLLECT" }
+  | { type: "NEXT_ROUND" };
+
+export const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
+export const RANKS: Rank[] = ["9", "J", "Q", "K", "10", "A"];
+export const NAMES = ["Ty", "Marek", "Anna"];
+export const AI_NAMES = [
+  "Marek",
+  "Anna",
+  "Kuba",
+  "Zofia",
+  "Piotr",
+  "Ewa",
+  "Tomek",
+  "Alicja",
+  "Bartek",
+  "Magda",
+  "Paweł",
+  "Julia",
+];
+
+function createPlayerNames(playerName: string, random: () => number): string[] {
+  const humanName = playerName.trim().slice(0, 24) || NAMES[0];
+  const normalize = (name: string) => name.trim().toLocaleLowerCase("pl");
+  const available = AI_NAMES.filter(
+    (name) => normalize(name) !== normalize(humanName),
+  );
+  for (let i = available.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [available[i], available[j]] = [available[j], available[i]];
+  }
+  return [humanName, available[0], available[1]];
+}
+
+export const SUIT_NAMES: Record<Suit, string> = {
+  spades: "pik",
+  hearts: "kier",
+  clubs: "trefl",
+  diamonds: "karo",
+};
+export const RANK_NAMES: Record<Rank, string> = {
+  "9": "Dziewiątka",
+  J: "Walet",
+  Q: "Dama",
+  K: "Król",
+  "10": "Dziesiątka",
+  A: "As",
+};
+export const CARD_POINTS: Record<Rank, number> = {
+  "9": 0,
+  J: 2,
+  Q: 3,
+  K: 4,
+  "10": 10,
+  A: 11,
+};
+export const MELD_POINTS: Record<Suit, number> = {
+  spades: 40,
+  clubs: 60,
+  diamonds: 80,
+  hearts: 100,
+};
+
+export function cardLabel(card: Card) {
+  return `${RANK_NAMES[card.rank]} ${SUIT_NAMES[card.suit]}`;
+}
+
+export function cardImage(card: Card) {
+  const rank = {
+    A: "ace",
+    K: "king",
+    Q: "queen",
+    J: "jack",
+    "10": "10",
+    "9": "9",
+  }[card.rank];
+  return `${import.meta.env.BASE_URL}cards/${rank}_of_${card.suit}.webp`;
+}
+
+export function createDeck(): Card[] {
+  return SUITS.flatMap((suit) =>
+    RANKS.map((rank) => ({ id: `${suit}-${rank}`, suit, rank })),
+  );
+}
+
+export function sortHand(cards: Card[]): Card[] {
+  return [...cards].sort(
+    (a, b) =>
+      SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit) ||
+      RANKS.indexOf(b.rank) - RANKS.indexOf(a.rank),
+  );
+}
+
+export function marriages(hand: Card[]): Suit[] {
+  return SUITS.filter(
+    (suit) =>
+      hand.some((c) => c.suit === suit && c.rank === "K") &&
+      hand.some((c) => c.suit === suit && c.rank === "Q"),
+  );
+}
+
+export function maxBid(hand: Card[]): number {
+  return Math.min(
+    360,
+    120 + marriages(hand).reduce((total, suit) => total + MELD_POINTS[suit], 0),
+  );
+}
+
+function addEvent(
+  state: GameState,
+  text: string,
+  kind: GameEvent["kind"] = "info",
+) {
+  state.eventId += 1;
+  state.log = [
+    ...state.log,
+    { id: state.eventId, text, kind, round: state.round },
+  ].slice(-100);
+}
+
+function deal(
+  round: number,
+  dealer: number,
+  scores: number[],
+  gameId: string,
+  playerNames: string[],
+  random = Math.random,
+): GameState {
+  const deck = createDeck();
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  const first = (dealer + 1) % 3;
+  const state: GameState = {
+    version: 1,
+    gameId,
+    playerNames: [...playerNames],
+    phase: "bidding",
+    hands: [
+      sortHand(deck.slice(0, 7)),
+      sortHand(deck.slice(7, 14)),
+      sortHand(deck.slice(14, 21)),
+    ],
+    talon: deck.slice(21),
+    revealedTalon: [],
+    dealer,
+    turn: (first + 1) % 3,
+    bidder: first,
+    bid: 100,
+    passed: [false, false, false],
+    trump: null,
+    melded: [[], [], []],
+    trick: [],
+    lastTrick: [],
+    trickWinner: null,
+    roundPoints: [0, 0, 0],
+    tricksWon: [0, 0, 0],
+    scores: [...scores],
+    round,
+    log: [],
+    eventId: 0,
+    result: null,
+    winner: null,
+  };
+  addEvent(state, `Rozdanie ${round}. Każdy otrzymuje 7 kart.`);
+  addEvent(state, `${state.playerNames[first]}: obowiązkowe 100 pkt.`, "bid");
+  return state;
+}
+
+export function createGame(
+  random = Math.random,
+  playerName = NAMES[0],
+): GameState {
+  return deal(
+    1,
+    1,
+    [0, 0, 0],
+    `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    createPlayerNames(playerName, random),
+    random,
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isPlayer(value: unknown): value is number {
+  return Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 2;
+}
+
+function isCard(value: unknown): value is Card {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    SUITS.includes(value.suit as Suit) &&
+    RANKS.includes(value.rank as Rank)
+  );
+}
+
+function isPlay(value: unknown): value is Play {
+  return isRecord(value) && isPlayer(value.player) && isCard(value.card);
+}
+
+function isCardArray(value: unknown): value is Card[] {
+  return Array.isArray(value) && value.every(isCard);
+}
+
+function isScoreArray(value: unknown): value is number[] {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every((score) => typeof score === "number" && Number.isFinite(score))
+  );
+}
+
+export function isGameState(value: unknown): value is GameState {
+  if (!isRecord(value)) return false;
+  const validResult =
+    value.result === null ||
+    (isRecord(value.result) &&
+      isScoreArray(value.result.points) &&
+      isScoreArray(value.result.changes) &&
+      typeof value.result.fulfilled === "boolean");
+  return (
+    value.version === 1 &&
+    typeof value.gameId === "string" &&
+    Array.isArray(value.playerNames) &&
+    value.playerNames.length === 3 &&
+    value.playerNames.every(
+      (name) => typeof name === "string" && name.trim().length > 0,
+    ) &&
+    [
+      "bidding",
+      "talon",
+      "exchange",
+      "contract",
+      "playing",
+      "trickEnd",
+      "roundEnd",
+      "gameOver",
+    ].includes(value.phase as string) &&
+    Array.isArray(value.hands) &&
+    value.hands.length === 3 &&
+    value.hands.every(isCardArray) &&
+    isCardArray(value.talon) &&
+    isCardArray(value.revealedTalon) &&
+    isPlayer(value.dealer) &&
+    isPlayer(value.turn) &&
+    isPlayer(value.bidder) &&
+    typeof value.bid === "number" &&
+    Number.isFinite(value.bid) &&
+    Array.isArray(value.passed) &&
+    value.passed.length === 3 &&
+    value.passed.every((passed) => typeof passed === "boolean") &&
+    (value.trump === null || SUITS.includes(value.trump as Suit)) &&
+    Array.isArray(value.melded) &&
+    value.melded.length === 3 &&
+    value.melded.every(
+      (suits) =>
+        Array.isArray(suits) &&
+        suits.every((suit) => SUITS.includes(suit as Suit)),
+    ) &&
+    Array.isArray(value.trick) &&
+    value.trick.every(isPlay) &&
+    Array.isArray(value.lastTrick) &&
+    value.lastTrick.every(isPlay) &&
+    (value.trickWinner === null || isPlayer(value.trickWinner)) &&
+    isScoreArray(value.roundPoints) &&
+    isScoreArray(value.tricksWon) &&
+    isScoreArray(value.scores) &&
+    Number.isInteger(value.round) &&
+    Number(value.round) >= 1 &&
+    Array.isArray(value.log) &&
+    value.log.every(
+      (event) =>
+        isRecord(event) &&
+        typeof event.id === "number" &&
+        Number.isFinite(event.id) &&
+        typeof event.text === "string" &&
+        ["info", "bid", "meld", "trick"].includes(event.kind as string) &&
+        typeof event.round === "number" &&
+        Number.isFinite(event.round),
+    ) &&
+    typeof value.eventId === "number" &&
+    Number.isFinite(value.eventId) &&
+    validResult &&
+    (value.winner === null || isPlayer(value.winner))
+  );
+}
+
+export function beats(
+  card: Card,
+  other: Card,
+  lead: Suit,
+  trump: Suit | null,
+): boolean {
+  if (card.suit === other.suit)
+    return RANKS.indexOf(card.rank) > RANKS.indexOf(other.rank);
+  if (card.suit === trump) return true;
+  if (other.suit === trump) return false;
+  return card.suit === lead && other.suit !== lead;
+}
+
+export function winningPlay(trick: Play[], trump: Suit | null): Play | null {
+  if (!trick.length) return null;
+  const lead = trick[0].card.suit;
+  return trick.reduce((winner, play) =>
+    beats(play.card, winner.card, lead, trump) ? play : winner,
+  );
+}
+
+export function legalCards(state: GameState, player: number): Card[] {
+  const hand = state.hands[player];
+  if (!state.trick.length) return hand;
+  const lead = state.trick[0].card.suit;
+  const sameSuit = hand.filter((card) => card.suit === lead);
+  const trumps = hand.filter((card) => card.suit === state.trump);
+  const candidates = sameSuit.length ? sameSuit : trumps.length ? trumps : hand;
+  const winner = winningPlay(state.trick, state.trump)!;
+  const higher = candidates.filter((card) =>
+    beats(card, winner.card, lead, state.trump),
+  );
+  return higher.length ? higher : candidates;
+}
+
+function advanceAuction(state: GameState) {
+  if (state.passed.filter((passed) => !passed).length === 1) {
+    state.phase = "talon";
+    state.turn = state.bidder;
+    state.revealedTalon = [...state.talon];
+    addEvent(
+      state,
+      `${state.bidder === 0 ? "Wygrywasz licytację" : `${state.playerNames[state.bidder]} wygrywa licytację`}: ${state.bid} pkt.`,
+    );
+    return;
+  }
+  do {
+    state.turn = (state.turn + 1) % 3;
+  } while (state.passed[state.turn]);
+}
+
+function finishRound(state: GameState) {
+  const fulfilled = state.roundPoints[state.bidder] >= state.bid;
+  const changes = state.roundPoints.map((points, player) => {
+    if (player === state.bidder) return fulfilled ? state.bid : -state.bid;
+    return state.scores[player] >= 800 ? 0 : Math.round(points / 10) * 10;
+  });
+  state.scores = state.scores.map((score, player) => score + changes[player]);
+  state.result = { points: [...state.roundPoints], changes, fulfilled };
+  const contenders = [0, 1, 2].filter((player) => state.scores[player] >= 1000);
+  state.winner = contenders.includes(state.bidder)
+    ? state.bidder
+    : (contenders.sort((a, b) => state.scores[b] - state.scores[a])[0] ?? null);
+  state.phase = state.winner === null ? "roundEnd" : "gameOver";
+  addEvent(
+    state,
+    `${state.playerNames[state.bidder]}: ${fulfilled ? "kontrakt wykonany" : "kontrakt niewykonany"} (${state.roundPoints[state.bidder]}/${state.bid} pkt).`,
+  );
+}
+
+export function gameReducer(
+  previous: GameState,
+  action: GameAction,
+): GameState {
+  // A cloned snapshot keeps reducer updates and persisted games fully independent.
+  const state: GameState = structuredClone(previous);
+  if ("player" in action && state.turn !== action.player) return previous;
+
+  switch (action.type) {
+    case "BID": {
+      if (
+        state.phase !== "bidding" ||
+        !Number.isFinite(action.amount) ||
+        action.amount < state.bid + 10 ||
+        action.amount % 10 ||
+        action.amount > maxBid(state.hands[action.player])
+      )
+        return previous;
+      state.bid = action.amount;
+      state.bidder = action.player;
+      addEvent(state, `${state.playerNames[action.player]}: ${action.amount} pkt.`, "bid");
+      advanceAuction(state);
+      return state;
+    }
+    case "PASS": {
+      if (
+        state.phase !== "bidding" ||
+        state.passed[action.player] ||
+        action.player === state.bidder
+      )
+        return previous;
+      state.passed[action.player] = true;
+      addEvent(state, `${state.playerNames[action.player]}: pas.`, "bid");
+      advanceAuction(state);
+      return state;
+    }
+    case "TAKE_TALON": {
+      if (state.phase !== "talon" || action.player !== state.bidder)
+        return previous;
+      state.hands[action.player] = sortHand([
+        ...state.hands[action.player],
+        ...state.talon,
+      ]);
+      state.talon = [];
+      state.phase = "exchange";
+      addEvent(
+        state,
+        action.player === 0
+          ? "Zabierasz musik."
+          : `${state.playerNames[action.player]} zabiera musik.`,
+      );
+      return state;
+    }
+    case "EXCHANGE": {
+      if (
+        state.phase !== "exchange" ||
+        new Set(action.cards).size !== 2 ||
+        action.cards.length !== 2
+      )
+        return previous;
+      if (
+        !action.cards.every((id) =>
+          state.hands[action.player].some((card) => card.id === id),
+        )
+      )
+        return previous;
+      action.cards.forEach((id, index) => {
+        const card = state.hands[action.player].find((card) => card.id === id)!;
+        const recipient = (action.player + index + 1) % 3;
+        state.hands[recipient] = sortHand([...state.hands[recipient], card]);
+        state.hands[action.player] = state.hands[action.player].filter(
+          (c) => c.id !== id,
+        );
+      });
+      state.phase = "contract";
+      addEvent(state, "Każdy gracz ma teraz po 8 kart.");
+      return state;
+    }
+    case "DECLARE": {
+      if (
+        state.phase !== "contract" ||
+        !Number.isFinite(action.amount) ||
+        action.amount < state.bid ||
+        action.amount % 10 ||
+        action.amount > Math.max(state.bid, maxBid(state.hands[action.player]))
+      )
+        return previous;
+      state.bid = action.amount;
+      state.phase = "playing";
+      addEvent(
+        state,
+        `${state.playerNames[action.player]}: gram za ${action.amount} pkt.`,
+        "bid",
+      );
+      return state;
+    }
+    case "PLAY": {
+      if (
+        state.phase !== "playing" ||
+        !legalCards(state, action.player).some(
+          (card) => card.id === action.cardId,
+        )
+      )
+        return previous;
+      const card = state.hands[action.player].find(
+        (card) => card.id === action.cardId,
+      )!;
+      const canMeld =
+        !state.trick.length &&
+        (card.rank === "K" || card.rank === "Q") &&
+        marriages(state.hands[action.player]).includes(card.suit) &&
+        !state.melded[action.player].includes(card.suit);
+      if (canMeld) {
+        state.melded[action.player].push(card.suit);
+        state.trump = card.suit;
+        state.roundPoints[action.player] += MELD_POINTS[card.suit];
+        addEvent(
+          state,
+          `${state.playerNames[action.player]}: meldunek ${SUIT_NAMES[card.suit]}! +${MELD_POINTS[card.suit]} pkt.`,
+          "meld",
+        );
+      }
+      state.hands[action.player] = state.hands[action.player].filter(
+        (c) => c.id !== card.id,
+      );
+      state.trick.push({ card, player: action.player });
+      if (state.trick.length === 3) {
+        state.trickWinner = winningPlay(state.trick, state.trump)!.player;
+        state.phase = "trickEnd";
+        const points = state.trick.reduce(
+          (total, play) => total + CARD_POINTS[play.card.rank],
+          0,
+        );
+        addEvent(
+          state,
+          `${state.playerNames[state.trickWinner]}: lewa za ${points} pkt.`,
+          "trick",
+        );
+      } else {
+        state.turn = (state.turn + 1) % 3;
+      }
+      return state;
+    }
+    case "COLLECT": {
+      if (state.phase !== "trickEnd" || state.trickWinner === null)
+        return previous;
+      state.roundPoints[state.trickWinner] += state.trick.reduce(
+        (sum, play) => sum + CARD_POINTS[play.card.rank],
+        0,
+      );
+      state.tricksWon[state.trickWinner] += 1;
+      state.turn = state.trickWinner;
+      state.lastTrick = [...state.trick];
+      state.trick = [];
+      state.trickWinner = null;
+      if (state.hands.every((hand) => !hand.length)) finishRound(state);
+      else state.phase = "playing";
+      return state;
+    }
+    case "NEXT_ROUND": {
+      if (state.phase !== "roundEnd") return previous;
+      const next = deal(
+        state.round + 1,
+        (state.dealer + 1) % 3,
+        state.scores,
+        state.gameId,
+        state.playerNames,
+      );
+      next.log = [
+        ...state.log,
+        ...next.log.map((event) => ({
+          ...event,
+          id: event.id + state.eventId,
+        })),
+      ].slice(-100);
+      next.eventId += state.eventId;
+      return next;
+    }
+  }
+}
+
+export function chooseAIAction(state: GameState): GameAction | null {
+  const player = state.turn;
+  const hand = state.hands[player];
+  switch (state.phase) {
+    case "bidding": {
+      const points = hand.reduce(
+        (total, card) => total + CARD_POINTS[card.rank],
+        0,
+      );
+      const meld = marriages(hand).reduce(
+        (total, suit) => total + MELD_POINTS[suit],
+        0,
+      );
+      const aces = hand.filter((card) => card.rank === "A").length;
+      const ceiling = Math.min(
+        maxBid(hand),
+        Math.floor((75 + points * 0.55 + aces * 9 + meld * 0.72) / 10) * 10,
+      );
+      return state.bid + 10 <= ceiling
+        ? { type: "BID", player, amount: state.bid + 10 }
+        : { type: "PASS", player };
+    }
+    case "talon":
+      return { type: "TAKE_TALON", player };
+    case "exchange": {
+      const pairs = marriages(hand);
+      const weight = (card: Card) =>
+        CARD_POINTS[card.rank] +
+        (card.rank === "A" ? 20 : card.rank === "10" ? 14 : 0) +
+        (pairs.includes(card.suit) && ["Q", "K"].includes(card.rank) ? 70 : 0);
+      const cards = [...hand]
+        .sort((a, b) => weight(a) - weight(b))
+        .slice(0, 2)
+        .map((card) => card.id);
+      return { type: "EXCHANGE", player, cards };
+    }
+    case "contract":
+      return { type: "DECLARE", player, amount: state.bid };
+    case "playing": {
+      const cards = legalCards(state, player);
+      if (!cards.length) return null;
+      if (!state.trick.length) {
+        const pairs = marriages(hand)
+          .filter((suit) => !state.melded[player].includes(suit))
+          .sort((a, b) => MELD_POINTS[b] - MELD_POINTS[a]);
+        const meld = cards.find(
+          (card) => card.suit === pairs[0] && card.rank === "Q",
+        );
+        if (meld) return { type: "PLAY", player, cardId: meld.id };
+        const ace = cards.find((card) => card.rank === "A");
+        if (ace) return { type: "PLAY", player, cardId: ace.id };
+      }
+      const card = [...cards].sort(
+        (a, b) => CARD_POINTS[a.rank] - CARD_POINTS[b.rank],
+      )[0];
+      return { type: "PLAY", player, cardId: card.id };
+    }
+    default:
+      return null;
+  }
+}

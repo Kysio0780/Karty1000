@@ -1,0 +1,65 @@
+import { chromium } from "@playwright/test";
+import assert from "node:assert/strict";
+
+const origin = "http://localhost:4173";
+const gameUrl = `${origin}/Karty1000/`;
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const errors: string[] = [];
+const failed: string[] = [];
+page.on("pageerror", (error) => errors.push(error.message));
+page.on("response", (response) => {
+  if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
+});
+
+const response = await page.goto(gameUrl);
+assert.equal(response?.status(), 200);
+await page.evaluate(() => localStorage.clear());
+await page.reload();
+await page.evaluate(() => document.fonts.ready);
+await page.fill("#player-name", "Pages Tester");
+await page.locator("#player-name").press("Enter");
+await page.getByRole("button", { name: "Licytuj 110", exact: true }).waitFor();
+assert.equal(await page.locator(".human-hand .playing-card").count(), 7);
+await page.waitForFunction(() =>
+  Array.from(document.querySelectorAll(".human-hand img")).every(
+    (image) =>
+      (image as HTMLImageElement).complete &&
+      (image as HTMLImageElement).naturalWidth > 0,
+  ),
+);
+assert.equal(
+  await page.locator(".human-hand img").evaluateAll((images) =>
+    images.every(
+      (image) =>
+        (image as HTMLImageElement).complete &&
+        (image as HTMLImageElement).naturalWidth > 0,
+    ),
+  ),
+  true,
+);
+assert.equal(await page.evaluate(() => document.fonts.check('16px "DM Sans"')), true);
+await page.getByRole("button", { name: "Licytuj 110", exact: true }).click();
+await page.waitForTimeout(400);
+assert.ok(await page.locator(".game-table > .action-buttons").isVisible());
+await page.screenshot({ path: "artifacts/pages-preview.png", fullPage: true });
+
+for (const asset of [
+  "favicon.svg",
+  "credits.txt",
+  ".nojekyll",
+  "fonts/dm-sans-400.ttf",
+  "avatars/marek.jpg",
+  "cards/ace_of_spades.webp",
+]) {
+  const assetResponse = await page.request.get(`${gameUrl}${asset}`);
+  assert.equal(assetResponse.status(), 200, `Missing Pages asset: ${asset}`);
+}
+assert.deepEqual(failed, [], "No failed requests under /Karty1000/");
+assert.deepEqual(errors, [], "No browser errors under /Karty1000/");
+
+const rootPage = await browser.newPage();
+const rootResponse = await rootPage.goto(`${origin}/`);
+console.log(`Preview root: HTTP ${rootResponse?.status()}, final URL: ${rootPage.url()}`);
+await browser.close();
+console.log("GitHub Pages preview passed: game, controls, fonts, cards, avatars, favicon and public files load under /Karty1000/ without 404s.");

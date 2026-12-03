@@ -1,0 +1,13 @@
+Playing card artwork: Vector Playing Cards, public-domain artwork by Byron Knoll.
+Source: https://github.com/hayeah/playing-cards-assets
+
+Marek portrait: Anna Keibalo, Pexels.
+https://www.pexels.com/photo/portrait-of-a-man-wearing-a-cap-at-sunset-17743348/
+Anna portrait: Elka Elias, Pexels.
+https://www.pexels.com/photo/portrait-of-smiling-woman-in-denim-jacket-at-night-39598425/
+
+Fonts: DM Sans (Colophon Foundry) and Libre Caslon Display (Impallari Type),
+distributed under the SIL Open Font License through Google Fonts.
+
+Rules reference: https://www.kurnik.pl/tysiac/zasady.phtml
+This implementation uses a three-player variant without bombs or redeals.

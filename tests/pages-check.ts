@@ -1,8 +1,9 @@
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 
-const origin = "http://localhost:4173";
-const gameUrl = `${origin}/Karty1000/`;
+const gameUrl = process.env.PAGES_URL ?? "http://localhost:4173/Karty1000/";
+const origin = new URL(gameUrl).origin;
+console.log(`Pages check: ${gameUrl}`);
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const errors: string[] = [];
@@ -49,12 +50,18 @@ for (const asset of [
   "credits.txt",
   ".nojekyll",
   "fonts/dm-sans-400.ttf",
-  "avatars/marek.jpg",
+  "avatars/marek.svg",
   "cards/ace_of_spades.webp",
 ]) {
   const assetResponse = await page.request.get(`${gameUrl}${asset}`);
   assert.equal(assetResponse.status(), 200, `Missing Pages asset: ${asset}`);
 }
+const avatarResponse = await page.request.get(`${gameUrl}avatars/marek.svg`);
+assert.match(
+  avatarResponse.headers()["content-type"] ?? "",
+  /image\/svg\+xml/,
+  "Avatar must be served as SVG, not the index.html fallback",
+);
 assert.deepEqual(failed, [], "No failed requests under /Karty1000/");
 assert.deepEqual(errors, [], "No browser errors under /Karty1000/");
 

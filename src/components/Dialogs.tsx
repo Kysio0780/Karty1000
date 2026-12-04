@@ -2,9 +2,11 @@ import { useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
+  Bomb,
   Check,
   Crown,
   RotateCcw,
+  Ruler,
   Volume2,
   Zap,
   Trophy,
@@ -31,6 +33,7 @@ export type DialogKind =
   | "history"
   | "round"
   | "lastTrick"
+  | "bomb"
   | null;
 
 export default function Dialogs({
@@ -43,6 +46,7 @@ export default function Dialogs({
   onNewGame,
   onRequestNewGame,
   onNextRound,
+  onBomb,
   playerName = "",
 }: {
   kind: DialogKind;
@@ -54,6 +58,7 @@ export default function Dialogs({
   onNewGame: (playerName?: string) => void;
   onRequestNewGame: () => void;
   onNextRound: () => void;
+  onBomb: () => void;
   playerName?: string;
 }) {
   const [rulesTab, setRulesTab] = useState<"game" | "points">("game");
@@ -149,7 +154,9 @@ export default function Dialogs({
               </div>
             </section>
             <p className="rules-footnote">
-              W tym wariancie gramy bez bomb i ponownego rozdawania. Przy
+              Grający może rzucić bombę przed pierwszym ruchem: pierwsza
+              bomba w partii jest bez konsekwencji, każda kolejna kosztuje
+              go zadeklarowaną stawkę. Bez ponownego rozdawania. Przy
               jednoczesnym przekroczeniu 1000 pierwszeństwo ma grający, a
               następnie najwyższy wynik.
             </p>
@@ -253,6 +260,33 @@ export default function Dialogs({
               </button>
             ))}
           </div>
+        </div>
+        <div className="setting-row vertical">
+          <div className="setting-label">
+            <Ruler size={20} />
+            <div>
+              <h3>Wielkość kart</h3>
+              <p>Rozmiar Twoich kart na stole</p>
+            </div>
+            <span className="slider-value">
+              {Math.round(settings.cardScale * 100)}%
+            </span>
+          </div>
+          <input
+            type="range"
+            className="card-scale-slider"
+            min={0.8}
+            max={1.2}
+            step={0.05}
+            value={settings.cardScale}
+            aria-label="Wielkość kart"
+            onChange={(event) =>
+              onSettings({
+                ...settings,
+                cardScale: Number(event.target.value),
+              })
+            }
+          />
         </div>
         <p className="settings-note">
           Ustawienia i stan stolika zapisujemy tylko w Twojej przeglądarce.
@@ -388,6 +422,32 @@ export default function Dialogs({
         </div>
       </Modal>
     );
+  if (kind === "bomb")
+    return (
+      <Modal
+        title="Rzucić bombę?"
+        subtitle="Zrezygnujesz z rozdania, zanim zagrasz pierwszą kartę."
+        onClose={onClose}
+      >
+        <p className="settings-note">
+          {game.bombsUsed === 0
+            ? "To pierwsza bomba w tej partii: rozdanie kończy się bez punktów dla nikogo."
+            : `To kolejna bomba w tej partii: kara -${game.bid} pkt dla Ciebie. Przeciwnicy dostają 0 pkt.`}
+        </p>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="button button-outline"
+            onClick={onClose}
+          >
+            Zostaję przy kontrakcie
+          </button>
+          <button type="button" className="button button-gold" onClick={onBomb}>
+            Rzucam bombę <Bomb size={16} />
+          </button>
+        </div>
+      </Modal>
+    );
   if (kind === "lastTrick")
     return (
       <Modal
@@ -410,6 +470,8 @@ export default function Dialogs({
     );
   if (kind === "round" && game.result) {
     const over = game.phase === "gameOver";
+    const bombed = game.result.bombed === true;
+    const bombPenalty = bombed ? game.result.changes[game.bidder] : 0;
     return (
       <Modal
         title={
@@ -417,14 +479,20 @@ export default function Dialogs({
             ? game.winner === 0
               ? "Ten tysiąc należy do Ciebie."
               : `${game.playerNames[game.winner!]} wygrywa tę partię.`
-            : game.result.fulfilled
-              ? "Słowo się rzekło. I udało!"
-              : "Nie każde rozdanie jest nasze."
+            : bombed
+              ? "Rozdanie przerwane bombą."
+              : game.result.fulfilled
+                ? "Słowo się rzekło. I udało!"
+                : "Nie każde rozdanie jest nasze."
         }
         subtitle={
           over
             ? "Dziękujemy za dobrą grę. Masz ochotę na rewanż?"
-            : `Rozdanie ${game.round} zakończone. ${game.playerNames[game.bidder]}: ${game.result.points[game.bidder]} z zadeklarowanych ${game.bid} punktów.`
+            : bombed
+              ? bombPenalty < 0
+                ? `Rozdanie ${game.round} zakończone bombą: ${game.playerNames[game.bidder]} kara ${bombPenalty} pkt, przeciwnicy 0 pkt.`
+                : `Rozdanie ${game.round} zakończone bombą: bez punktów dla nikogo.`
+              : `Rozdanie ${game.round} zakończone. ${game.playerNames[game.bidder]}: ${game.result.points[game.bidder]} z zadeklarowanych ${game.bid} punktów.`
         }
         onClose={onClose}
       >

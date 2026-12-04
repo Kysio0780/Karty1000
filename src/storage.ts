@@ -8,6 +8,7 @@ export const STATS_KEY = "tysiac.stats.v1";
 export interface Settings {
   sound: boolean;
   speed: "slow" | "normal" | "fast";
+  cardScale: number;
 }
 
 export interface Stats {
@@ -19,7 +20,11 @@ export interface Stats {
   lastGame: string;
 }
 
-export const DEFAULT_SETTINGS: Settings = { sound: true, speed: "normal" };
+export const DEFAULT_SETTINGS: Settings = {
+  sound: true,
+  speed: "normal",
+  cardScale: 1,
+};
 export const DEFAULT_STATS: Stats = {
   games: 0,
   wins: 0,
@@ -67,11 +72,23 @@ export function loadGame(): GameState {
     const raw = localStorage.getItem(GAME_KEY);
     if (raw) {
       const saved = JSON.parse(raw) as Partial<GameState>;
+      const trumpPlayer = Number.isInteger(saved.trumpPlayer)
+        ? (saved.trumpPlayer as number)
+        : null;
       const game = {
         ...saved,
         playerNames: Array.isArray(saved.playerNames)
           ? saved.playerNames
           : [readPlayerName() || NAMES[0], NAMES[1], NAMES[2]],
+        trumpPlayer:
+          trumpPlayer !== null && trumpPlayer >= 0 && trumpPlayer <= 2
+            ? trumpPlayer
+            : null,
+        bombsUsed:
+          typeof saved.bombsUsed === "number" &&
+          Number.isFinite(saved.bombsUsed)
+            ? saved.bombsUsed
+            : 0,
       };
       if (isGameState(game)) return game;
     }

@@ -32,6 +32,7 @@ export interface RoundResult {
   points: number[];
   changes: number[];
   fulfilled: boolean;
+  bombed?: boolean;
 }
 
 export interface GameState {
@@ -48,6 +49,7 @@ export interface GameState {
   bid: number;
   passed: boolean[];
   trump: Suit | null;
+  trumpPlayer: number | null;
   melded: Suit[][];
   trick: Play[];
   lastTrick: Play[];
@@ -60,6 +62,7 @@ export interface GameState {
   eventId: number;
   result: RoundResult | null;
   winner: number | null;
+  bombsUsed: number;
 }
 
 export type GameAction =
@@ -70,7 +73,8 @@ export type GameAction =
   | { type: "DECLARE"; player: number; amount: number }
   | { type: "PLAY"; player: number; cardId: string }
   | { type: "COLLECT" }
-  | { type: "NEXT_ROUND" };
+  | { type: "NEXT_ROUND" }
+  | { type: "BOMB"; player: number };
 
 export const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
 export const RANKS: Rank[] = ["9", "J", "Q", "K", "10", "A"];
@@ -221,6 +225,7 @@ function deal(
     bid: 100,
     passed: [false, false, false],
     trump: null,
+    trumpPlayer: null,
     melded: [[], [], []],
     trick: [],
     lastTrick: [],
@@ -233,6 +238,7 @@ function deal(
     eventId: 0,
     result: null,
     winner: null,
+    bombsUsed: 0,
   };
   addEvent(state, `Rozdanie ${round}. Każdy otrzymuje 7 kart.`);
   addEvent(state, `${state.playerNames[first]}: obowiązkowe 100 pkt.`, "bid");
@@ -293,7 +299,9 @@ export function isGameState(value: unknown): value is GameState {
     (isRecord(value.result) &&
       isScoreArray(value.result.points) &&
       isScoreArray(value.result.changes) &&
-      typeof value.result.fulfilled === "boolean");
+      typeof value.result.fulfilled === "boolean" &&
+      (value.result.bombed === undefined ||
+        typeof value.result.bombed === "boolean"));
   return (
     value.version === 1 &&
     typeof value.gameId === "string" &&
@@ -326,6 +334,7 @@ export function isGameState(value: unknown): value is GameState {
     value.passed.length === 3 &&
     value.passed.every((passed) => typeof passed === "boolean") &&
     (value.trump === null || SUITS.includes(value.trump as Suit)) &&
+    (value.trumpPlayer === null || isPlayer(value.trumpPlayer)) &&
     Array.isArray(value.melded) &&
     value.melded.length === 3 &&
     value.melded.every(
@@ -357,7 +366,9 @@ export function isGameState(value: unknown): value is GameState {
     typeof value.eventId === "number" &&
     Number.isFinite(value.eventId) &&
     validResult &&
-    (value.winner === null || isPlayer(value.winner))
+    (value.winner === null || isPlayer(value.winner)) &&
+    typeof value.bombsUsed === "number" &&
+    Number.isFinite(value.bombsUsed)
   );
 }
 
@@ -546,6 +557,7 @@ export function gameReducer(
       if (canMeld) {
         state.melded[action.player].push(card.suit);
         state.trump = card.suit;
+        state.trumpPlayer = action.player;
         state.roundPoints[action.player] += MELD_POINTS[card.suit];
         addEvent(
           state,
@@ -590,6 +602,41 @@ export function gameReducer(
       else state.phase = "playing";
       return state;
     }
+    case "BOMB": {
+      if (
+        !["talon", "exchange", "contract"].includes(state.phase) ||
+        action.player !== state.bidder
+      )
+        return previous;
+      state.bombsUsed += 1;
+      const firstBomb = state.bombsUsed === 1;
+      const changes = [0, 0, 0];
+      if (!firstBomb) changes[action.player] = -state.bid;
+      state.scores = state.scores.map(
+        (score, player) => score + changes[player],
+      );
+      state.result = {
+        points: [...state.roundPoints],
+        changes,
+        fulfilled: false,
+        bombed: true,
+      };
+      const contenders = [0, 1, 2].filter(
+        (player) => state.scores[player] >= 1000,
+      );
+      state.winner = contenders.includes(state.bidder)
+        ? state.bidder
+        : (contenders.sort((a, b) => state.scores[b] - state.scores[a])[0] ??
+          null);
+      state.phase = state.winner === null ? "roundEnd" : "gameOver";
+      addEvent(
+        state,
+        firstBomb
+          ? `${state.playerNames[action.player]} rzuca bombę: rozdanie kończy się bez punktów.`
+          : `${state.playerNames[action.player]} rzuca bombę: kara -${state.bid} pkt, przeciwnicy 0 pkt.`,
+      );
+      return state;
+    }
     case "NEXT_ROUND": {
       if (state.phase !== "roundEnd") return previous;
       const next = deal(
@@ -607,6 +654,7 @@ export function gameReducer(
         })),
       ].slice(-100);
       next.eventId += state.eventId;
+      next.bombsUsed = state.bombsUsed;
       return next;
     }
   }

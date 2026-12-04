@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
+  Bomb,
   Bot,
   ChartNoAxesColumnIncreasing,
   Check,
@@ -24,6 +32,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import {
+  AI_NAMES,
   chooseAIAction,
   createGame,
   gameReducer,
@@ -72,7 +81,7 @@ function Avatar({
         <UserRound size={small ? 17 : 23} strokeWidth={1.5} />
       ) : (
         <img
-          src={`${import.meta.env.BASE_URL}avatars/${avatar || (player === 1 ? "marek" : "anna")}.jpg`}
+          src={`${import.meta.env.BASE_URL}avatars/${avatar || "marek"}.svg`}
           alt=""
         />
       )}
@@ -145,9 +154,27 @@ function PlayerSeat({ player, game }: { player: number; game: GameState }) {
   );
 }
 
+const AVATAR_BY_NAME: Record<string, string> = {
+  marek: "marek",
+  kuba: "kuba",
+  piotr: "piotr",
+  tomek: "tomek",
+  bartek: "bartek",
+  "paweł": "pawel",
+  anna: "anna",
+  zofia: "zofia",
+  ewa: "ewa",
+  alicja: "alicja",
+  magda: "magda",
+  julia: "julia",
+};
+
 function getAvatarForPlayer(name: string): string {
+  const key = name.trim().toLocaleLowerCase("pl");
+  const mapped = AVATAR_BY_NAME[key];
+  if (mapped) return mapped;
   const hash = name.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  return hash % 2 === 0 ? "marek" : "anna";
+  return AI_NAMES[hash % AI_NAMES.length].toLocaleLowerCase("pl").replace("ł", "l");
 }
 
 function BidStepper({
@@ -226,7 +253,6 @@ export default function App() {
   const availableCards = canPlay ? legalCards(game, 0) : [];
   const pairSuits = marriages(game.hands[0]);
   const roundOver = game.phase === "roundEnd" || game.phase === "gameOver";
-  const completedTricks = game.tricksWon.reduce((a, b) => a + b, 0);
   const trickWinnerLabel =
     game.trickWinner === 0
       ? "Bierzesz lewę"
@@ -341,6 +367,10 @@ export default function App() {
     act({ type: "NEXT_ROUND" });
     setDialog(null);
   }
+  function bomb() {
+    act({ type: "BOMB", player: 0 });
+    setDialog(null);
+  }
   function onCardClick(cardId: string) {
     if (canExchange) {
       playSound();
@@ -411,6 +441,10 @@ export default function App() {
     .reverse()
     .filter((event) => event.round === game.round)
     .slice(0, 4);
+  const cardScale = Math.min(1.2, Math.max(0.8, settings.cardScale));
+  const canBomb =
+    game.bidder === 0 &&
+    ["talon", "exchange", "contract"].includes(game.phase);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -520,6 +554,7 @@ export default function App() {
 
               <motion.div
                 className="game-table"
+                style={{ "--card-scale": cardScale } as CSSProperties}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.65 }}
@@ -532,25 +567,29 @@ export default function App() {
                     <UsersRound size={13} />
                     STÓŁ DLA TROJGA
                   </span>
-                  <div className="table-meld-status" aria-live="polite">
-                    {game.melded[0].length ? (
-                      game.melded[0].map((suit) => (
-                        <span className="table-meld-item" key={suit}>
-                          <SuitIcon
-                            suit={suit}
-                            size={12}
-                            className={
-                              suit === "hearts" || suit === "diamonds"
-                                ? "red-suit"
-                                : ""
-                            }
-                          />
-                          <span>{SUIT_NAMES[suit]}</span>
-                          <strong>{MELD_POINTS[suit]} pkt</strong>
+                  <div className="table-trump-status" aria-live="polite">
+                    {game.trump !== null && game.trumpPlayer !== null ? (
+                      <span className="table-trump-item">
+                        <SuitIcon
+                          suit={game.trump}
+                          size={12}
+                          className={
+                            game.trump === "hearts" || game.trump === "diamonds"
+                              ? "red-suit"
+                              : ""
+                          }
+                        />
+                        <span className="trump-player-name">
+                          {game.playerNames[game.trumpPlayer]}
+                          {" · "}
                         </span>
-                      ))
+                        <span className="trump-suit-name">
+                          {SUIT_NAMES[game.trump]}
+                        </span>{" "}
+                        <strong>{MELD_POINTS[game.trump]} pkt</strong>
+                      </span>
                     ) : (
-                      <span>Brak meldunku</span>
+                      <span>Brak atu</span>
                     )}
                   </div>
                   <div className="table-tool-group">
@@ -663,7 +702,6 @@ export default function App() {
                       exit={{ opacity: 0 }}
                     >
                       <div className="trick-meta">
-                        <span>LEWA {completedTricks + 1} Z 8</span>
                         <span>
                           {game.trump ? (
                             <>
@@ -837,6 +875,17 @@ export default function App() {
                     : "DO 1000 PKT"}
                 </div>
                 <div className="action-buttons">
+                  {canBomb && (
+                    <button
+                      className="button button-outline bomb-button"
+                      title="Zrezygnuj z rozdania przed pierwszym ruchem"
+                      aria-label="Bomba"
+                      onClick={() => setDialog("bomb")}
+                    >
+                      <Bomb size={17} aria-hidden="true" />
+                      <span className="bomb-button-label">Bomba</span>
+                    </button>
+                  )}
                   {humanTurn && game.phase === "bidding" && (
                     <>
                       <BidStepper
@@ -1134,6 +1183,7 @@ export default function App() {
             onNewGame={newGame}
             onRequestNewGame={() => setDialog("newGame")}
             onNextRound={nextRound}
+            onBomb={bomb}
             playerName={playerName}
           />
         </AnimatePresence>

@@ -470,7 +470,7 @@ button svg {
   gap: 8px;
   opacity: 0.72;
 }
-.table-meld-status {
+.table-trump-status {
   position: absolute;
   left: 50%;
   top: 0;
@@ -487,14 +487,28 @@ button svg {
   text-align: center;
   white-space: nowrap;
 }
-.table-meld-item {
+.table-trump-item {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
-.table-meld-item strong {
+.table-trump-item strong {
   color: #dcc58e;
   font-weight: 500;
+}
+.table-trump-status svg {
+  width: 14px;
+  height: 14px;
+}
+.table-trump-status .red-suit {
+  color: #e6a68f;
+}
+.table-trump-item .trump-player-name {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 .table-tool-group {
   display: flex;
@@ -708,7 +722,10 @@ button svg {
   height: 100%;
 }
 .human-hand {
-  --card-width: clamp(76px, 6.8vw, 107px);
+  --card-scale-cap: 1.2;
+  --card-width: calc(
+    clamp(76px, 6.8vw, 107px) * min(var(--card-scale, 1), var(--card-scale-cap))
+  );
   position: absolute;
   bottom: 160px;
   left: 50%;
@@ -1770,10 +1787,27 @@ button svg {
   border-color: #a3b88c;
   color: #4c6b3d;
 }
+.slider-value {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: #536b45;
+  flex-shrink: 0;
+}
+.card-scale-slider {
+  width: 100%;
+  min-height: 24px;
+  margin-top: 20px;
+  accent-color: #648353;
+  cursor: pointer;
+}
+.bomb-button {
+  position: relative;
+}
 .settings-note {
   font-size: 11px;
   line-height: 1.8;
-  color: #9ba58f;
+  color: #6f7a66;
   margin: 22px 0 0;
 }
 .new-game-art {
@@ -2322,7 +2356,10 @@ button svg {
     height: 590px;
   }
   .human-hand {
-    --card-width: clamp(82px, 10vw, 103px);
+    --card-scale-cap: 1.05;
+    --card-width: calc(
+      clamp(82px, 10vw, 103px) * min(var(--card-scale, 1), var(--card-scale-cap))
+    );
     bottom: 160px;
   }
   .human-hand .playing-card + .playing-card {
@@ -2408,7 +2445,10 @@ button svg {
     height: 590px;
   }
   .human-hand {
-    --card-width: clamp(65px, 12vw, 79px);
+    --card-scale-cap: 1.1;
+    --card-width: calc(
+      clamp(65px, 12vw, 79px) * min(var(--card-scale, 1), var(--card-scale-cap))
+    );
     bottom: 180px;
   }
   .human-hand .playing-card + .playing-card {
@@ -2732,7 +2772,10 @@ button svg {
     border-radius: 10px;
   }
   .human-hand {
-    --card-width: clamp(58px, 16vw, 65px);
+    --card-scale-cap: 1;
+    --card-width: calc(
+      clamp(58px, 16vw, 65px) * min(var(--card-scale, 1), var(--card-scale-cap))
+    );
     bottom: 180px;
   }
   .human-hand .playing-card + .playing-card {
@@ -3080,5 +3123,109 @@ button svg {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media (min-width: 941px) and (orientation: landscape) and (max-height: 1080px) {
+  .main-content {
+    padding-top: 20px;
+    padding-bottom: 10px;
+  }
+  .page-header {
+    margin-bottom: 14px;
+  }
+  .page-header h1 {
+    font-size: 28px;
+    margin-top: 5px;
+  }
+  .section-heading {
+    margin-bottom: 10px;
+    min-height: 23px;
+  }
+  .game-table {
+    height: min(calc(100dvh - 300px), 740px);
+    min-height: 420px;
+  }
+  .game-aside .table-tip {
+    display: none;
+  }
+  .activity-list {
+    min-height: 100px;
+  }
+  .sidebar {
+    padding-top: 28px;
+  }
+  .sidebar-tagline {
+    display: none;
+  }
+  .human-hand {
+    --card-width: calc(clamp(64px, 6vw, 96px) * var(--card-scale, 1));
+    bottom: 140px;
+  }
+  .human-seat {
+    bottom: 48px;
+  }
+  .table-bottom-left,
+  .table-bottom-right {
+    bottom: 82px;
+  }
+  .action-buttons {
+    bottom: 96px;
+  }
+  .action-dock {
+    margin-top: 10px;
+    min-height: 60px;
+    padding: 10px 17px;
+  }
+  .table-footer {
+    margin-top: 10px;
+  }
+}
+
+@media (max-width: 560px) {
+  .table-trump-status {
+    font-size: 10px;
+    max-width: calc(100% - 150px);
+  }
+  .table-trump-item .trump-player-name {
+    display: none;
+  }
+  .table-trump-item .trump-suit-name::before {
+    content: "- ";
+  }
+}
+
+@media (max-width: 480px) {
+  .human-hand {
+    --card-width: min(
+      calc(clamp(65px, 12vw, 79px) * var(--card-scale, 1)),
+      66px
+    );
+  }
+  .human-hand .playing-card + .playing-card {
+    margin-left: calc(var(--card-width) * -0.55);
+  }
+  .human-hand.hand-large .playing-card + .playing-card {
+    margin-left: calc(var(--card-width) * -0.62);
+  }
+}
+
+@media (max-width: 400px) {
+  .action-buttons {
+    gap: 6px;
+  }
+  .bomb-button {
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .bomb-button .bomb-button-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 }

@@ -74,8 +74,8 @@ assert.equal(
   "rgba(18, 61, 46, 0.8)",
 );
 assert.match(
-  (await page.locator(".table-meld-status").textContent()) ?? "",
-  /Brak meldunku/,
+  (await page.locator(".table-trump-status").textContent()) ?? "",
+  /Brak atu/,
 );
 assert.match(
   (await page.locator(".your-score .score-name strong").textContent()) ?? "",
@@ -231,10 +231,10 @@ await page.waitForTimeout(100);
 assert.equal((await readGame(page)).trump, "hearts");
 assert.equal((await readGame(page)).roundPoints[0], 100);
 assert.match(
-  (await page.locator(".table-meld-status").textContent()) ?? "",
+  (await page.locator(".table-trump-status").textContent()) ?? "",
   /kier\s*100 pkt/,
 );
-assert.ok(await page.locator(".table-meld-item svg.red-suit").isVisible());
+assert.ok(await page.locator(".table-trump-item svg.red-suit").isVisible());
 assert.ok(await page.locator(".trick-meta svg.red-suit").isVisible());
 await page.screenshot({ path: "artifacts/meld-hearts.png", fullPage: true });
 

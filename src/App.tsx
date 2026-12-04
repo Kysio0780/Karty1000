@@ -691,6 +691,11 @@ export default function App() {
                             : `${game.playerNames[game.bidder]} wybiera karty dla Was.`
                           : `Kontrakt: co najmniej ${game.bid} punktów`}
                       </p>
+                      {game.phase === "contract" && (
+                        <span className="trick-target prepare-target">
+                          Do ugrania: <strong>{game.bid} pkt</strong>
+                        </span>
+                      )}
                     </motion.div>
                   )}
                   {(game.phase === "playing" || game.phase === "trickEnd") && (
@@ -701,27 +706,8 @@ export default function App() {
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
                     >
-                      <div className="trick-meta">
-                        <span>
-                          {game.trump ? (
-                            <>
-                              <SuitIcon
-                                suit={game.trump}
-                                size={13}
-                                className={
-                                  game.trump === "hearts" ||
-                                  game.trump === "diamonds"
-                                    ? "red-suit"
-                                    : ""
-                                }
-                              />{" "}
-                              Atu:{" "}
-                              {SUIT_NAMES[game.trump]}
-                            </>
-                          ) : (
-                            "Bez atutu"
-                          )}
-                        </span>
+                      <div className="trick-target">
+                        Do ugrania: <strong>{game.bid} pkt</strong>
                       </div>
                       <div className="trick-cards">
                         {game.trick.length === 0 ? (

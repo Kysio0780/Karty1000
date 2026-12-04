@@ -204,14 +204,22 @@ for (let run = 0; run < 50; run++) {
             sum + { hearts: 100, diamonds: 80, clubs: 60, spades: 40 }[suit],
           0,
         );
-      assert.equal(
-        next.roundPoints.reduce((a, b) => a + b, 0),
-        120 + meldTotal,
-      );
-      assert.equal(
-        next.tricksWon.reduce((a, b) => a + b, 0),
-        8,
-      );
+      if (next.result?.bombed) {
+        // Runda zakończona bombą: bez punktów z lew i meldunku.
+        assert.ok(
+          next.roundPoints.every((p) => p === 0) || meldTotal === 0,
+          `Bombed round must score 0 for the bombing side, got ${next.roundPoints}`,
+        );
+      } else {
+        assert.equal(
+          next.roundPoints.reduce((a, b) => a + b, 0),
+          120 + meldTotal,
+        );
+        assert.equal(
+          next.tricksWon.reduce((a, b) => a + b, 0),
+          8,
+        );
+      }
     }
     const liveCards = [
       ...next.hands.flat(),

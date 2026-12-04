@@ -663,6 +663,25 @@ export function gameReducer(
 export function chooseAIAction(state: GameState): GameAction | null {
   const player = state.turn;
   const hand = state.hands[player];
+  const bombReady =
+    state.bidder === player &&
+    state.bombsUsed < 2 &&
+    (state.phase === "talon" ||
+      state.phase === "exchange" ||
+      state.phase === "contract");
+  // Realna siła ręki vs zadeklarowany kontrakt: przed talonem bazujemy na
+  // 7 kartach (wzór jak przy licytacji), po talonie na 10 kartach bez puli musiku.
+  const handStrength = (() => {
+    const points = hand.reduce((total, card) => total + CARD_POINTS[card.rank], 0);
+    const meld = marriages(hand).reduce((total, suit) => total + MELD_POINTS[suit], 0);
+    const aces = hand.filter((card) => card.rank === "A").length;
+    const estimate =
+      hand.length >= 10
+        ? 40 + points * 0.75 + aces * 8 + meld * 0.8
+        : 75 + points * 0.55 + aces * 9 + meld * 0.72;
+    return Math.floor(estimate / 10) * 10;
+  })();
+  const shouldBomb = bombReady && handStrength + 20 < state.bid;
   switch (state.phase) {
     case "bidding": {
       const points = hand.reduce(
@@ -683,8 +702,9 @@ export function chooseAIAction(state: GameState): GameAction | null {
         : { type: "PASS", player };
     }
     case "talon":
-      return { type: "TAKE_TALON", player };
+      return shouldBomb ? { type: "BOMB", player } : { type: "TAKE_TALON", player };
     case "exchange": {
+      if (shouldBomb) return { type: "BOMB", player };
       const pairs = marriages(hand);
       const weight = (card: Card) =>
         CARD_POINTS[card.rank] +
@@ -697,7 +717,9 @@ export function chooseAIAction(state: GameState): GameAction | null {
       return { type: "EXCHANGE", player, cards };
     }
     case "contract":
-      return { type: "DECLARE", player, amount: state.bid };
+      return shouldBomb
+        ? { type: "BOMB", player }
+        : { type: "DECLARE", player, amount: state.bid };
     case "playing": {
       const cards = legalCards(state, player);
       if (!cards.length) return null;

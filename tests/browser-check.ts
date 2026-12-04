@@ -235,7 +235,8 @@ assert.match(
   /kier\s*100 pkt/,
 );
 assert.ok(await page.locator(".table-trump-item svg.red-suit").isVisible());
-assert.ok(await page.locator(".trick-meta svg.red-suit").isVisible());
+// .trick-meta ("LEWA X Z 8", "Atu: ...") was removed from the table center.
+assert.equal(await page.locator(".trick-meta").count(), 0);
 await page.screenshot({ path: "artifacts/meld-hearts.png", fullPage: true });
 
 const mobile = await browser.newPage({

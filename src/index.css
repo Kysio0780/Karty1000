@@ -888,9 +888,13 @@ button svg {
   font-size: 8px;
 }
 .prepare-center {
-  top: 44%;
+  top: calc(44% - 34px);
   text-align: center;
   min-width: 240px;
+}
+.prepare-target {
+  justify-content: center;
+  margin: 10px 0 0;
 }
 .prepare-icon {
   color: #d7c18b;
@@ -921,20 +925,20 @@ button svg {
   width: 280px;
   min-width: 0;
 }
-.trick-meta {
-  width: 250px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 15px;
-  color: #b5c2a7;
-  font-size: 8px;
-  letter-spacing: 1px;
-}
-.trick-meta > span + span {
+.trick-target {
   display: flex;
   align-items: center;
   gap: 5px;
+  margin-bottom: 26px;
+  color: #b5c2a7;
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.trick-target strong {
+  color: #dcc58e;
+  font-weight: 500;
   letter-spacing: 0.1px;
 }
 .trick-cards {
@@ -1807,7 +1811,7 @@ button svg {
 .settings-note {
   font-size: 11px;
   line-height: 1.8;
-  color: #6f7a66;
+  color: #6a7561;
   margin: 22px 0 0;
 }
 .new-game-art {
@@ -2643,9 +2647,6 @@ button svg {
   .thinking-dots {
     padding-bottom: 7px;
   }
-  .trick-meta {
-    width: 220px;
-  }
   .trick-card {
     width: 77px;
     height: 112px;
@@ -3096,9 +3097,8 @@ button svg {
   .last-trick-cards .playing-card {
     --card-width: 80px;
   }
-  .trick-meta {
-    width: 210px;
-    font-size: 7px;
+  .trick-target {
+    font-size: 8px;
   }
   .trick-caption {
     font-size: 8px;
@@ -3229,3 +3229,4 @@ button svg {
     white-space: nowrap;
   }
 }
+

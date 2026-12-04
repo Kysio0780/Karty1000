@@ -92,6 +92,13 @@ assert.match(
   (await page.locator(".human-seat").textContent()) ?? "",
   /Tester\s+Twój ruch/,
 );
+// The round target lives under the topbar and is absent during bidding.
+assert.equal(await page.locator(".table-round-target").count(), 0);
+// Overall score chips sit next to every avatar (human + both AIs).
+assert.equal(await page.locator(".human-seat .seat-score").count(), 1);
+for (const player of [1, 2]) {
+  assert.equal(await page.locator(`.seat-${player} .seat-score`).count(), 1);
+}
 await page.screenshot({ path: "artifacts/desktop.png", fullPage: true });
 assert.equal(await page.locator(".human-hand .playing-card").count(), 7);
 assert.ok(await page.getByRole("button", { name: "Licytuj 110" }).isVisible());
@@ -226,10 +233,20 @@ await clickCard(page, "Walet karo");
 await page.getByRole("button", { name: "Przekaż karty", exact: true }).click();
 assert.equal(await page.locator(".human-hand .playing-card").count(), 8);
 await page.getByRole("button", { name: "Gram za 110", exact: true }).click();
+assert.match(
+  (await page.locator(".table-round-target").textContent()) ?? "",
+  /Do ugrania:\s*110 pkt/,
+);
+assert.ok(await page.locator(".table-round-target").isVisible());
 await clickCard(page, "Dama kier");
 await page.waitForTimeout(100);
 assert.equal((await readGame(page)).trump, "hearts");
 assert.equal((await readGame(page)).roundPoints[0], 100);
+// Human seat shows current-round points once they exceed zero.
+assert.match(
+  (await page.locator(".human-seat .seat-round-points").textContent()) ?? "",
+  /\+100/,
+);
 assert.match(
   (await page.locator(".table-trump-status").textContent()) ?? "",
   /kier\s*100 pkt/,

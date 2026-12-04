@@ -525,6 +525,27 @@ button svg {
   opacity: 1;
   color: #e0cc98;
 }
+.table-round-target {
+  position: absolute;
+  top: 41px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  pointer-events: none;
+  background: #14241c;
+  padding: 3px 9px;
+  border-radius: 9px;
+  color: #b5c2a7;
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.table-round-target strong {
+  color: #dcc58e;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
 .player-seat {
   position: absolute;
   top: 13.6%;
@@ -600,6 +621,24 @@ button svg {
 }
 .player-name > .player-bid {
   color: #dcc58e;
+}
+.seat-score {
+  font-size: 9px;
+  padding: 1px 5px;
+  border: 1px solid #a3b2963a;
+  border-radius: 3px;
+  background: #16281f;
+  color: #dcc58e;
+  line-height: 1;
+  font-weight: 500;
+}
+.seat-round-points {
+  font-size: 9px;
+  padding: 1px 5px;
+  border: 1px solid #a3b2963a;
+  border-radius: 3px;
+  background: #16281f;
+  color: #93a88b;
 }
 .hidden-hand {
   height: 75px;
@@ -842,11 +881,11 @@ button svg {
   font-weight: 500;
   margin-left: 2px;
 }
-.human-seat > span:last-child {
+.human-seat > .human-status {
   font-size: 9px;
   color: #aabc9d;
 }
-.human-seat.your-turn > span:last-child {
+.human-seat.your-turn > .human-status {
   color: #d7c98f;
 }
 .human-seat-divider {
@@ -888,13 +927,9 @@ button svg {
   font-size: 8px;
 }
 .prepare-center {
-  top: calc(44% - 34px);
+  top: 44%;
   text-align: center;
   min-width: 240px;
-}
-.prepare-target {
-  justify-content: center;
-  margin: 10px 0 0;
 }
 .prepare-icon {
   color: #d7c18b;
@@ -924,22 +959,6 @@ button svg {
   top: 45%;
   width: 280px;
   min-width: 0;
-}
-.trick-target {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 26px;
-  color: #b5c2a7;
-  font-size: 9px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.trick-target strong {
-  color: #dcc58e;
-  font-weight: 500;
-  letter-spacing: 0.1px;
 }
 .trick-cards {
   height: 138px;
@@ -2466,6 +2485,9 @@ button svg {
     top: 14.5%;
     gap: 19px;
   }
+  .table-round-target {
+    top: 37px;
+  }
   .seat-1 {
     left: 25%;
   }
@@ -2800,7 +2822,7 @@ button svg {
     width: 27px;
     height: 27px;
   }
-  .human-seat > span:last-child {
+  .human-seat > .human-status {
     font-size: 8px;
   }
   .human-seat strong {
@@ -2809,6 +2831,10 @@ button svg {
   .player-seat {
     top: 14%;
     gap: 21px;
+  }
+  .table-round-target {
+    top: 35px;
+    font-size: 8px;
   }
   .player-identity {
     min-width: 90px;
@@ -3096,9 +3122,6 @@ button svg {
   }
   .last-trick-cards .playing-card {
     --card-width: 80px;
-  }
-  .trick-target {
-    font-size: 8px;
   }
   .trick-caption {
     font-size: 8px;

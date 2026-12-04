@@ -124,7 +124,8 @@ function PlayerSeat({ player, game }: { player: number; game: GameState }) {
         : active
           ? "Licytuje…"
           : "W grze"
-    : `${game.roundPoints[player]} pkt w rozdaniu`;
+    : null;
+  const roundPts = game.roundPoints[player];
   const avatar = player === 0 ? undefined : getAvatarForPlayer(game.playerNames[player]);
   return (
     <div className={`player-seat seat-${player}`}>
@@ -141,12 +142,22 @@ function PlayerSeat({ player, game }: { player: number; game: GameState }) {
           <strong>
             {game.playerNames[player]}
             <span className="computer-label"> AI</span>
+            <span className="seat-score" title="Wynik ogólny">
+              {game.scores[player]}
+            </span>
           </strong>
-          <span
-            className={auction && game.bidder === player ? "player-bid" : ""}
-          >
-            {status}
-          </span>
+          {status !== null && (
+            <span
+              className={auction && game.bidder === player ? "player-bid" : ""}
+            >
+              {status}
+            </span>
+          )}
+          {!auction && roundPts > 0 && (
+            <span className="seat-round-points" title="Punkty w tym rozdaniu">
+              +{roundPts} w rozdaniu
+            </span>
+          )}
         </div>
       </div>
       <HiddenHand count={game.hands[player].length} />
@@ -613,6 +624,13 @@ export default function App() {
                     </button>
                   </div>
                 </div>
+                {(game.phase === "contract" ||
+                  game.phase === "playing" ||
+                  game.phase === "trickEnd") && (
+                  <div className="table-round-target" aria-live="polite">
+                    Do ugrania: <strong>{game.bid} pkt</strong>
+                  </div>
+                )}
                 <PlayerSeat player={1} game={game} />
                 <PlayerSeat player={2} game={game} />
                 <div className="table-watermark" aria-hidden="true">
@@ -691,11 +709,6 @@ export default function App() {
                             : `${game.playerNames[game.bidder]} wybiera karty dla Was.`
                           : `Kontrakt: co najmniej ${game.bid} punktów`}
                       </p>
-                      {game.phase === "contract" && (
-                        <span className="trick-target prepare-target">
-                          Do ugrania: <strong>{game.bid} pkt</strong>
-                        </span>
-                      )}
                     </motion.div>
                   )}
                   {(game.phase === "playing" || game.phase === "trickEnd") && (
@@ -706,9 +719,6 @@ export default function App() {
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
                     >
-                      <div className="trick-target">
-                        Do ugrania: <strong>{game.bid} pkt</strong>
-                      </div>
                       <div className="trick-cards">
                         {game.trick.length === 0 ? (
                           <div className="empty-trick">
@@ -839,7 +849,7 @@ export default function App() {
                     </span>
                   )}
                   <span className="human-seat-divider" />
-                  <span>
+                  <span className="human-status">
                     {humanTurn && !roundOver && game.phase !== "trickEnd"
                       ? "Twój ruch"
                       : roundOver
@@ -850,6 +860,17 @@ export default function App() {
                             ? `Grasz za ${game.bid}`
                             : "Dobrego rozdania"}
                   </span>
+                  <span className="seat-score" title="Wynik ogólny">
+                    {game.scores[0]}
+                  </span>
+                  {game.roundPoints[0] > 0 && (
+                    <span
+                      className="seat-round-points"
+                      title="Punkty w tym rozdaniu"
+                    >
+                      +{game.roundPoints[0]}
+                    </span>
+                  )}
                 </div>
                 <div className="table-bottom-left">
                   <ShieldCheck size={12} />

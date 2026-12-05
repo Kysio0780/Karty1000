@@ -1360,6 +1360,29 @@ button svg {
 .activity-section .aside-heading {
   margin-bottom: 19px;
 }
+.activity-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.activity-chevron {
+  color: #a0a78f;
+  transition: transform 0.2s ease;
+}
+.activity-open .activity-chevron {
+  transform: rotate(180deg);
+}
+@media (min-width: 941px) {
+  .activity-chevron {
+    display: none;
+  }
+}
 .activity-label {
   color: #98a484;
   letter-spacing: 1px;
@@ -3253,3 +3276,81 @@ button svg {
   }
 }
 
+
+/* Kompaktowy panel wynikow/historii przy ukladzie jednokolumnowym (<=940px) */
+@media (max-width: 940px) {
+  .game-aside {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 6px;
+  }
+  .aside-heading {
+    margin-bottom: 8px;
+  }
+  .activity-section,
+  .activity-section .aside-heading {
+    padding-top: 0;
+    margin-bottom: 6px;
+  }
+  .activity-toggle {
+    padding: 11px 0;
+    margin: -11px 0;
+  }
+  .activity-label {
+    margin-bottom: 10px;
+    pointer-events: none;
+  }
+  .activity-list {
+    min-height: 0;
+  }
+  .activity-item {
+    min-height: 0;
+    padding-bottom: 10px;
+  }
+  .history-link {
+    margin: 5px 0 12px 16px;
+  }
+  .score-caption,
+  .score-position,
+  .score-track,
+  .score-name strong > span {
+    display: none;
+  }
+  .score-list {
+    display: flex;
+    gap: 8px;
+  }
+  .score-row {
+    flex: 1;
+    min-width: 0;
+    gap: 6px;
+    padding: 6px 8px;
+    border: 1px solid #e9ebdf;
+    border-radius: 9px;
+    background: #fbfcf9;
+  }
+  .score-row:last-child {
+    border-bottom: 1px solid #e9ebdf;
+  }
+  .score-row .avatar {
+    width: 22px;
+    height: 22px;
+  }
+  .score-name > strong {
+    display: block;
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .score-value {
+    font-size: 15px;
+    min-width: 0;
+  }
+  .score-goal {
+    margin: 8px 0 0;
+    padding-bottom: 10px;
+    font-size: 8px;
+  }
+}

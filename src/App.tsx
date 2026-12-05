@@ -15,6 +15,7 @@ import {
   Bot,
   ChartNoAxesColumnIncreasing,
   Check,
+  ChevronDown,
   ChevronRight,
   CloudCheck,
   Crown,
@@ -253,6 +254,9 @@ export default function App() {
   const [selectedCards, setSelectedCards] = useState<string[]>([]);
   const [bidValue, setBidValue] = useState(game.bid + 10);
   const [saved, setSaved] = useState(true);
+  const [activityOpen, setActivityOpen] = useState(
+    () => window.matchMedia("(min-width: 941px)").matches,
+  );
   const audioRef = useRef<AudioContext | null>(null);
   const closeDialog = useCallback(() => {
     if (gameStarted) setDialog(null);
@@ -1096,9 +1100,21 @@ export default function App() {
                 </div>
               </section>
 
-              <section className="activity-section">
+              <section
+                className={`activity-section ${activityOpen ? "activity-open" : ""}`}
+              >
                 <div className="aside-heading">
-                  <h2>Przebieg gry</h2>
+                  <h2>
+                    <button
+                      type="button"
+                      className="activity-toggle"
+                      aria-expanded={activityOpen}
+                      onClick={() => setActivityOpen((open) => !open)}
+                    >
+                      Przebieg gry
+                      <ChevronDown size={13} className="activity-chevron" />
+                    </button>
+                  </h2>
                   <button
                     className="bare-icon"
                     onClick={() => setDialog("history")}
@@ -1108,6 +1124,8 @@ export default function App() {
                     <History size={16} />
                   </button>
                 </div>
+                {activityOpen && (
+                  <>
                 <div className="activity-label">
                   <span />
                   ROZDANIE {String(game.round).padStart(2, "0")}
@@ -1136,6 +1154,8 @@ export default function App() {
                   Cała historia
                   <ChevronRight size={13} />
                 </button>
+                  </>
+                )}
               </section>
 
               <section className="table-tip">

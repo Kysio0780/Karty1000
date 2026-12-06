@@ -210,6 +210,7 @@ export default function Dialogs({
     } else if (isHost) {
       setMpOfferQr(null);
     }
+    return () => setMpOfferQr(null);
   }, [isHost, mpPendingSignal]);
 
   useEffect(() => {
@@ -220,6 +221,7 @@ export default function Dialogs({
     } else if (!isHost) {
       setMpAnswerQr(null);
     }
+    return () => setMpAnswerQr(null);
   }, [isHost, mpPendingSignal]);
 
   function startNewGame() {

@@ -2,16 +2,25 @@
 import { chooseAIAction, filterStateForClient, isHiddenCard } from "../game";
 import * as pako from "pako";
 
+/** Cache for compressed signaling messages (key: JSON string, value: compressed base64). */
+const compressSignalCache = new Map<string, string>();
+
 /** Compress a signaling message for QR code (deflate + base64). */
 export function compressSignal(message: SignalingMessage): string {
   const json = JSON.stringify(message);
+  // Check cache first
+  if (compressSignalCache.has(json)) {
+    return compressSignalCache.get(json)!;
+  }
   const compressed = pako.deflate(json, { level: 9 });
   // Convert Uint8Array to base64
   let binary = "";
   for (let i = 0; i < compressed.length; i++) {
     binary += String.fromCharCode(compressed[i]);
   }
-  return btoa(binary);
+  const result = btoa(binary);
+  compressSignalCache.set(json, result);
+  return result;
 }
 
 /** Decompress a signaling message from QR code (base64 + inflate). */

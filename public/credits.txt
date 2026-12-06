@@ -1,0 +1,11 @@
+Playing card artwork: Vector Playing Cards, public-domain artwork by Byron Knoll.
+Source: https://github.com/hayeah/playing-cards-assets
+
+AI avatars: original SVG illustrations created for this project (public/avatars/*.svg).
+
+Fonts: DM Sans (Colophon Foundry) and Libre Caslon Display (Impallari Type),
+distributed under the SIL Open Font License through Google Fonts.
+
+Rules reference: https://www.kurnik.pl/tysiac/zasady.phtml
+This implementation uses a three-player variant; bombs are allowed before the
+first trick (first bomb in a game without penalty), redeals are not used.

@@ -1,0 +1,10 @@
+const fs = require('fs');
+const s = fs.readFileSync('src/App.tsx', 'utf8');
+const mojibake = (s.match(/Tw\u0102\u0142j/g) || []).length;
+const correct = (s.match(/Twój/g) || []).length;
+const line = s.split(/\r?\n/)[1157];
+console.log('mojibake TwArj count:', mojibake);
+console.log('correct Twój count:', correct);
+console.log('line 1158:', JSON.stringify(line));
+const chars = [...(line || '')].slice(line.indexOf('"Tw') + 1, line.indexOf('"Tw') + 10).map((c) => c.codePointAt(0).toString(16));
+console.log('codes:', chars.join(' '));

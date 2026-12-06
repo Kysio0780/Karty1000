@@ -389,14 +389,17 @@ export default function App() {
                 : "Połączenie z gospodarzem utracone. Powrót do menu..."
             );
             // Auto-dismiss toast and return to menu after a delay
+            // Zapamiętaj stan by nie tracić zapisu przy powrocie do menu
+            const disconnectHash = `${game.gameId}-${Date.now()}`;
             setTimeout(() => {
               setMpDisconnectToast(null);
-              setIsMultiplayer(false);
+              // Nie od razu zmieniaj isMultiplayer - pozwól guard wasMpClientRef zadziałał
+              // setIsMultiplayer(false); // comment out - guard w Faza 5 sam to zresetuje
               setIsHost(false);
               setGameStarted(false); // Clean up game view
               setMpError("Połączenie utracone");
               clearSavedGame(); // Clean up localStorage
-            }, 3000);
+            }, 5000); // Zwiększono czas pokazywania toastu z 3000 na 5000ms
           } else if (isMultiplayer) {
             setMpError("Połączenie utracone");
           }

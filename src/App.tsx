@@ -622,7 +622,7 @@ export default function App() {
     const humanCount = mpHumanCount === 0 ? 2 : mpHumanCount; // default 2 if somehow 0
     setMpPlayerNames(Array.from({ length: 3 }, (_, i) =>
       i === 0 ? name : (i < humanCount ? "Gracz " + i : "AI " + (i - 1))
-    );
+    ));
     setMpError("");
     setMpPendingSignal(null);
 

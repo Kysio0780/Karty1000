@@ -1,4 +1,4 @@
-﻿import {
+import {
   useCallback,
   useEffect,
   useReducer,
@@ -405,14 +405,16 @@ export default function App() {
                 setGameStarted(false); // Clean up game view
                 setMpError("Połączenie utracone");
                 clearSavedGame(); // Clean up localStorage
+                setDialog("newGame"); // Open menu dialog
               }, 5000);
             } else {
-              // Client: immediately clean up view state, toast auto-dismisses via its own timer
+              // Client: immediately clean up view state and return to menu
               setIsMultiplayer(false);
               setIsHost(false);
               setGameStarted(false);
               setMpError("Połączenie utracone");
               clearSavedGame();
+              setDialog("newGame"); // Open menu dialog immediately
               // Toast will be dismissed by its 3s auto-dismiss (see mp-disconnect-toast rendering)
             }
           } else if (isMultiplayer) {
@@ -720,6 +722,10 @@ export default function App() {
         if (transport._signaling?.handleAnswer) {
           // Pass playerName from answer so host can use it in player-assign
           transport._signaling.handleAnswer(answerData.sdp, answerData.playerName);
+          // Update game state's playerNames so game-start/state-update have correct name
+          if (answerData.playerName) {
+            gameRef.current.playerNames[1] = answerData.playerName;
+          }
         }
       }
     } catch {
@@ -1475,7 +1481,7 @@ export default function App() {
                       <div className="score-name">
                         <strong>
                           {game.playerNames[player]}
-                          {player === 0 && <span> to Ty</span>}
+                          {player === (isHost ? 0 : mpPlayerId) && <span> to Ty</span>}
                         </strong>
                         <div className="score-track">
                           <motion.span
@@ -1571,73 +1577,3 @@ export default function App() {
                   <i>+100</i>
                 </div>
                 <span className="eyebrow">MAŁA PODPOWIEDŹ</span>
-                <h3>Zgrana para ma moc.</h3>
-                <p>
-                  Król i dama w jednym kolorze to meldunek. Ten w kierach jest
-                  wart aż 100 punktów.
-                </p>
-                <button
-                  className="text-link"
-                  onClick={() => setDialog("rules")}
-                >
-                  Poznaj meldunki
-                  <ArrowUpRight size={13} />
-                </button>
-              </section>
-            </aside>
-          </div>
-          <div className="mobile-settings">
-            <span>
-              <UsersRound size={13} />
-              {game.playerNames.join(", ")}. Dobry skład.
-            </span>
-            <button onClick={() => setDialog("settings")}>
-              <Settings2 size={15} />
-              Ustawienia
-            </button>
-          </div>
-        </main>
-
-        <AnimatePresence>
-          <Dialogs
-            key={dialog ?? "closed"}
-            kind={dialog}
-            game={game}
-            stats={stats}
-            settings={settings}
-            onClose={closeDialog}
-            onSettings={setSettings}
-            onNewGame={newGame}
-            onRequestNewGame={() => setDialog("newGame")}
-            onNextRound={nextRound}
-            onBomb={bomb}
-            playerName={playerName}
-            gameDifficulty={game.aiDifficulty ?? "hard"}
-            gameLevels={game.aiLevels}
-            // Multiplayer
-            isMultiplayer={isMultiplayer}
-            isHost={isHost}
-            mpConnected={mpConnected}
-            mpError={mpError}
-            mpPendingSignal={mpPendingSignal}
-            mpPlayerNames={mpPlayerNames}
-            mpPlayerId={mpPlayerId}
-            mpHumanCount={mpHumanCount}
-            setMpHumanCount={setMpHumanCount}
-            onHostCreate={handleHostCreate}
-            onJoin={handleJoin}
-            onCopyOffer={handleCopyOffer}
-            onCopyAnswer={handleCopyAnswer}
-            onSignalResponse={handleSignalResponse}
-            onLeaveMultiplayer={leaveMultiplayer}
-          />
-        </AnimatePresence>
-      </div>
-    </MotionConfig>
-  );
-}
-
-
-
-
-

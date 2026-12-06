@@ -320,6 +320,13 @@ export default function App() {
     offerHandledRef.current = false;
   }, [game.gameId]);
 
+  // Set guard when leaving multiplayer: prevents save overwrite after disconnect
+  // when loopback AI runs on stale MP state. Reset in newGame().
+  useEffect(() => {
+    if (isMultiplayer) return;
+    wasMpClientRef.current = true;
+  }, [isMultiplayer]);
+
   // Initialize transport once per game session (NOT on signaling changes —
   // destroying the transport would close the RTCPeerConnection mid-handshake).
   useEffect(() => {

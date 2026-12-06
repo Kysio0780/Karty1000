@@ -391,6 +391,7 @@ export default function App() {
             // Auto-dismiss toast and return to menu after a delay
             setTimeout(() => {
               setMpDisconnectToast(null);
+              setIsMultiplayer(false); // Trigger transport cleanup
               setIsHost(false);
               setGameStarted(false); // Clean up game view
               setMpError("Połączenie utracone");
@@ -582,6 +583,14 @@ export default function App() {
   function newGame(nextPlayerName?: string) {
     const name = (nextPlayerName ?? playerName).trim().slice(0, 24);
     if (!name) return;
+    // Reset MP state so WebRTC transport is cleaned up (new game = offline)
+    setIsMultiplayer(false);
+    setIsHost(false);
+    setMpPlayerId(0);
+    setMpPlayerNames([]);
+    setMpConnected(false);
+    setMpError("");
+    setMpPendingSignal(null);
     // Reset MP client flag so offline games save normally
     wasMpClientRef.current = false;
     savePlayerName(name);

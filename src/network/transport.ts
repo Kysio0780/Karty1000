@@ -173,20 +173,23 @@ export function createWebRtcTransport(config: WebRtcTransportConfig): Transport 
       onConnectionChange?.(true);
 
       if (isHost) {
-        // Host assigns player IDs and sends initial state
+        // Host assigns player IDs and sends initial state via DataChannel
+        // (not sendSignal) so they go through handleMessage and trigger callbacks
         const state = getState();
         const playerNames = state.playerNames;
-        // Find which player ID corresponds to the connecting player
-        // For now, assign sequentially: host=0, first client=1, second client=2
-        // This is simplified - in reality we'd track connected clients
-        sendSignal({
-          type: "player-assign",
-          playerId: 1, // First client gets player 1
-          playerNames,
-        });
+        // First client gets player 1
+        dataChannel?.send(
+          JSON.stringify({
+            type: "player-assign",
+            playerId: 1,
+            playerNames,
+          })
+        );
         // Send current game state
         const filteredState = filterStateForClient(state, 1);
-        sendSignal({ type: "game-start", state: filteredState });
+        dataChannel?.send(
+          JSON.stringify({ type: "game-start", state: filteredState })
+        );
       }
     };
 

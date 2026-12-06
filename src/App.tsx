@@ -1,4 +1,4 @@
-import {
+﻿import {
   useCallback,
   useEffect,
   useReducer,
@@ -1577,3 +1577,73 @@ export default function App() {
                   <i>+100</i>
                 </div>
                 <span className="eyebrow">MAŁA PODPOWIEDŹ</span>
+                <h3>Zgrana para ma moc.</h3>
+                <p>
+                  Król i dama w jednym kolorze to meldunek. Ten w kierach jest
+                  wart aż 100 punktów.
+                </p>
+                <button
+                  className="text-link"
+                  onClick={() => setDialog("rules")}
+                >
+                  Poznaj meldunki
+                  <ArrowUpRight size={13} />
+                </button>
+              </section>
+            </aside>
+          </div>
+          <div className="mobile-settings">
+            <span>
+              <UsersRound size={13} />
+              {game.playerNames.join(", ")}. Dobry skład.
+            </span>
+            <button onClick={() => setDialog("settings")}>
+              <Settings2 size={15} />
+              Ustawienia
+            </button>
+          </div>
+        </main>
+
+        <AnimatePresence>
+          <Dialogs
+            key={dialog ?? "closed"}
+            kind={dialog}
+            game={game}
+            stats={stats}
+            settings={settings}
+            onClose={closeDialog}
+            onSettings={setSettings}
+            onNewGame={newGame}
+            onRequestNewGame={() => setDialog("newGame")}
+            onNextRound={nextRound}
+            onBomb={bomb}
+            playerName={playerName}
+            gameDifficulty={game.aiDifficulty ?? "hard"}
+            gameLevels={game.aiLevels}
+            // Multiplayer
+            isMultiplayer={isMultiplayer}
+            isHost={isHost}
+            mpConnected={mpConnected}
+            mpError={mpError}
+            mpPendingSignal={mpPendingSignal}
+            mpPlayerNames={mpPlayerNames}
+            mpPlayerId={mpPlayerId}
+            mpHumanCount={mpHumanCount}
+            setMpHumanCount={setMpHumanCount}
+            onHostCreate={handleHostCreate}
+            onJoin={handleJoin}
+            onCopyOffer={handleCopyOffer}
+            onCopyAnswer={handleCopyAnswer}
+            onSignalResponse={handleSignalResponse}
+            onLeaveMultiplayer={leaveMultiplayer}
+          />
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
+  );
+}
+
+
+
+
+

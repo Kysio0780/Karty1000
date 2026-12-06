@@ -141,6 +141,8 @@ export function createWebRtcTransport(config: WebRtcTransportConfig): Transport 
   let isConnected = false;
   // Track which player IDs are human (not AI)
   let humanPlayerIds: Set<PlayerId> = new Set();
+  // Store client's name from answer for player-assign
+  let clientPlayerName: string | null = null;
   if (isHost) {
     humanPlayerIds.add(0); // Host is always player 0
   } else {
@@ -176,7 +178,10 @@ export function createWebRtcTransport(config: WebRtcTransportConfig): Transport 
         // Host assigns player IDs and sends initial state via DataChannel
         // (not sendSignal) so they go through handleMessage and trigger callbacks
         const state = getState();
-        const playerNames = state.playerNames;
+        // Use client's name from answer if available, otherwise fall back to state.playerNames
+        const playerNames = clientPlayerName
+          ? [state.playerNames[0], clientPlayerName, state.playerNames[2]]
+          : state.playerNames;
         // First client gets player 1
         dataChannel?.send(
           JSON.stringify({
@@ -386,9 +391,13 @@ export function createWebRtcTransport(config: WebRtcTransportConfig): Transport 
     sendSignal({ type: "answer", sdp: finalAnswer.sdp!, playerName });
   }
 
-  async function handleAnswer(answerSdp: string) {
+  async function handleAnswer(answerSdp: string, answerPlayerName?: string) {
     if (peerConnection) {
       await peerConnection.setRemoteDescription({ type: "answer", sdp: answerSdp });
+    }
+    // Store client's name from answer for use in player-assign
+    if (answerPlayerName) {
+      clientPlayerName = answerPlayerName;
     }
   }
 

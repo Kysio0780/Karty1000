@@ -327,6 +327,15 @@ export default function App() {
     wasMpClientRef.current = true;
   }, [isMultiplayer]);
 
+  // Auto-dismiss disconnect toast after 3 seconds
+  useEffect(() => {
+    if (!mpDisconnectToast) return;
+    const timer = setTimeout(() => {
+      setMpDisconnectToast(null);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [mpDisconnectToast]);
+
   // Initialize transport once per multiplayer session (NOT on gameId changes —
   // destroying the transport would close the RTCPeerConnection mid-game).
   // Re-initializes only when entering/leaving multiplayer or changing host role.
@@ -383,20 +392,29 @@ export default function App() {
             setDialog((d) => (d === "multiplayer" ? null : d));
           } else if (isMultiplayer && gameStarted) {
             // Show toast in game view when disconnected mid-game
-            setMpDisconnectToast(
-              isHost
-                ? "Połączenie z graczem utracone. Powrót do menu..."
-                : "Połączenie z gospodarzem utracone. Powrót do menu..."
-            );
-            // Auto-dismiss toast and return to menu after a delay
-            setTimeout(() => {
-              setMpDisconnectToast(null);
-              setIsMultiplayer(false); // Trigger transport cleanup
+            const toastMessage = isHost
+              ? "Połączenie z graczem utracone. Powrót do menu..."
+              : "Połączenie z gospodarzem utracone. Powrót do menu...";
+            setMpDisconnectToast(toastMessage);
+            if (isHost) {
+              // Host: auto-dismiss toast and return to menu after a delay
+              setTimeout(() => {
+                setMpDisconnectToast(null);
+                setIsMultiplayer(false); // Trigger transport cleanup
+                setIsHost(false);
+                setGameStarted(false); // Clean up game view
+                setMpError("Połączenie utracone");
+                clearSavedGame(); // Clean up localStorage
+              }, 5000);
+            } else {
+              // Client: immediately clean up view state, toast auto-dismisses via its own timer
+              setIsMultiplayer(false);
               setIsHost(false);
-              setGameStarted(false); // Clean up game view
+              setGameStarted(false);
               setMpError("Połączenie utracone");
-              clearSavedGame(); // Clean up localStorage
-            }, 5000);
+              clearSavedGame();
+              // Toast will be dismissed by its 3s auto-dismiss (see mp-disconnect-toast rendering)
+            }
           } else if (isMultiplayer) {
             setMpError("Połączenie utracone");
           }
@@ -700,7 +718,8 @@ export default function App() {
       if (answerData.type === "answer" && answerData.sdp) {
         const transport = transportRef.current as any;
         if (transport._signaling?.handleAnswer) {
-          transport._signaling.handleAnswer(answerData.sdp);
+          // Pass playerName from answer so host can use it in player-assign
+          transport._signaling.handleAnswer(answerData.sdp, answerData.playerName);
         }
       }
     } catch {
@@ -1602,6 +1621,7 @@ export default function App() {
             mpError={mpError}
             mpPendingSignal={mpPendingSignal}
             mpPlayerNames={mpPlayerNames}
+            mpPlayerId={mpPlayerId}
             mpHumanCount={mpHumanCount}
             setMpHumanCount={setMpHumanCount}
             onHostCreate={handleHostCreate}

@@ -72,6 +72,7 @@ export default function Dialogs({
   mpError = "",
   mpPendingSignal = null,
   mpPlayerNames = [],
+  mpPlayerId = 1,
   mpHumanCount = 2,
   setMpHumanCount,
   onHostCreate,
@@ -105,6 +106,7 @@ export default function Dialogs({
     playerName: string;
   } | null;
   mpPlayerNames?: string[];
+  mpPlayerId?: 0 | 1 | 2;
   onHostCreate?: (playerName: string) => void;
   onJoin?: (playerName: string, offerCode: string) => void;
   onCopyOffer?: () => void;
@@ -810,7 +812,7 @@ export default function Dialogs({
                   {mpPlayerNames.map((name, idx) => (
                     <li key={idx}>
                       {name} {idx === 0 && "(Gospodarz)"}
-                      {idx === (isHost ? 0 : 1) && " (Ty)"}
+                      {idx === (isHost ? 0 : (mpPlayerId ?? 1)) && " (Ty)"}
                     </li>
                   ))}
                 </ul>

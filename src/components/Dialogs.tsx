@@ -862,6 +862,13 @@ export default function Dialogs({
               {mpError && (
                 <div className="mp-error">{mpError}</div>
               )}
+              {/* Stan połączenia */}
+              {isHost && (
+                <div className="mp-connection-hint">
+                  <strong>Stan:</strong> {mpConnected ? "Połączono" : "Łączono..."}
+                  {mpPendingSignal && !mpConnected && `<br/><small>Oczekujesz na kod odpowiedzi</small>`}
+                </div>
+              )}
               {/* Human count selector (host only) */}
               {isHost && (
                 <div className="mp-human-count">
@@ -872,10 +879,11 @@ export default function Dialogs({
                     className="mp-human-select"
                   >
                     {humanOptions.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
+                      <option key={opt.value} value={opt.value} disabled={opt.value === 3 && !isHost}>
                         {opt.label}
                       </option>
                     ))}
+                    <span className="mp-human-note">⚠ Tryb 3 ludzie wymaga Fazy 5 (prywatny serwer sygnalizacji)</span>
                   </select>
                   <span className="mp-human-hint">⚠ Tryb 3 ludzie wymaga Fazy 5 (serwer sygnalizacji)</span>
                 </div>
@@ -888,6 +896,9 @@ export default function Dialogs({
                       <img src={mpOfferQr} alt="QR kod zaproszenia" className="mp-qr-image" />
                       <p className="mp-qr-hint">Zeskanuj telefonem drugiego gracza</p>
                     </div>
+                  )}
+                  {mpOfferQr && !mpConnected && (
+                    <p className="mp-qr-status">Kod ważny do połączenia się z drugim graczem</p>
                   )}
                   <div className="mp-code-row">
                     <textarea

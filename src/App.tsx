@@ -49,7 +49,7 @@ import {
   type GameAction,
   type GameState,
 } from "./game";
-import { createLoopbackTransport, createWebRtcTransport, type Transport } from "./network/transport";
+import { createLoopbackTransport, createWebRtcTransport, type Transport, type PlayerId } from "./network/transport";
 import { CardBack, PlayingCard } from "./components/Cards";
 import Dialogs, { type DialogKind } from "./components/Dialogs";
 import SuitIcon from "./components/SuitIcon";
@@ -327,8 +327,9 @@ export default function App() {
     wasMpClientRef.current = true;
   }, [isMultiplayer]);
 
-  // Initialize transport once per game session (NOT on signaling changes —
-  // destroying the transport would close the RTCPeerConnection mid-handshake).
+  // Initialize transport once per multiplayer session (NOT on gameId changes —
+  // destroying the transport would close the RTCPeerConnection mid-game).
+  // Re-initializes only when entering/leaving multiplayer or changing host role.
   useEffect(() => {
     if (transportRef.current) {
       transportRef.current.destroy();
@@ -339,7 +340,6 @@ export default function App() {
     if (isMultiplayer) {
       // Determine human player IDs based on human count (1-3, including host)
       // Host is always player 0; remaining humans are assigned sequentially
-      const totalPlayers = 3;
       const aiLevels = game.aiLevels ?? ["hard", "hard"];
       const humanPlayerIds: Set<PlayerId> = new Set();
       if (isHost) {
@@ -389,17 +389,13 @@ export default function App() {
                 : "Połączenie z gospodarzem utracone. Powrót do menu..."
             );
             // Auto-dismiss toast and return to menu after a delay
-            // Zapamiętaj stan by nie tracić zapisu przy powrocie do menu
-            const disconnectHash = `${game.gameId}-${Date.now()}`;
             setTimeout(() => {
               setMpDisconnectToast(null);
-              // Nie od razu zmieniaj isMultiplayer - pozwól guard wasMpClientRef zadziałał
-              // setIsMultiplayer(false); // comment out - guard w Faza 5 sam to zresetuje
               setIsHost(false);
               setGameStarted(false); // Clean up game view
               setMpError("Połączenie utracone");
               clearSavedGame(); // Clean up localStorage
-            }, 5000); // Zwiększono czas pokazywania toastu z 3000 na 5000ms
+            }, 5000);
           } else if (isMultiplayer) {
             setMpError("Połączenie utracone");
           }
@@ -455,7 +451,8 @@ export default function App() {
     return () => {
       unsubscribeState();
       unsubscribeAction();
-      // Notify connection loss before destroying transport
+      // Only notify connection loss if we're still in multiplayer mode
+      // (not during intentional cleanup like mode switch or new game)
       if (isMultiplayer) {
         setMpConnected(false);
         setMpError("Połączenie utracone");
@@ -463,7 +460,7 @@ export default function App() {
       transport.destroy();
       transportRef.current = null;
     };
-  }, [game.gameId, isMultiplayer, isHost, mpPlayerId, settings.speed]); // Re-initialize only on new game or mode change
+  }, [isMultiplayer, isHost, mpPlayerId, settings.speed, mpHumanCount]); // Re-initialize only on mode/role change
 
   // Client handles an incoming offer on the EXISTING transport — no re-init, so
   // the RTCPeerConnection that produced the answer stays alive for the answer.
@@ -473,7 +470,7 @@ export default function App() {
     if (!signaling || offerHandledRef.current) return;
     offerHandledRef.current = true;
     signaling.handleOffer(mpPendingSignal.sdp);
-  }, [mpPendingSignal, isMultiplayer, isHost, game.gameId]);
+  }, [mpPendingSignal, isMultiplayer, isHost]);
 
   const desktopLayout = useDesktopLayout();
   const humanPlayerId = isMultiplayer ? mpPlayerId : 0;

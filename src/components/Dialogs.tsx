@@ -111,6 +111,8 @@ export default function Dialogs({
   onCopyAnswer?: () => void;
   onSignalResponse?: (answerCode: string) => void;
   onLeaveMultiplayer?: () => void;
+  mpHumanCount?: number;
+  setMpHumanCount?: (count: number) => void;
 }) {
   const [rulesTab, setRulesTab] = useState<"game" | "points">("game");
   const [nameInput, setNameInput] = useState(playerName);
@@ -877,7 +879,7 @@ export default function Dialogs({
                   <strong>Liczba graczy:</strong>
                   <select
                     value={mpHumanCount}
-                    onChange={(e) => props.setMpHumanCount(Number(e.target.value))}
+                    onChange={(e) => setMpHumanCount?.(Number(e.target.value))}
                     className="mp-human-select"
                   >
                     {humanOptions.map((opt) => (

@@ -461,7 +461,7 @@ export default function App() {
       transport.destroy();
       transportRef.current = null;
     };
-  }, [isMultiplayer, isHost, mpPlayerId, settings.speed, mpHumanCount]); // Re-initialize only on mode/role change
+  }, [isMultiplayer, isHost, settings.speed, mpHumanCount]); // Re-initialize only on mode/role change
 
   // Client handles an incoming offer on the EXISTING transport — no re-init, so
   // the RTCPeerConnection that produced the answer stays alive for the answer.

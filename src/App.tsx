@@ -350,7 +350,7 @@ export default function App() {
         }
       } else {
         // Client: human ID will be updated on player-assign; mark initial as human
-        humanPlayerIds.add(localPlayerId);
+        humanPlayerIds.add(mpPlayerId);
       }
       // WebRTC transport for multiplayer
       transport = createWebRtcTransport({

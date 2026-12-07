@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import {
   AI_DIFFICULTY_LABELS,
+  AI_DIFFICULTY_LEVELS,
   aiDifficultyStars,
   CARD_POINTS,
   MELD_POINTS,
@@ -41,6 +42,20 @@ import {
 import Modal from "./Modal";
 import SuitIcon from "./SuitIcon";
 import { PlayingCard } from "./Cards";
+
+// Opisy stopni AI w dialogu nowej gry — osobne dla Pana (heurystyka inna niŜ w Tysiącu).
+const TYSIAC_LEVEL_COPY: Record<AIDifficulty, string> = {
+  easy: "Częste pomyłki: szum w licytacji, karta w ciemno, bomba prawie nigdy.",
+  medium: "Ta sama heurystyka z lekkim szumem decyzji. Bez pamięci kart.",
+  hard: "Wzorcowa gra stolika — bez taryfy ulgowej.",
+  master: "Ostrzejsza licytacja, pamięć kart, chłodna decyzja o bombie.",
+};
+const PAN_LEVEL_COPY: Record<AIDifficulty, string> = {
+  easy: "Losowe legalne wyłożenia — rywale często zostają z kartami.",
+  medium: "Najniższa legalna karta z lekkim szumem decyzji.",
+  hard: "Czwórki i trzy 9, świadome branie, gdy wierzch to K lub A.",
+  master: "Najostrzejsza gra: wychodzi z kart bez litery.",
+};
 
 export type DialogKind =
   | "rules"
@@ -662,6 +677,52 @@ export default function Dialogs({
               Gra: <strong>{gameName}</strong>
             </p>
           )}
+          <div className="new-game-levels">
+            <span className="name-input-label" id="new-game-levels-label">
+              Poziom przeciwników
+            </span>
+            <div
+              className="difficulty-options"
+              role="radiogroup"
+              aria-labelledby="new-game-levels-label"
+            >
+              {AI_DIFFICULTY_LEVELS.map((level) => {
+                const copy =
+                  currentGameId === "pan" ? PAN_LEVEL_COPY : TYSIAC_LEVEL_COPY;
+                const selected = settings.difficulty === level;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={`difficulty-option ${selected ? "selected" : ""}`}
+                    onClick={() =>
+                      onSettings({ ...settings, difficulty: level })
+                    }
+                  >
+                    <span
+                      className="difficulty-option-stars"
+                      aria-hidden="true"
+                    >
+                      {aiDifficultyStars(level)}
+                    </span>
+                    <span className="difficulty-option-copy">
+                      <strong>{AI_DIFFICULTY_LABELS[level]}</strong>
+                      <small>{copy[level]}</small>
+                    </span>
+                    {selected && <Check size={16} />}
+                  </button>
+                );
+              })}
+            </div>
+            {settings.difficulty === "random" && (
+              <p className="settings-note">
+                Teraz grasz z losowym poziomem — wybierz stopień powyżej, aby
+                nowa partia miała stały poziom.
+              </p>
+            )}
+          </div>
           <div className="name-input-row">
             <label htmlFor="player-name" className="name-input-label">
               Twoje imię

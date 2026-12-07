@@ -276,6 +276,12 @@ export default function PanTable({
                     style={{
                       rotate: (index - (shown.length - 1) / 2) * 5,
                       x: (index - (shown.length - 1) / 2) * 9,
+                      // Jawny z-index: kolejność malowania = kolejność stosu.
+                      // Bez tego karta ze środka kaskady (rotate 0 → transform:
+                      // none) nie tworzy własnego kontekstu nakładania i jej
+                      // wewnętrzny z-index: 1 z PlayingCard wychodzi ponad
+                      // wierzchnią kartę.
+                      zIndex: index + 1,
                     }}
                     initial={{ opacity: 0.9 }}
                     animate={{ opacity: 1 }}

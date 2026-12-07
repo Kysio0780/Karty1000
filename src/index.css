@@ -3854,6 +3854,200 @@ button svg {
   margin-top: 14px;
 }
 
+/* ── Strona startowa ─────────────────────────────────────────────── */
+.start-page {
+  flex: 1;
+  min-height: 100dvh;
+  padding: 52px 35px 64px;
+  display: flex;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 12% 0%, #edf0e4 0%, transparent 55%),
+    #f7f8f5;
+}
+.start-inner {
+  width: 100%;
+  max-width: 740px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+.start-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.start-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--serif);
+  font-size: 31px;
+  letter-spacing: -1.6px;
+  line-height: 1;
+  color: #244331;
+}
+.start-brand .brand-emblem {
+  width: 18px;
+  height: 20px;
+  margin-top: 4px;
+}
+.start-eyebrow {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 2.05px;
+  color: #889184;
+}
+.start-hero h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(31px, 5vw, 45px);
+  line-height: 1.06;
+  letter-spacing: -1.6px;
+  color: #244331;
+}
+.start-hero p {
+  margin: 0;
+  max-width: 46ch;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #6d7a64;
+}
+.start-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 620px) {
+  .start-actions {
+    grid-template-columns: 1fr;
+  }
+  .start-page {
+    padding: 34px 18px 48px;
+  }
+}
+.start-action {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  padding: 16px 17px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fbfbf6;
+  color: var(--ink);
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease,
+    transform 0.18s ease;
+}
+.start-action:hover {
+  border-color: #b9c4a9;
+  background: #f3f6ec;
+  transform: translateY(-1px);
+}
+.start-action > svg:last-child {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: #8b9781;
+}
+.start-action-primary {
+  border-color: #34573f;
+  background: #34573f;
+  color: #f0f1e5;
+}
+.start-action-primary:hover {
+  border-color: #24472f;
+  background: #24472f;
+}
+.start-action-primary > svg:last-child {
+  color: #c9d3c1;
+}
+.start-action-icon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid #d7ddcd;
+  border-radius: 50%;
+  background: #eff2e8;
+  color: #4d6350;
+}
+.start-action-primary .start-action-icon {
+  border-color: #4c7057;
+  background: #2a4a36;
+  color: #e3e8d8;
+}
+.start-action-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.start-action-copy strong {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 21px;
+  line-height: 1;
+}
+.start-action-copy small {
+  font-size: 11.5px;
+  color: #8b9781;
+}
+.start-action-primary .start-action-copy small {
+  color: #c9d3c1;
+}
+.start-notice {
+  margin: -8px 0 0;
+  padding: 10px 13px;
+  border: 1px solid #e0d9c2;
+  border-radius: 8px;
+  background: #f7f3e8;
+  font-size: 12px;
+  color: #7d6c44;
+}
+.start-games h2 {
+  margin: 0 0 12px;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 22px;
+  color: #244331;
+}
+.start-games .game-tile-top strong {
+  font-size: 21px;
+}
+.start-confirm {
+  padding: 20px 22px 8px;
+  border: 1px solid #e6dcc0;
+  border-radius: 10px;
+  background: #fbf7ec;
+}
+.start-confirm h2 {
+  margin: 0 0 8px;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 23px;
+  color: #3f4a34;
+}
+.start-confirm p {
+  margin: 0;
+  max-width: 52ch;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #6d6247;
+}
+.new-game-levels {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+}
+.new-game-levels .difficulty-options {
+  margin: 0;
+}
+
 /* ── Gra „Pan" (pan.table.v1) ────────────────────────────────────── */
 .pan-table .hidden-hand {
   height: 66px;
@@ -3908,6 +4102,9 @@ button svg {
   position: absolute;
   width: 76px;
   height: 110px;
+  /* Każda karta to własny kontekst nakładania — wewnętrzny z-index
+     karty (.playing-card) nie może wyjść ponad wierzchnią kartę stosu. */
+  isolation: isolate;
 }
 .pan-stack-card .playing-card {
   width: 100%;

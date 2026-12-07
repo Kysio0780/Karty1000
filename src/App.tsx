@@ -54,8 +54,10 @@ import { createLoopbackTransport, createWebRtcTransport, type Transport, type Pl
 import PanTable from "./pan/PanTable";
 import { clearSavedPanGame } from "./pan/storage";
 import { getGame, type GameId } from "./games/registry";
+import { hasSavedGame, resolveBoot, resolveContinue } from "./games/boot";
 import { CardBack, PlayingCard } from "./components/Cards";
 import Dialogs, { type DialogKind } from "./components/Dialogs";
+import StartPage from "./components/StartPage";
 import SuitIcon from "./components/SuitIcon";
 import {
   clearSavedGame,
@@ -273,19 +275,23 @@ export default function App() {
     loadGame,
   );
 
+  // Bootstrap: imię + zapis ostatniej gry → stolik, inaczej strona startowa.
+  const [boot] = useState(() =>
+    resolveBoot({
+      playerName: readPlayerName(),
+      lastGame: readSettings().lastGame,
+      hasSave: hasSavedGame,
+    }),
+  );
   const [playerName, setPlayerName] = useState(readPlayerName);
   const [settings, setSettings] = useState<Settings>(readSettings);
-  const [gameStarted, setGameStarted] = useState(() =>
-    Boolean(readPlayerName()),
-  );
-  const [currentGame, setCurrentGame] = useState<GameId>(
-    () => settings.lastGame,
-  );
+  const [gameStarted, setGameStarted] = useState(boot.screen === "table");
+  const [startPageOpen, setStartPageOpen] = useState(boot.screen === "start");
+  const [startNotice, setStartNotice] = useState("");
+  const [currentGame, setCurrentGame] = useState<GameId>(boot.game);
   const [panKey, setPanKey] = useState(0);
   const [panInProgress, setPanInProgress] = useState(false);
-  const [dialog, setDialog] = useState<DialogKind>(() =>
-    readPlayerName() ? null : "gameSelect",
-  );
+  const [dialog, setDialog] = useState<DialogKind>(null);
   const [stats, setStats] = useState<Stats>(() =>
     readStored(STATS_KEY, DEFAULT_STATS),
   );
@@ -312,8 +318,8 @@ export default function App() {
   );
   const audioRef = useRef<AudioContext | null>(null);
   const closeDialog = useCallback(() => {
-    if (gameStarted) setDialog(null);
-  }, [gameStarted]);
+    if (gameStarted || startPageOpen) setDialog(null);
+  }, [gameStarted, startPageOpen]);
 
   // Transport layer for action routing (Phase 1: loopback)
   const transportRef = useRef<Transport | null>(null);
@@ -417,7 +423,7 @@ export default function App() {
                 setGameStarted(false); // Clean up game view
                 setMpError("Połączenie utracone");
                 clearSavedGame(); // Clean up localStorage
-                setDialog("newGame"); // Open menu dialog
+                openStartPage(); // Wróć do strony startowej
               }, 5000);
             } else {
               // Client: immediately clean up view state and return to menu
@@ -426,7 +432,7 @@ export default function App() {
               setGameStarted(false);
               setMpError("Połączenie utracone");
               clearSavedGame();
-              setDialog("newGame"); // Open menu dialog immediately
+              openStartPage(); // Wróć do strony startowej od razu
               // Toast will be dismissed by its 3s auto-dismiss (see mp-disconnect-toast rendering)
             }
           } else if (isMultiplayer) {
@@ -632,6 +638,8 @@ export default function App() {
     savePlayerName(name);
     setPlayerName(name);
     setGameStarted(true);
+    setStartPageOpen(false);
+    setStartNotice("");
     setSettings((previous) => ({ ...previous, lastGame: currentGame }));
     if (currentGame === "pan") {
       // Fresh Pan table: drop the save and remount the view.
@@ -649,8 +657,47 @@ export default function App() {
     setSelectedCards([]);
     setDialog(null);
   }
+  /** „Nowa gra": strona startowa (w trakcie partii najpierw potwierdzenie). */
+  function openStartPage() {
+    setStartNotice("");
+    setStartPageOpen(true);
+    setDialog(null);
+  }
+  /** „Kontynuuj": wróć do zapisu ostatniej gry; bez zapisu pokaż komunikat. */
+  function continueSavedGame() {
+    const target = resolveContinue({
+      lastGame: settings.lastGame,
+      hasSave: hasSavedGame,
+    });
+    if (!target.ok) {
+      setStartNotice("Brak zapisanej partii — wybierz grę poniżej.");
+      return;
+    }
+    setCurrentGame(target.game);
+    setSettings((previous) => ({ ...previous, lastGame: target.game }));
+    setSelectedCards([]);
+    setStartNotice("");
+    setStartPageOpen(false);
+    setGameStarted(true);
+    setDialog(null);
+  }
+  /** Kafelek gry ze strony startowej: wybór gry, potem poziom AI w dialogu nowej gry. */
+  function pickGameForNewGame(id: GameId) {
+    if (isMultiplayer) return;
+    if (getGame(id).status !== "gotowa") return;
+    // `lastGame` ustawia dopiero start partii — zamknięcie dialogu nie zmienia
+    // gry, do której wraca „Kontynuuj".
+    setCurrentGame(id);
+    setSelectedCards([]);
+    setStartNotice("");
+    setDialog("newGame");
+  }
   /** Wybór gry z menu: ten sam stolik zamyka okno, inny przełącza zachowany zapis. */
   function chooseGame(id: GameId) {
+    if (startPageOpen) {
+      pickGameForNewGame(id);
+      return;
+    }
     if (isMultiplayer) return;
     setCurrentGame(id);
     setSettings((previous) => ({ ...previous, lastGame: id }));
@@ -865,10 +912,27 @@ export default function App() {
   const canBomb =
     game.bidder === humanPlayerId &&
     ["talon", "exchange", "contract"].includes(game.phase);
+  const continueAvailable = startPageOpen
+    ? hasSavedGame(settings.lastGame)
+    : false;
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="app-shell">
+        {startPageOpen ? (
+          <StartPage
+            playerName={playerName}
+            lastGameId={settings.lastGame}
+            canContinue={continueAvailable}
+            notice={startNotice}
+            roundInProgress={roundInProgress}
+            switchBlocked={isMultiplayer}
+            onContinue={continueSavedGame}
+            onPickGame={pickGameForNewGame}
+            onStay={() => setStartPageOpen(false)}
+          />
+        ) : (
+        <>
         <aside className="sidebar">
           <button
             className="brand"
@@ -959,7 +1023,7 @@ export default function App() {
             <div className="nav-divider" />
             <button
               className="nav-item new-game-nav"
-              onClick={() => setDialog("newGame")}
+              onClick={openStartPage}
               title="Nowa gra"
             >
               <Plus size={19} strokeWidth={1.7} />
@@ -1024,7 +1088,7 @@ export default function App() {
               playerName={playerName}
               difficulty={settings.difficulty}
               speed={settings.speed}
-              onNewGame={() => setDialog("newGame")}
+              onNewGame={openStartPage}
               onProgressChange={setPanInProgress}
             />
           ) : (
@@ -1473,7 +1537,7 @@ export default function App() {
                       className="button button-gold"
                       onClick={
                         game.phase === "gameOver"
-                          ? () => setDialog("newGame")
+                          ? openStartPage
                           : nextRound
                       }
                     >
@@ -1672,6 +1736,8 @@ export default function App() {
             </>
           )}
         </main>
+        </>
+        )}
 
         <AnimatePresence>
           <Dialogs
@@ -1689,7 +1755,7 @@ export default function App() {
             onClose={closeDialog}
             onSettings={setSettings}
             onNewGame={newGame}
-            onRequestNewGame={() => setDialog("newGame")}
+            onRequestNewGame={openStartPage}
             onNextRound={nextRound}
             onBomb={bomb}
             playerName={playerName}

@@ -185,6 +185,30 @@ assert.equal(playFourState.stack.length, 6);
 assert.equal(panStackTop(playFourState).rank, "10");
 assert.equal(playFourState.turn, 1);
 
+// Kolejność stosu: nowa karta zawsze na końcu (wierzch), starsze zostają pod nią.
+const aiTurn = fixture(
+  [
+    [card("hearts", "9")],
+    [card("spades", "A"), card("spades", "K")],
+    [card("clubs", "K")],
+  ],
+  [heartNine, card("hearts", "K")],
+  1,
+);
+const aiPlay = panReducer(aiTurn, {
+  type: "PLAY",
+  player: 1,
+  cardIds: ["spades-A"],
+});
+assert.equal(aiPlay.stack.length, 3);
+assert.deepEqual(
+  aiPlay.stack.map((item) => item.id),
+  [PAN_HEART_NINE, "hearts-K", "spades-A"],
+);
+assert.equal(panStackTop(aiPlay).id, "spades-A");
+assert.equal(panStackTop(aiPlay).rank, "A");
+assert.equal(aiPlay.hands[1].length, 1);
+
 const wrongPlayer = panReducer(fourOfAKind, {
   type: "PLAY",
   player: 1,

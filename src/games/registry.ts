@@ -2,7 +2,7 @@
  * Rejestr gier dostępnych w menu. Menu startowe renderuje się z tej tablicy —
  * dodanie gry to nowy wpis, nie zmiana ekranu.
  */
-export type GameId = "tysiac" | "pan";
+export type GameId = "tysiac" | "pan" | "makao";
 export type GameStatus = "gotowa" | "wkrotce";
 
 export interface GameEntry {
@@ -36,6 +36,16 @@ export const GAMES: GameEntry[] = [
     storageKey: "pan.table.v1",
     eyebrow: "POZBĄDŹ SIĘ KART",
     headline: "Kto ostatni, ten zbiera litery.",
+  },
+  {
+    id: "makao",
+    name: "Makao",
+    tagline:
+      "Szybka gra pozbądź się kart. Kto pierwszy pozbędzie się wszystkich kart, wygrywa.",
+    status: "gotowa",
+    storageKey: "makao.table.v1",
+    eyebrow: "POZBĄDŹ SIĘ KART",
+    headline: "Bądź szybki!",
   },
 ];
 

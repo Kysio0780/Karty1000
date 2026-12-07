@@ -20,6 +20,18 @@ A complete Polish-language, three-player Thousand card game. One human plays loc
 
 The selected rules variant does not use bombs or redeals. Rules and scoring are explained inside the game.
 
+## Multiplayer
+
+Two-player online mode ("Gra przez internet") over a WebRTC DataChannel:
+
+- The host creates a session, copies the offer code and sends it to the guest; the guest pastes it and returns an answer code. Signalling is manual copy-paste, no server is involved.
+- The host is player 0 ("Gospodarz"), the guest joins under their chosen name and is assigned seat 1. Auction, talon exchange and tricks work for both sides over the same game state.
+- On disconnect the client returns to the menu immediately and the host after a short timeout; saved single-player games are not overwritten.
+
+## Deployment
+
+The app is deployed to GitHub Pages on every push to `main` via `.github/workflows/`: https://kysio0780.github.io/Karty1000/.
+
 ## Structure
 
 - `src/App.tsx`: table, controls, AI timers and game persistence.

@@ -1494,7 +1494,7 @@ export default function App() {
             <div className="nav-divider" />
             <button
               className="nav-item new-game-nav"
-              onClick={gameInProgress ? openExitConfirm : openStartPage}
+              onClick={roundInProgress ? openExitConfirm : openStartPage}
               title="Wyjdź z gry"
             >
               X

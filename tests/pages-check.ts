@@ -18,9 +18,21 @@ assert.equal(response?.status(), 200);
 await page.evaluate(() => localStorage.clear());
 await page.reload();
 await page.evaluate(() => document.fonts.ready);
-await page.fill("#player-name", "Pages Tester");
-await page.locator("#player-name").press("Enter");
-await page.getByRole("button", { name: "Licytuj 110", exact: true }).waitFor();
+
+// Nowy UI: strona startowa z kafelkami gier (brak #player-name)
+// Czekamy na siatkę gier
+await page.locator("#start-games").waitFor({ state: "visible", timeout: 30000 });
+// Klikamy w kafelku "Tysiąc"
+const tysiacTile = page.locator("#start-games .game-tile").first();
+await tysiacTile.waitFor({ state: "visible", timeout: 15000 });
+await tysiacTile.click();
+
+// Dialog "Nowa gra" - wybór poziomu trudności
+await page.getByRole("button", { name: "Zaczynamy", exact: true }).waitFor({ state: "visible", timeout: 10000 });
+await page.getByRole("button", { name: "Zaczynamy", exact: true }).click();
+
+// Czekamy na planszę gry - przycisk licytacji
+await page.getByRole("button", { name: "Licytuj 110", exact: true }).waitFor({ state: "visible", timeout: 15000 });
 assert.equal(await page.locator(".human-hand .playing-card").count(), 7);
 await page.waitForFunction(() =>
   Array.from(document.querySelectorAll(".human-hand img")).every(

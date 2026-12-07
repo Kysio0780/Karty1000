@@ -178,7 +178,7 @@ export function makaoPlayCard(state: MakaoGameState, player: number, cardId: str
   const newState: MakaoGameState = {
     ...state,
     hands: newHands,
-    talon: newTalon.length < state.talon.length ? ...state.talon : newTalon,
+    talon: newTalon,
     currentSuit: newCurrentSuit,
     trick: [],
     lastTrick: newTrick,

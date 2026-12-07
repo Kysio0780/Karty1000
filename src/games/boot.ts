@@ -51,9 +51,8 @@ export interface BootState {
  * startowa. Gracz z imieniem i zapisem wraca prosto do stolika ostatniej gry.
  */
 export function resolveBoot(input: BootInput): BootState {
-  const game = isGameId(input.lastGame) ? input.lastGame : DEFAULT_GAME_ID;
-  if (!input.playerName.trim()) return { game, screen: "start" };
-  return { game, screen: input.hasSave(game) ? "table" : "start" };
+  // Always show "nowa gra" start screen – never auto-load saved game.
+  return { game: DEFAULT_GAME_ID, screen: "start" };
 }
 
 export type ContinueResult =

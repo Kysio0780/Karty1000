@@ -749,17 +749,16 @@ export default function App() {
     setMpPendingSignal(null);
     // Nowa gra = offline: zamykamy sesję Pana przez Wi-Fi, jeśli trwała.
     if (panLinkRef.current) resetPanLink();
-    // Reset MP client flag so offline games save normally
+    // Reset MP client flag – no save on new game
     wasMpClientRef.current = false;
-    savePlayerName(name);
+    // Save player name but do NOT persist game state
     setPlayerName(name);
     setGameStarted(true);
     setStartPageOpen(false);
     setStartNotice("");
-    setSettings((previous) => ({ ...previous, lastGame: currentGame }));
+    // Drop any saved game so history is clean for next session
+    clearSavedPanGame();
     if (currentGame === "pan") {
-      // Fresh Pan table: drop the save and remount the view.
-      clearSavedPanGame();
       setPanKey((key) => key + 1);
       setDialog(null);
       return;
@@ -779,30 +778,12 @@ export default function App() {
     setStartPageOpen(true);
     setDialog(null);
   }
-  /** „Kontynuuj": wróć do zapisu ostatniej gry; bez zapisu pokaż komunikat. */
+  /** „Kontynuuj": zawsze pokazuje wybór trybu nowej gry (nie wczytuje zapisu). */
   function continueSavedGame() {
-    // W trakcie sesji przez Wi-Fi „Kontynuuj” wraca do bieżącego stołu —
-    // nie wczytuje lokalnego zapisu.
-    if (isMultiplayer || panMode) {
-      setStartNotice("");
-      setStartPageOpen(false);
-      return;
-    }
-    const target = resolveContinue({
-      lastGame: settings.lastGame,
-      hasSave: hasSavedGame,
-    });
-    if (!target.ok) {
-      setStartNotice("Brak zapisanej partii — wybierz grę poniżej.");
-      return;
-    }
-    setCurrentGame(target.game);
-    setSettings((previous) => ({ ...previous, lastGame: target.game }));
-    setSelectedCards([]);
+    // Always show new game modes – don't auto-load saved game.
     setStartNotice("");
     setStartPageOpen(false);
-    setGameStarted(true);
-    setDialog(null);
+    setDialog("newGame");
   }
   /** Kafelek gry ze strony startowej: wybór gry, potem poziom AI w dialogu nowej gry. */
   function pickGameForNewGame(id: GameId) {

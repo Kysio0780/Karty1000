@@ -16,6 +16,22 @@ export function hasSavedGame(id: GameId): boolean {
   }
 }
 
+/** Tryby nowej gry: gra z komputerem albo stolik przez Wi-Fi. */
+export type NewGameMode = "ai" | "wifi";
+
+export const NEW_GAME_MODES: {
+  id: NewGameMode;
+  label: string;
+  hint: string;
+}[] = [
+  { id: "ai", label: "AI", hint: "Gra z komputerem — wybierz stopień" },
+  {
+    id: "wifi",
+    label: "Przez Wi-Fi",
+    hint: "Stolik z drugim graczem — kodem pokoju",
+  },
+];
+
 export interface BootInput {
   playerName: string;
   /** `settings.lastGame` — gra, do której wracamy. */

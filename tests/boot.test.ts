@@ -4,8 +4,10 @@
  * localStorage podstawiony jak w tests/pan.test.ts.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   hasSavedGame,
+  NEW_GAME_MODES,
   resolveBoot,
   resolveContinue,
 } from "../src/games/boot";
@@ -110,5 +112,46 @@ memory.set(SETTINGS_KEY, JSON.stringify({ sound: false, speed: "fast" }));
 assert.equal(readSettings().lastGame, "tysiac");
 memory.set(SETTINGS_KEY, JSON.stringify({ lastGame: "pan" }));
 assert.equal(readSettings().lastGame, "pan");
+
+// ── Tryby nowej gry: AI i „Przez Wi-Fi" dla obu gier ─────────────────────
+assert.deepEqual(
+  NEW_GAME_MODES.map((mode) => mode.id),
+  ["ai", "wifi"],
+);
+assert.equal(NEW_GAME_MODES[1].label, "Przez Wi-Fi");
+assert.ok(NEW_GAME_MODES.every((mode) => mode.label && mode.hint));
+
+// ── „Nowa gra" nigdy nie czyta zapisu (tylko „Kontynuuj") ────────────────
+// Reguła z UX: nowa partia startuje od zera, więc jej kod nie może wołać
+// loadGame/loadPanGame — inaczej wczytuje stary tysiac.table.v1/pan.table.v1.
+const appSource = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+function bodyOf(source: string, signature: string): string {
+  const start = source.indexOf(signature);
+  assert.notEqual(start, -1, `brak funkcji ${signature}`);
+  const open = source.indexOf("{", start);
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === "{") depth++;
+    else if (source[i] === "}") {
+      depth--;
+      if (depth === 0) return source.slice(open, i + 1);
+    }
+  }
+  return source.slice(open);
+}
+const newGameBody = bodyOf(appSource, "function newGame(");
+assert.ok(
+  !/loadGame\s*\(|loadPanGame\s*\(/.test(newGameBody),
+  "newGame() nie może czytać zapisu gry",
+);
+assert.ok(
+  newGameBody.includes("clearSavedPanGame"),
+  "newGame() czyści zapis Pana przed startem",
+);
+const pickBody = bodyOf(appSource, "function pickGameForNewGame(");
+assert.ok(
+  !/resolveContinue|loadGame\s*\(|loadPanGame\s*\(/.test(pickBody),
+  "wybór gry z menu nie sięga po zapis",
+);
 
 console.log("boot.test.ts: OK — bootstrap strony startowej i kontynuacja zapisu.");

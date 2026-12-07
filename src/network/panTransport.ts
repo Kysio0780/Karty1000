@@ -1,0 +1,409 @@
+/**
+ * Połączenie „Przez Wi-Fi" dla gry „Pan" (multiplayer v1: host + gość + AI).
+ *
+ * Dwa kanały, jeden protokół:
+ * - `createPanPeerLink` — kod pokoju 6 znaków przez publiczny PeerJS (domyślny),
+ * - `createPanLink` — ręczna wymiana kodów SDP (fallback awaryjny).
+ * Host jest źródłem prawdy: waliduje ruch gościa reducerem i rozsyła stan.
+ */
+import * as pako from "pako";
+import type { AIDifficulty } from "../game";
+import {
+  choosePanAIAction,
+  type PanAction,
+  type PanGameState,
+} from "../pan/pan";
+import type { Card } from "../game";
+import { createHostRoom, joinHostRoom, type PeerRoom } from "./peerRoom";
+
+export type PanSeat = 0 | 1 | 2;
+
+/** Komunikaty sygnalizacyjne ręcznego fallbacku (do skopiowania / QR). */
+export type PanSignal =
+  | { type: "offer"; sdp: string; playerName: string }
+  | { type: "answer"; sdp: string; playerName: string };
+
+/** Komunikaty przez DataChannel po połączeniu. */
+export type PanChannelMessage =
+  | { type: "hello"; playerName: string }
+  | { type: "player-assign"; playerId: PanSeat; playerNames: string[] }
+  | { type: "game-start"; state: PanGameState }
+  | { type: "action"; action: PanAction; fromPlayer: PanSeat }
+  | { type: "state-update"; state: PanGameState };
+
+/** Kompresja kodu fallbacku (deflate + base64) — jak w sygnalizacji Tysiąca. */
+export function compressPanSignal(message: PanSignal): string {
+  const compressed = pako.deflate(JSON.stringify(message), { level: 9 });
+  let binary = "";
+  for (let i = 0; i < compressed.length; i++) {
+    binary += String.fromCharCode(compressed[i]);
+  }
+  return btoa(binary);
+}
+
+export function decompressPanSignal(payload: string): PanSignal | null {
+  try {
+    const compressed = Uint8Array.from(atob(payload.trim()), (c) =>
+      c.charCodeAt(0),
+    );
+    const parsed: unknown = JSON.parse(pako.inflate(compressed, { toText: true }));
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      ((parsed as PanSignal).type === "offer" ||
+        (parsed as PanSignal).type === "answer")
+    ) {
+      return parsed as PanSignal;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Stan stołu dla wybranego miejsca: własna ręka w całości, ręce pozostałych
+ * zamienione na ukryte karty o tej samej liczbie (licznik kart zostaje,
+ * karty nie wyciekają). Host wysyła gościowi tylko taką wersję.
+ */
+export function filterPanStateForSeat(
+  state: PanGameState,
+  seat: PanSeat,
+): PanGameState {
+  const filtered: PanGameState = structuredClone(state);
+  filtered.hands = filtered.hands.map((hand, index) =>
+    index === seat
+      ? hand
+      : hand.map(
+          (_card, cardIndex) =>
+            ({
+              id: `hidden-${index}-${cardIndex}`,
+              suit: "spades",
+              rank: "9",
+              hidden: true,
+            }) as Card,
+        ),
+  );
+  return filtered;
+}
+
+export interface PanLinkConfig {
+  isHost: boolean;
+  /** Nazwa lokalnego gracza — trafia do kodu oferty/odpowiedzi. */
+  playerName: string;
+  /** Miejsce lokalnego gracza (host = 0, gość = 1). */
+  localSeat: PanSeat;
+  /** Miejsca zajęte przez AI (v1: ostatnie wolne miejsce). */
+  aiSeats: PanSeat[];
+  aiLevels: AIDifficulty[];
+  speed: "slow" | "normal" | "fast";
+  /** Stan hosta (host tylko). */
+  getState: () => PanGameState | null;
+  /** Ruch hosta: reducer + zapis stanu (host tylko). */
+  applyAction: (action: PanAction) => PanGameState | null;
+  onRemoteState: (state: PanGameState) => void;
+  onConnected: (connected: boolean) => void;
+  /** Ręczny fallback: nowy kod oferty/odpowiedzi do skopiowania. */
+  onSignal?: (message: PanSignal) => void;
+  onPlayerAssigned?: (seat: PanSeat, playerNames: string[]) => void;
+  onGameStart?: (state: PanGameState) => void;
+  /** Nazwa gościa z kodu odpowiedzi (host tylko). */
+  getClientName?: () => string;
+  /** Gość podał swoje imię po połączeniu (host aktualizuje nazwy w stanie). */
+  onClientName?: (name: string) => void;
+}
+
+export interface PanLink {
+  send: (action: PanAction) => void;
+  destroy: () => void;
+  /** Ręczny fallback tylko: kroki sygnalizacji. */
+  createOffer?: () => Promise<void>;
+  handleOffer?: (sdp: string) => Promise<void>;
+  handleAnswer?: (sdp: string) => Promise<void>;
+}
+
+const speedDelay = { slow: 1700, normal: 950, fast: 320 };
+
+/**
+ * Rdzeń protokołu Pana: niezależny od kanału. `sendText` wysyła JSON,
+ * `open`/`message`/`close` woła warstwa transportowa.
+ */
+export function createPanProtocol(
+  config: PanLinkConfig,
+  sendText: (text: string) => void,
+) {
+  const {
+    isHost,
+    aiSeats,
+    aiLevels,
+    speed,
+    getState,
+    applyAction,
+    onRemoteState,
+    onConnected,
+    onPlayerAssigned,
+    onGameStart,
+    getClientName,
+  } = config;
+
+  let destroyed = false;
+  let aiTimer: number | null = null;
+  let assignedSeat: PanSeat = config.localSeat;
+
+  function isAiSeat(seat: number): boolean {
+    return aiSeats.includes(seat as PanSeat);
+  }
+
+  function aiLevel(seat: number): AIDifficulty {
+    const index = Math.max(0, seat - 1);
+    return aiLevels[index] ?? aiLevels[aiLevels.length - 1] ?? "hard";
+  }
+
+  function send(message: PanChannelMessage) {
+    if (destroyed) return;
+    // Karty przeciwników nie jadą przez sieć — gość dostaje tylko własną rękę.
+    const safe: PanChannelMessage =
+      isHost && (message.type === "state-update" || message.type === "game-start")
+        ? { ...message, state: filterPanStateForSeat(message.state, 1) }
+        : message;
+    sendText(JSON.stringify(safe));
+  }
+
+  function clearAiTimer() {
+    if (aiTimer !== null) {
+      window.clearTimeout(aiTimer);
+      aiTimer = null;
+    }
+  }
+
+  /** Host: AI gra po kolei, aż kolej wróci do człowieka. */
+  function scheduleAiTurn(state: PanGameState) {
+    if (destroyed || !isHost) return;
+    clearAiTimer();
+    if (state.phase !== "playing" || !isAiSeat(state.turn)) return;
+    const seat = state.turn as PanSeat;
+    const action = choosePanAIAction(state, seat, aiLevel(seat));
+    if (!action) return;
+    aiTimer = window.setTimeout(() => {
+      aiTimer = null;
+      if (destroyed) return;
+      const next = applyAction(action);
+      if (!next) return;
+      send({ type: "state-update", state: next });
+      scheduleAiTurn(next);
+    }, Math.max(650, speedDelay[speed]));
+  }
+
+  function applyHostAction(action: PanAction) {
+    const next = applyAction(action);
+    if (!next) return;
+    send({ type: "state-update", state: next });
+    scheduleAiTurn(next);
+  }
+
+  return {
+    /** Połączenie gotowe (u hosta = gość dołączył). */
+    open() {
+      if (destroyed) return;
+      onConnected(true);
+      if (!isHost) {
+        // Gość podaje imię — host wpisze je do stanu i roześle ponownie.
+        send({ type: "hello", playerName: config.playerName });
+        return;
+      }
+      const state = getState();
+      const clientName = getClientName?.() ?? "";
+      const names = state
+        ? [
+            state.playerNames[0],
+            clientName || state.playerNames[1],
+            state.playerNames[2],
+          ]
+        : [];
+      send({ type: "player-assign", playerId: 1, playerNames: names });
+      if (state) {
+        // Pierwszy ruch może należeć do AI — bez tego stół by czekał.
+        send({ type: "game-start", state });
+        scheduleAiTurn(state);
+      }
+    },
+    message(raw: unknown) {
+      let message: PanChannelMessage;
+      if (typeof raw === "string") {
+        try {
+          message = JSON.parse(raw) as PanChannelMessage;
+        } catch {
+          return;
+        }
+      } else if (raw && typeof raw === "object") {
+        message = raw as PanChannelMessage;
+      } else {
+        return;
+      }
+      if (message.type === "hello" && isHost) {
+        config.onClientName?.(message.playerName);
+        const state = getState();
+        const names = state
+          ? [state.playerNames[0], message.playerName, state.playerNames[2]]
+          : [];
+        send({ type: "player-assign", playerId: 1, playerNames: names });
+        if (state) send({ type: "game-start", state });
+        return;
+      }
+      if (message.type === "player-assign") {
+        assignedSeat = message.playerId;
+        onPlayerAssigned?.(message.playerId, message.playerNames);
+      } else if (message.type === "game-start") {
+        onGameStart?.(message.state);
+      } else if (message.type === "state-update") {
+        onRemoteState(message.state);
+      } else if (message.type === "action" && isHost) {
+        if (!ownsPanAction(message.action, message.fromPlayer)) return;
+        applyHostAction(message.action);
+      }
+    },
+    close() {
+      if (destroyed) return;
+      clearAiTimer();
+      onConnected(false);
+    },
+    send(action: PanAction) {
+      if (destroyed) return;
+      if (isHost) {
+        applyHostAction(action);
+      } else {
+        send({ type: "action", action, fromPlayer: assignedSeat });
+      }
+    },
+    destroy() {
+      destroyed = true;
+      clearAiTimer();
+    },
+  };
+}
+
+/** Domyślne połączenie: kod pokoju przez PeerJS. */
+export interface PanPeerLinkConfig extends PanLinkConfig {
+  /** Kod pokoju (host) albo kod wpisany przez gościa. */
+  roomCode: string;
+  onRoomReady?: (code: string) => void;
+  onError: (message: string) => void;
+}
+
+export function createPanPeerLink(config: PanPeerLinkConfig): PanLink {
+  const protocol = createPanProtocol(config, (text) => room?.send(text));
+  const handlers = {
+    onReady: (code: string) => config.onRoomReady?.(code),
+    onOpen: () => protocol.open(),
+    onData: (data: unknown) => protocol.message(data),
+    onClose: () => protocol.close(),
+    onError: (message: string) => config.onError(message),
+  };
+  const room: PeerRoom = config.isHost
+    ? createHostRoom(handlers)
+    : joinHostRoom(config.roomCode, handlers);
+
+  return {
+    send: (action) => protocol.send(action),
+    destroy() {
+      protocol.destroy();
+      room.destroy();
+    },
+  };
+}
+
+/** Fallback: ręczna wymiana kodów SDP (bez serwera kodów). */
+export function createPanLink(config: PanLinkConfig): PanLink {
+  let destroyed = false;
+  let pc: RTCPeerConnection | null = null;
+  let channel: RTCDataChannel | null = null;
+  const protocol = createPanProtocol(config, (text) => {
+    if (channel && channel.readyState === "open") channel.send(text);
+  });
+
+  async function waitForIce(target: RTCPeerConnection) {
+    if (target.iceGatheringState === "complete") return;
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        target.onicegatheringstatechange = null;
+        resolve();
+      };
+      target.onicegatheringstatechange = () => {
+        if (target.iceGatheringState === "complete") done();
+      };
+      window.setTimeout(done, 3000);
+    });
+  }
+
+  async function createConnection() {
+    pc = new RTCPeerConnection({
+      iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+    });
+    pc.onconnectionstatechange = () => {
+      if (!destroyed && pc?.connectionState === "failed") protocol.close();
+    };
+    if (config.isHost) {
+      attachChannel(pc.createDataChannel("pan", { ordered: true }));
+    } else {
+      pc.ondatachannel = (event) => attachChannel(event.channel);
+    }
+    return pc;
+  }
+
+  function attachChannel(incoming: RTCDataChannel) {
+    channel = incoming;
+    channel.onopen = () => protocol.open();
+    channel.onclose = () => protocol.close();
+    channel.onerror = () => {
+      /* zamknięcie przyjdzie przez onclose */
+    };
+    channel.onmessage = (event) => protocol.message(event.data);
+  }
+
+  return {
+    send: (action) => protocol.send(action),
+    async createOffer() {
+      const conn = await createConnection();
+      const offer = await conn.createOffer();
+      await conn.setLocalDescription(offer);
+      await waitForIce(conn);
+      config.onSignal?.({
+        type: "offer",
+        sdp: conn.localDescription?.sdp ?? "",
+        playerName: config.playerName,
+      });
+    },
+    async handleOffer(sdp: string) {
+      const conn = await createConnection();
+      await conn.setRemoteDescription({ type: "offer", sdp });
+      const answer = await conn.createAnswer();
+      await conn.setLocalDescription(answer);
+      await waitForIce(conn);
+      config.onSignal?.({
+        type: "answer",
+        sdp: conn.localDescription?.sdp ?? "",
+        playerName: config.playerName,
+      });
+    },
+    async handleAnswer(sdp: string) {
+      if (pc) await pc.setRemoteDescription({ type: "answer", sdp });
+    },
+    destroy() {
+      destroyed = true;
+      protocol.destroy();
+      channel?.close();
+      channel = null;
+      pc?.close();
+      pc = null;
+    },
+  };
+}
+
+/**
+ * Własność ruchu: gracz rusza wyłącznie swoim miejscem. Nowe rozdanie może
+ * zgłosić każdy uczestnik — reducer i tak je zignoruje poza końcem rozdania.
+ */
+export function ownsPanAction(action: PanAction, seat: PanSeat): boolean {
+  if (action.type === "NEXT_ROUND") return true;
+  return Number.isInteger(action.player) && action.player === seat;
+}

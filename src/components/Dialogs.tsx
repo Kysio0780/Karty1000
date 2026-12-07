@@ -39,6 +39,8 @@ import {
   GAMES,
   type GameId,
 } from "../games/registry";
+import { NEW_GAME_MODES, type NewGameMode } from "../games/boot";
+import { isValidRoomCode, normalizeRoomCode } from "../network/roomCode";
 import Modal from "./Modal";
 import SuitIcon from "./SuitIcon";
 import { PlayingCard } from "./Cards";
@@ -69,6 +71,7 @@ export type DialogKind =
   | "lastTrick"
   | "bomb"
   | "multiplayer"
+  | "panWifi"
   | null;
 
 export default function Dialogs({
@@ -106,6 +109,26 @@ export default function Dialogs({
   gameInProgress = false,
   switchBlocked = false,
   gameName,
+  onRequestMultiplayer,
+  mpRoomCode = "",
+  mpPeerError = "",
+  onHostCreatePeer,
+  onJoinPeer,
+  onCopyRoomCode,
+  panLinkKind = "peer",
+  onPanHostCreateManual,
+  onPanJoinManual,
+  panRole = null,
+  panConnected = false,
+  panError = "",
+  panHostCode = "",
+  panGuestAnswer = "",
+  panPlayerNames = [],
+  onPanHostCreate,
+  onPanJoin,
+  onPanSignalResponse,
+  onPanLeave,
+  onPanCopy,
 }: {
   kind: DialogKind;
   game: GameState;
@@ -126,6 +149,30 @@ export default function Dialogs({
   gameInProgress?: boolean;
   switchBlocked?: boolean;
   gameName?: string;
+  // Nowa gra: tryb AI / Przez Wi-Fi
+  onRequestMultiplayer?: () => void;
+  // Tysiąc przez kod pokoju (PeerJS)
+  mpRoomCode?: string;
+  mpPeerError?: string;
+  onHostCreatePeer?: (playerName: string) => void;
+  onJoinPeer?: (playerName: string, code: string) => void;
+  onCopyRoomCode?: (code: string) => void;
+  // Pan: kod pokoju albo ręczne kody SDP
+  panLinkKind?: "peer" | "manual";
+  onPanHostCreateManual?: (playerName: string) => void;
+  onPanJoinManual?: (playerName: string, code: string) => void;
+  // „Przez Wi-Fi” w Panie (codeshare: kod stołu + kod odpowiedzi)
+  panRole?: "host" | "guest" | null;
+  panConnected?: boolean;
+  panError?: string;
+  panHostCode?: string;
+  panGuestAnswer?: string;
+  panPlayerNames?: string[];
+  onPanHostCreate?: (playerName: string) => void;
+  onPanJoin?: (playerName: string, code: string) => void;
+  onPanSignalResponse?: (answerCode: string) => void;
+  onPanLeave?: () => void;
+  onPanCopy?: (text: string) => void;
   // Multiplayer
   isMultiplayer?: boolean;
   isHost?: boolean;
@@ -152,6 +199,80 @@ export default function Dialogs({
   const [nameError, setNameError] = useState(false);
   // Wybór gry: kafelek czeka na potwierdzenie porzucenia rozdania.
   const [pendingGame, setPendingGame] = useState<GameId | null>(null);
+  // Tryb nowej gry: AI (stopnie) albo „Przez Wi-Fi” (salonik kodami).
+  const [newGameMode, setNewGameMode] = useState<NewGameMode>("ai");
+  // „Ręczne połączenie (zaawansowane)" — fallback na kody SDP.
+  const [mpAdvanced, setMpAdvanced] = useState(false);
+  const [panAdvanced, setPanAdvanced] = useState(false);
+  // QR z kodem pokoju (Tysiąc i Pan) + limit czasu łączenia.
+  const [mpRoomQr, setMpRoomQr] = useState<string | null>(null);
+  const [panRoomQr, setPanRoomQr] = useState<string | null>(null);
+  const [connectTimeout, setConnectTimeout] = useState(false);
+  const peerQrInputRef = useRef<HTMLInputElement>(null);
+
+  // Kod pokoju → QR do zeskanowania przez drugiego gracza.
+  useEffect(() => {
+    if (!mpRoomCode) {
+      setMpRoomQr(null);
+      return;
+    }
+    QRCode.toDataURL(mpRoomCode, { width: 180, margin: 2 })
+      .then(setMpRoomQr)
+      .catch(() => setMpRoomQr(null));
+  }, [mpRoomCode]);
+
+  useEffect(() => {
+    const code = panLinkKind === "peer" && panRole === "host" ? panHostCode : "";
+    if (!code) {
+      setPanRoomQr(null);
+      return;
+    }
+    QRCode.toDataURL(code, { width: 180, margin: 2 })
+      .then(setPanRoomQr)
+      .catch(() => setPanRoomQr(null));
+  }, [panHostCode, panLinkKind, panRole]);
+
+  // Łączenie dłuższe niż 60 s: podpowiedź, że kod może być zły.
+  useEffect(() => {
+    const waiting =
+      (isMultiplayer && !mpConnected) || (panRole !== null && !panConnected);
+    if (!waiting) {
+      setConnectTimeout(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setConnectTimeout(true), 60000);
+    return () => window.clearTimeout(timer);
+  }, [isMultiplayer, mpConnected, panRole, panConnected]);
+
+  // Skan QR z pliku → kod pokoju (6 znaków).
+  const handlePeerQrFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const image = new Image();
+        image.src = reader.result as string;
+        await image.decode();
+        const detector = new (window as any).BarcodeDetector({
+          formats: ["qr_code"],
+        });
+        const codes = await detector.detect(image);
+        if (codes.length > 0) {
+          setMpJoinCode(normalizeRoomCode(codes[0].rawValue));
+          setPanJoinInput(normalizeRoomCode(codes[0].rawValue));
+        }
+      } catch {
+        /* brak BarcodeDetector — kod można wpisać ręcznie */
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+  // Pan „Przez Wi-Fi”: wybór rola host/gość + wklejany kod.
+  const [panMode, setPanMode] = useState<"host" | "join">("host");
+  const [panNameInput, setPanNameInput] = useState("");
+  const [panJoinInput, setPanJoinInput] = useState("");
+  const [panAnswerInput, setPanAnswerInput] = useState("");
   // Multiplayer hooks (must be unconditional per React hooks rules)
   const [mpMode, setMpMode] = useState<"host" | "join" | "connected">(
     isMultiplayer ? "connected" : "host"
@@ -624,8 +745,8 @@ export default function Dialogs({
         {pendingGame && (
           <div className="game-select-confirm" role="alert">
             <p>
-              Trwa nierozstrzygnięte rozdanie. Wybór innej gry wstrzyma je —
-              wrócisz do niego w tym samym miejscu.
+              Trwa nierozstrzygnięte rozdanie. Nowa gra porzuci bieżący
+              stolik i nadpisze jego zapis.
             </p>
             <div className="modal-actions">
               <button
@@ -663,6 +784,10 @@ export default function Dialogs({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
+            if (newGameMode === "wifi") {
+              onRequestMultiplayer?.();
+              return;
+            }
             startNewGame();
           }}
         >
@@ -677,7 +802,28 @@ export default function Dialogs({
               Gra: <strong>{gameName}</strong>
             </p>
           )}
-          <div className="new-game-levels">
+          <div className="new-game-modes" role="radiogroup" aria-label="Tryb gry">
+            {NEW_GAME_MODES.map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                role="radio"
+                aria-checked={newGameMode === mode.id}
+                className={`new-game-mode ${newGameMode === mode.id ? "selected" : ""}`}
+                onClick={() => setNewGameMode(mode.id)}
+              >
+                <strong>{mode.label}</strong>
+                <small>{mode.hint}</small>
+              </button>
+            ))}
+          </div>
+          {newGameMode === "wifi" && (
+            <p className="settings-note">
+              Utworzysz stół albo dołączysz kodem pokoju. Drugie miejsce
+              zajmie{currentGameId === "pan" ? " AI" : " gracz z połączenia"}.
+            </p>
+          )}
+          <div className="new-game-levels" hidden={newGameMode === "wifi"}>
             <span className="name-input-label" id="new-game-levels-label">
               Poziom przeciwników
             </span>
@@ -758,12 +904,381 @@ export default function Dialogs({
               Zostaję przy stoliku
             </button>
             <button type="submit" className="button button-green">
-              Nowa gra <RotateCcw size={16} />
+              {newGameMode === "wifi" ? (
+                <>
+                  Przejdź do Wi-Fi <Wifi size={16} />
+                </>
+              ) : (
+                <>
+                  Nowa gra <RotateCcw size={16} />
+                </>
+              )}
             </button>
           </div>
         </form>
       </Modal>
     );
+  if (kind === "panWifi") {
+    const joined = panRole !== null;
+    const manual = panAdvanced;
+    return (
+      <Modal
+        title="Gra przez Wi-Fi"
+        subtitle={
+          panConnected
+            ? "Połączono — stolik Pana: gospodarz, gość i AI."
+            : "Krótki kod pokoju łączy Was automatycznie. Bez konta i bez serwera gier."
+        }
+        onClose={onClose}
+      >
+        <div className="multiplayer-dialog">
+          {panError && <div className="mp-error">{panError}</div>}
+
+          {!joined && !manual && panMode === "host" && (
+            <div className="mp-section">
+              <label htmlFor="pan-host-name" className="mp-label">
+                Twoje imię (gospodarz)
+              </label>
+              <input
+                id="pan-host-name"
+                type="text"
+                maxLength={24}
+                className="mp-input"
+                value={panNameInput}
+                onChange={(event) => setPanNameInput(event.target.value)}
+                placeholder="np. Jan"
+              />
+              <button
+                type="button"
+                className="button button-gold mp-button"
+                disabled={!panNameInput.trim()}
+                onClick={() => onPanHostCreate?.(panNameInput)}
+              >
+                <Server size={16} />
+                <span>Utwórz stół</span>
+              </button>
+              <p className="mp-hint">
+                Dostaniesz 6-znakowy kod pokoju. Wolne miejsce przy stole
+                zajmie AI.
+              </p>
+            </div>
+          )}
+
+          {!joined && !manual && panMode === "join" && (
+            <div className="mp-section">
+              <label htmlFor="pan-join-name" className="mp-label">
+                Twoje imię
+              </label>
+              <input
+                id="pan-join-name"
+                type="text"
+                maxLength={24}
+                className="mp-input"
+                value={panNameInput}
+                onChange={(event) => setPanNameInput(event.target.value)}
+                placeholder="np. Anna"
+              />
+              <label htmlFor="pan-room-code" className="mp-label">
+                Kod pokoju
+              </label>
+              <input
+                id="pan-room-code"
+                type="text"
+                maxLength={6}
+                className="mp-input mp-room-input"
+                value={panJoinInput}
+                onChange={(event) =>
+                  setPanJoinInput(normalizeRoomCode(event.target.value))
+                }
+                placeholder="np. K7QW3P"
+                autoCapitalize="characters"
+                spellCheck={false}
+              />
+              <button
+                type="button"
+                className="mp-scan-link"
+                onClick={() => peerQrInputRef.current?.click()}
+              >
+                Zeskanuj QR z kodem
+              </button>
+              <input
+                ref={peerQrInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handlePeerQrFile}
+                style={{ display: "none" }}
+              />
+              <button
+                type="button"
+                className="button button-gold mp-button"
+                disabled={!panNameInput.trim() || !isValidRoomCode(panJoinInput)}
+                onClick={() => onPanJoin?.(panNameInput, panJoinInput)}
+              >
+                <UserPlus size={16} />
+                <span>Dołącz</span>
+              </button>
+            </div>
+          )}
+
+          {!joined && manual && panMode === "host" && (
+            <div className="mp-section">
+              <label htmlFor="pan-host-name-manual" className="mp-label">
+                Twoje imię (gospodarz)
+              </label>
+              <input
+                id="pan-host-name-manual"
+                type="text"
+                maxLength={24}
+                className="mp-input"
+                value={panNameInput}
+                onChange={(event) => setPanNameInput(event.target.value)}
+                placeholder="np. Jan"
+              />
+              <button
+                type="button"
+                className="button button-gold mp-button"
+                disabled={!panNameInput.trim()}
+                onClick={() => onPanHostCreateManual?.(panNameInput)}
+              >
+                <Server size={16} />
+                <span>Utwórz stół (kod ręczny)</span>
+              </button>
+            </div>
+          )}
+
+          {!joined && manual && panMode === "join" && (
+            <div className="mp-section">
+              <label htmlFor="pan-join-name-manual" className="mp-label">
+                Twoje imię
+              </label>
+              <input
+                id="pan-join-name-manual"
+                type="text"
+                maxLength={24}
+                className="mp-input"
+                value={panNameInput}
+                onChange={(event) => setPanNameInput(event.target.value)}
+                placeholder="np. Anna"
+              />
+              <label htmlFor="pan-join-code-manual" className="mp-label">
+                Kod stołu od gospodarza
+              </label>
+              <textarea
+                id="pan-join-code-manual"
+                className="mp-code-input"
+                rows={3}
+                value={panJoinInput}
+                onChange={(event) => setPanJoinInput(event.target.value)}
+                placeholder="WKLEJ KOD STOŁU"
+              />
+              <button
+                type="button"
+                className="button button-gold mp-button"
+                disabled={!panNameInput.trim() || !panJoinInput.trim()}
+                onClick={() => onPanJoinManual?.(panNameInput, panJoinInput)}
+              >
+                <UserPlus size={16} />
+                <span>Dołącz (kod ręczny)</span>
+              </button>
+            </div>
+          )}
+
+          {panRole === "host" && panLinkKind === "peer" && (
+            <div className="mp-section">
+              <div className="mp-code-display">
+                <strong>Kod pokoju — podaj go drugiemu graczowi:</strong>
+                {panRoomQr && (
+                  <div className="mp-qr-container">
+                    <img
+                      src={panRoomQr}
+                      alt="QR z kodem pokoju"
+                      className="mp-qr-image"
+                    />
+                    <p className="mp-qr-hint">
+                      Drugi gracz może zeskanować ten kod
+                    </p>
+                  </div>
+                )}
+                <div className="mp-room-code" aria-label="Kod pokoju">
+                  {panHostCode || "••••••"}
+                </div>
+                <button
+                  type="button"
+                  className="button button-outline mp-button"
+                  onClick={() => onPanCopy?.(panHostCode)}
+                  disabled={!panHostCode}
+                >
+                  <Copy size={16} />
+                  <span>Kopiuj kod</span>
+                </button>
+                {!panConnected && (
+                  <p className="mp-hint">
+                    Czekam, aż drugi gracz wpisze ten kod. Połączenie nawiąże
+                    się samo.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {panRole === "host" && panLinkKind === "manual" && (
+            <div className="mp-section">
+              <div className="mp-code-display">
+                <strong>Kod pokoju (wyślij drugiemu graczowi):</strong>
+                <div className="mp-code-row">
+                  <textarea
+                    className="mp-code-textarea"
+                    readOnly
+                    rows={4}
+                    value={panHostCode}
+                    aria-label="Kod pokoju"
+                    placeholder="Tworzę pokój…"
+                  />
+                  <button
+                    type="button"
+                    className="icon-button mp-copy-btn"
+                    onClick={() => onPanCopy?.(panHostCode)}
+                    disabled={!panHostCode}
+                    aria-label="Kopiuj kod pokoju"
+                  >
+                    <Copy size={16} />
+                  </button>
+                </div>
+              </div>
+              {!panConnected && (
+                <div className="mp-code-display">
+                  <strong>Kod odpowiedzi od gracza (wklej tutaj):</strong>
+                  <textarea
+                    className="mp-code-input"
+                    rows={3}
+                    value={panAnswerInput}
+                    onChange={(event) => setPanAnswerInput(event.target.value)}
+                    placeholder="WKLEJ KOD ODPOWIEDZI"
+                  />
+                  <button
+                    type="button"
+                    className="button button-gold mp-button"
+                    disabled={!panAnswerInput.trim()}
+                    onClick={() => onPanSignalResponse?.(panAnswerInput)}
+                  >
+                    Połącz
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {panRole === "guest" && panLinkKind === "manual" && !panConnected && (
+            <div className="mp-section">
+              {panGuestAnswer ? (
+                <div className="mp-code-display">
+                  <strong>Twój kod odpowiedzi (wyślij gospodarzowi):</strong>
+                  <div className="mp-code-row">
+                    <textarea
+                      className="mp-code-textarea"
+                      readOnly
+                      rows={4}
+                      value={panGuestAnswer}
+                      aria-label="Kod odpowiedzi"
+                    />
+                    <button
+                      type="button"
+                      className="icon-button mp-copy-btn"
+                      onClick={() => onPanCopy?.(panGuestAnswer)}
+                      aria-label="Kopiuj kod odpowiedzi"
+                    >
+                      <Copy size={16} />
+                    </button>
+                  </div>
+                  <p className="mp-hint">
+                    Gdy gospodarz wklei ten kod, stół ruszy automatycznie.
+                  </p>
+                </div>
+              ) : (
+                <div className="mp-status connecting">
+                  <Loader2 size={24} className="spin" />
+                  <span>Przygotowuję kod odpowiedzi…</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {panRole === "guest" && panLinkKind === "peer" && !panConnected && (
+            <div className="mp-status connecting">
+              <Loader2 size={24} className="spin" />
+              <span>Łączę z pokojem {panHostCode || ""}…</span>
+            </div>
+          )}
+
+          {panRole !== null && !panConnected && !panError && connectTimeout && (
+            <p className="mp-hint">
+              Łączenie trwa dłużej niż minutę — sprawdź kod pokoju albo użyj
+              ręcznego połączenia.
+            </p>
+          )}
+
+          {panConnected && (
+            <div className="mp-section">
+              <div className="mp-status connected">
+                <Check size={20} />
+                <span>Połączono</span>
+              </div>
+              {panPlayerNames.length > 0 && (
+                <div className="mp-players">
+                  <strong>Przy stoliku:</strong>
+                  <ul>
+                    {panPlayerNames.map((name, index) => (
+                      <li key={index}>{name}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!joined && (
+            <div className="mp-mode-switch">
+              <button
+                type="button"
+                className="mp-mode-btn"
+                onClick={() => {
+                  setPanMode(panMode === "host" ? "join" : "host");
+                  setPanJoinInput("");
+                }}
+              >
+                {panMode === "host"
+                  ? "Mam kod — dołączam"
+                  : "Nie mam kodu — tworzę stół"}
+              </button>
+            </div>
+          )}
+
+          {!joined && (
+            <button
+              type="button"
+              className="mp-advanced-toggle"
+              onClick={() => setPanAdvanced(!panAdvanced)}
+            >
+              {manual
+                ? "Wróć do kodu pokoju"
+                : "Ręczne połączenie (zaawansowane)"}
+            </button>
+          )}
+
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="button button-outline"
+              onClick={panConnected ? (onPanLeave ?? onClose) : onClose}
+            >
+              {panConnected ? "Zakończ grę" : "Wróć"}
+            </button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
   if (kind === "stats")
     return (
       <Modal
@@ -957,6 +1472,129 @@ export default function Dialogs({
     );
   }
   if (kind === "multiplayer") {
+    // Domyślnie: kod pokoju (PeerJS). Ręczne kody SDP tylko po rozwinięciu
+    // „Ręczne połączenie (zaawansowane)", gdy serwer kodów nie działa.
+    if (!mpAdvanced && !isMultiplayer) {
+      return (
+        <Modal
+          title="Gra przez Wi-Fi"
+          subtitle="Podaj kod pokoju — bez konta i bez wklejania długich kodów."
+          onClose={onClose}
+        >
+          <div className="multiplayer-dialog">
+            {mpPeerError && <div className="mp-error">{mpPeerError}</div>}
+            {mpMode === "host" && (
+              <div className="mp-section">
+                <label htmlFor="mp-peer-name" className="mp-label">
+                  Twoje imię (gospodarz)
+                </label>
+                <input
+                  id="mp-peer-name"
+                  type="text"
+                  maxLength={24}
+                  className="mp-input"
+                  value={mpPlayerName}
+                  onChange={(event) => setMpPlayerName(event.target.value)}
+                  placeholder="np. Jan"
+                />
+                <button
+                  type="button"
+                  className="button button-gold mp-button"
+                  disabled={!mpPlayerName.trim()}
+                  onClick={() => onHostCreatePeer?.(mpPlayerName)}
+                >
+                  <Server size={16} />
+                  <span>Utwórz pokój</span>
+                </button>
+                <p className="mp-hint">
+                  Dostaniesz 6-znakowy kod. Wystarczy, że podasz go drugiemu
+                  graczowi.
+                </p>
+              </div>
+            )}
+            {mpMode === "join" && (
+              <div className="mp-section">
+                <label htmlFor="mp-peer-join-name" className="mp-label">
+                  Twoje imię
+                </label>
+                <input
+                  id="mp-peer-join-name"
+                  type="text"
+                  maxLength={24}
+                  className="mp-input"
+                  value={mpPlayerName}
+                  onChange={(event) => setMpPlayerName(event.target.value)}
+                  placeholder="np. Anna"
+                />
+                <label htmlFor="mp-peer-code" className="mp-label">
+                  Kod pokoju
+                </label>
+                <input
+                  id="mp-peer-code"
+                  type="text"
+                  maxLength={6}
+                  className="mp-input mp-room-input"
+                  value={mpJoinCode}
+                  onChange={(event) =>
+                    setMpJoinCode(normalizeRoomCode(event.target.value))
+                  }
+                  placeholder="np. K7QW3P"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                />
+                <button
+                  type="button"
+                  className="mp-scan-link"
+                  onClick={() => peerQrInputRef.current?.click()}
+                >
+                  Zeskanuj QR z kodem
+                </button>
+                <input
+                  ref={peerQrInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePeerQrFile}
+                  style={{ display: "none" }}
+                />
+                <button
+                  type="button"
+                  className="button button-gold mp-button"
+                  disabled={!mpPlayerName.trim() || !isValidRoomCode(mpJoinCode)}
+                  onClick={() => onJoinPeer?.(mpPlayerName, mpJoinCode)}
+                >
+                  <UserPlus size={16} />
+                  <span>Dołącz</span>
+                </button>
+                <p className="mp-hint">
+                  6 znaków wielkimi literami. Litery 0/O i 1/I nie występują.
+                </p>
+              </div>
+            )}
+            <div className="mp-mode-switch">
+              <button
+                type="button"
+                className="mp-mode-btn"
+                onClick={() => {
+                  setMpMode(mpMode === "host" ? "join" : "host");
+                  setMpJoinCode("");
+                }}
+              >
+                {mpMode === "host"
+                  ? "Mam kod — dołączam"
+                  : "Nie mam kodu — tworzę pokój"}
+              </button>
+            </div>
+            <button
+              type="button"
+              className="mp-advanced-toggle"
+              onClick={() => setMpAdvanced(true)}
+            >
+              Ręczne połączenie (zaawansowane)
+            </button>
+          </div>
+        </Modal>
+      );
+    }
     // When already connected, show connected view. Closing this modal only
     // hides it — ending the session is an explicit "Opuść salonik" action.
     if (isMultiplayer && mpConnected) {
@@ -1034,6 +1672,12 @@ export default function Dialogs({
               {mpError && (
                 <div className="mp-error">{mpError}</div>
               )}
+              {connectTimeout && !mpError && (
+                <p className="mp-hint">
+                  Łączenie trwa dłużej niż minutę — sprawdź kod pokoju albo
+                  użyj ręcznego połączenia.
+                </p>
+              )}
               {/* Stan połączenia */}
               {isHost && (
                 <div className="mp-connection-hint">
@@ -1058,6 +1702,37 @@ export default function Dialogs({
                     <span className="mp-human-note">⚠ Tryb 3 ludzie wymaga Fazy 5 (prywatny serwer sygnalizacji)</span>
                   </select>
                   <span className="mp-human-hint">⚠ Tryb 3 ludzie wymaga Fazy 5 (serwer sygnalizacji)</span>
+                </div>
+              )}
+              {mpRoomCode && (
+                <div className="mp-code-display">
+                  <strong>Kod pokoju — podaj go drugiemu graczowi:</strong>
+                  {mpRoomQr && (
+                    <div className="mp-qr-container">
+                      <img
+                        src={mpRoomQr}
+                        alt="QR z kodem pokoju"
+                        className="mp-qr-image"
+                      />
+                      <p className="mp-qr-hint">
+                        Drugi gracz może zeskanować ten kod
+                      </p>
+                    </div>
+                  )}
+                  <div className="mp-room-code" aria-label="Kod pokoju">
+                    {mpRoomCode}
+                  </div>
+                  <button
+                    type="button"
+                    className="button button-outline mp-button"
+                    onClick={() => onCopyRoomCode?.(mpRoomCode)}
+                  >
+                    <Copy size={16} />
+                    <span>Kopiuj kod</span>
+                  </button>
+                  <p className="mp-hint">
+                    Drugi gracz: „Gra przez Wi-Fi" → „Dołącz" i wpisuje ten kod.
+                  </p>
                 </div>
               )}
               {isHost && mpPendingSignal && (
@@ -1144,6 +1819,15 @@ export default function Dialogs({
                   </p>
                 </div>
               )}
+              <button
+                className="mp-advanced-toggle"
+                type="button"
+                onClick={() => setMpAdvanced(!mpAdvanced)}
+              >
+                {mpAdvanced
+                  ? "Wróć do kodu pokoju"
+                  : "Ręczne połączenie (zaawansowane)"}
+              </button>
               <button
                 className="button button-outline mp-button"
                 onClick={onLeaveMultiplayer ?? onClose}

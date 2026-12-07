@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { motion } from "motion/react";
 import {
   ArrowRight,
@@ -99,49 +99,76 @@ export default function PanTable({
   speed = "normal",
   onNewGame,
   onProgressChange,
+  link,
 }: {
   playerName: string;
   difficulty: Difficulty;
   speed?: "slow" | "normal" | "fast";
   onNewGame: () => void;
   onProgressChange?: (inProgress: boolean) => void;
+  /**
+   * Tryb „Przez Wi-Fi": stan i ruchy przychodzą z połączenia (host = źródło
+   * prawdy), więc stół nie ładuje ani nie zapisuje własnej partii.
+   */
+  link?: {
+    state: PanGameState;
+    localSeat: number;
+    humanSeats: number[];
+    connected: boolean;
+    send: (action: PanAction) => void;
+  };
 }) {
-  const [state, dispatch] = useReducer(
+  const [localState, localDispatch] = useReducer(
     (previous: PanGameState, action: PanAction) => panReducer(previous, action),
     undefined,
     () => loadPanGame(playerName, difficulty),
   );
+  const state = link ? link.state : localState;
+  const dispatch = useCallback(
+    (action: PanAction) => {
+      if (link) link.send(action);
+      else localDispatch(action);
+    },
+    [link],
+  );
+  const humanSeat = link ? link.localSeat : 0;
   const [selected, setSelected] = useState<string[]>([]);
   const [saved, setSaved] = useState(true);
 
   useEffect(() => {
-    setSaved(savePanGame(state));
-  }, [state]);
+    if (link) return;
+    setSaved(savePanGame(localState));
+  }, [localState, link]);
 
   useEffect(() => {
     onProgressChange?.(state.phase === "playing");
   }, [state.phase, onProgressChange]);
 
   // AI opponents play one after another with a short thinking delay.
+  // W trybie Wi-Fi AI prowadzi host w transporcie — stół nic nie planuje.
   useEffect(() => {
-    if (state.phase !== "playing" || state.turn === 0) return;
+    if (link) return;
+    if (state.phase !== "playing" || state.turn === humanSeat) return;
     const level = state.aiLevels?.[state.turn - 1] ?? "hard";
     const timer = window.setTimeout(() => {
       const action = choosePanAIAction(state, state.turn, level);
-      if (action) dispatch(action);
+      if (action) localDispatch(action);
     }, Math.max(650, speedDelay[speed]));
     return () => window.clearTimeout(timer);
-  }, [state, speed]);
+  }, [state, speed, link, humanSeat]);
 
   useEffect(() => {
     setSelected([]);
   }, [state.turn, state.round, state.phase]);
 
   const myTurn =
-    state.phase === "playing" && state.turn === 0 && state.hands[0].length > 0;
+    state.phase === "playing" &&
+    state.turn === humanSeat &&
+    state.hands[humanSeat]?.length > 0 &&
+    (!link || link.connected);
   const plays = useMemo(
-    () => (myTurn ? panLegalPlays(state, 0) : []),
-    [state, myTurn],
+    () => (myTurn ? panLegalPlays(state, humanSeat) : []),
+    [state, myTurn, humanSeat],
   );
   const selectionPlay = plays.find(
     (play) =>
@@ -156,6 +183,10 @@ export default function PanTable({
   const topValue = panRankValue(topCard.rank);
   const recentEvents = [...state.log].slice(-6).reverse();
   const roundOver = state.phase !== "playing";
+  // Miejsca przeciwników: wszystko poza własnym (kolejność ekranowa 1, 2).
+  const opponentSeats = [0, 1, 2].filter(
+    (seat) => seat !== humanSeat && seat < state.playerCount,
+  );
 
   function onCardClick(cardId: string) {
     if (!myTurn) return;
@@ -173,7 +204,7 @@ export default function PanTable({
     if ((kind === "single") !== (selectionPlay.kind === "single")) return;
     dispatch({
       type: "PLAY",
-      player: 0,
+      player: humanSeat,
       cardIds: selectionPlay.cards.map((card) => card.id),
     });
   }
@@ -243,22 +274,17 @@ export default function PanTable({
             Stos: <strong>{state.stack.length}</strong> · weź {takeCount}
           </div>
 
-          <PanSeat
-            name={state.playerNames[1]}
-            player={1}
-            cards={state.hands[1].length}
-            letters={state.letters[1]}
-            active={state.phase === "playing" && state.turn === 1}
-            isHuman={false}
-          />
-          <PanSeat
-            name={state.playerNames[2]}
-            player={2}
-            cards={state.hands[2].length}
-            letters={state.letters[2]}
-            active={state.phase === "playing" && state.turn === 2}
-            isHuman={false}
-          />
+          {opponentSeats.map((seat, index) => (
+            <PanSeat
+              key={seat}
+              name={state.playerNames[seat]}
+              player={index + 1}
+              cards={state.hands[seat].length}
+              letters={state.letters[seat]}
+              active={state.phase === "playing" && state.turn === seat}
+              isHuman={link ? link.humanSeats.includes(seat) : false}
+            />
+          ))}
           <div className="table-watermark" aria-hidden="true">
             pan<span>.</span>
             <small>KTO OSTATNI, TEN ZBIERA LITERY</small>
@@ -300,10 +326,10 @@ export default function PanTable({
           </div>
 
           <div
-            className={`human-hand ${state.hands[0].length > 8 ? "hand-large" : ""}`}
+            className={`human-hand ${state.hands[humanSeat].length > 8 ? "hand-large" : ""}`}
             aria-label="Twoje karty"
           >
-            {state.hands[0].map((card, index) => {
+            {state.hands[humanSeat].map((card, index) => {
               const selectedCard = selected.includes(card.id);
               const legal = plays.some(
                 (play) =>
@@ -315,7 +341,7 @@ export default function PanTable({
                   key={card.id}
                   card={card}
                   index={index}
-                  total={state.hands[0].length}
+                  total={state.hands[humanSeat].length}
                   interactive={myTurn}
                   disabled={myTurn && !legal && !selectedCard}
                   selected={selectedCard}
@@ -329,8 +355,8 @@ export default function PanTable({
             <span className="avatar avatar-0 avatar-small">
               <Hand size={17} strokeWidth={1.5} />
             </span>
-            <strong>{state.playerNames[0]}</strong>
-            <PanLetters letters={state.letters[0]} />
+            <strong>{state.playerNames[humanSeat]}</strong>
+            <PanLetters letters={state.letters[humanSeat]} />
             <span className="human-seat-divider" />
             <span className="human-status">
               {myTurn
@@ -346,7 +372,7 @@ export default function PanTable({
             9♥ ZOSTAJE NA SPODZIE
           </div>
           <div className="table-bottom-right">
-            {state.playerNames[0]}: {state.letters[0]}/3 liter
+            {state.playerNames[humanSeat]}: {state.letters[humanSeat]}/3 liter
           </div>
 
           <div className="action-buttons pan-actions">
@@ -359,7 +385,7 @@ export default function PanTable({
             <button
               className="button button-outline"
               disabled={!myTurn}
-              onClick={() => dispatch({ type: "TAKE", player: 0 })}
+              onClick={() => dispatch({ type: "TAKE", player: humanSeat })}
               title={
                 takeCount === 0
                   ? "Stos ma tylko 9♥ — bierzesz na czysto"
@@ -427,9 +453,13 @@ export default function PanTable({
         <footer className="table-footer">
           <span>
             <Check size={13} />
-            {saved
-              ? "Twoja partia zapisuje się automatycznie"
-              : "Zapis niedostępny w tej przeglądarce"}
+            {link
+              ? link.connected
+                ? "Gra przez Wi-Fi — partia nie jest zapisywana lokalnie"
+                : "Łączenie przez Wi-Fi…"
+              : saved
+                ? "Twoja partia zapisuje się automatycznie"
+                : "Zapis niedostępny w tej przeglądarce"}
           </span>
           <span>Pan: kto ostatni, ten zbiera litery.</span>
         </footer>
@@ -448,7 +478,7 @@ export default function PanTable({
           <div className="score-list">
             {state.playerNames.map((name, player) => (
               <div
-                className={`score-row ${player === 0 ? "your-score" : ""}`}
+                className={`score-row ${player === humanSeat ? "your-score" : ""}`}
                 key={player}
               >
                 <span className="score-position">
@@ -457,7 +487,7 @@ export default function PanTable({
                 <div className="score-name">
                   <strong>
                     {name}
-                    {player === 0 && <span> to Ty</span>}
+                    {player === humanSeat && <span> to Ty</span>}
                   </strong>
                   <PanLetters letters={state.letters[player]} />
                 </div>

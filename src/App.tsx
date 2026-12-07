@@ -51,8 +51,18 @@ import {
   type GameState,
 } from "./game";
 import { createLoopbackTransport, createWebRtcTransport, type Transport, type PlayerId } from "./network/transport";
+import { createPeerTransport } from "./network/peerTransport";
+import { isValidRoomCode, normalizeRoomCode } from "./network/roomCode";
 import PanTable from "./pan/PanTable";
 import { clearSavedPanGame } from "./pan/storage";
+import { createPanGame, panReducer, type PanAction, type PanGameState } from "./pan/pan";
+import {
+  compressPanSignal,
+  createPanLink,
+  createPanPeerLink,
+  decompressPanSignal,
+  type PanLink,
+} from "./network/panTransport";
 import { getGame, type GameId } from "./games/registry";
 import { hasSavedGame, resolveBoot, resolveContinue } from "./games/boot";
 import { CardBack, PlayingCard } from "./components/Cards";
@@ -291,6 +301,22 @@ export default function App() {
   const [currentGame, setCurrentGame] = useState<GameId>(boot.game);
   const [panKey, setPanKey] = useState(0);
   const [panInProgress, setPanInProgress] = useState(false);
+  // „Przez Wi-Fi” w Panie: host + gość + AI (osobny link, Tysiąc nietknięty).
+  const [panMode, setPanMode] = useState<{
+    role: "host" | "guest";
+    localSeat: 0 | 1;
+    connected: boolean;
+    /** Kod pokoju (PeerJS) albo ręczne kody SDP. */
+    kind: "peer" | "manual";
+  } | null>(null);
+  const [panState, setPanState] = useState<PanGameState | null>(null);
+  const [panHostCode, setPanHostCode] = useState("");
+  const [panGuestAnswer, setPanGuestAnswer] = useState("");
+  const [panError, setPanError] = useState("");
+  const panLinkRef = useRef<PanLink | null>(null);
+  const panStateRef = useRef<PanGameState | null>(null);
+  const panClientNameRef = useRef("");
+  const panLeavingRef = useRef(false);
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [stats, setStats] = useState<Stats>(() =>
     readStored(STATS_KEY, DEFAULT_STATS),
@@ -307,7 +333,12 @@ export default function App() {
     sdp: string;
     playerName: string;
   } | null>(null);
-  const [mpHumanCount, setMpHumanCount] = useState(2); // 1, 2, or 3 humans including host
+  const [mpHumanCount, setMpHumanCount] = useState(2);
+  // Tysiąc: kod pokoju (PeerJS) albo ręczne kody SDP (fallback).
+  const [mpLinkMode, setMpLinkMode] = useState<"manual" | "peer">("manual");
+  const [mpRoomCode, setMpRoomCode] = useState("");
+  const [mpPeerError, setMpPeerError] = useState("");
+  const mpRoomRef = useRef(""); // 1, 2, or 3 humans including host
   // Disconnect toast notification
   const [mpDisconnectToast, setMpDisconnectToast] = useState<string | null>(null);
   const [selectedCards, setSelectedCards] = useState<string[]>([]);
@@ -379,6 +410,88 @@ export default function App() {
         // Client: human ID will be updated on player-assign; mark initial as human
         humanPlayerIds.add(mpPlayerId);
       }
+      // Wspólne zachowanie połączenia (kod pokoju i ręczne kody SDP).
+      const mpCallbacks = {
+        onConnectionChange: (connected: boolean) => {
+          setMpConnected(connected);
+          if (connected) {
+            setDialog((d) => (d === "multiplayer" ? null : d));
+          } else if (isMultiplayer && gameStarted) {
+            const toastMessage = isHost
+              ? "Połączenie z graczem utracone. Powrót do menu..."
+              : "Połączenie z gospodarzem utracone. Powrót do menu...";
+            setMpDisconnectToast(toastMessage);
+            if (isHost) {
+              setTimeout(() => {
+                setMpDisconnectToast(null);
+                setIsMultiplayer(false);
+                setIsHost(false);
+                setGameStarted(false);
+                setMpError("Połączenie utracone");
+                clearSavedGame();
+                openStartPage();
+              }, 5000);
+            } else {
+              setIsMultiplayer(false);
+              setIsHost(false);
+              setGameStarted(false);
+              setMpError("Połączenie utracone");
+              clearSavedGame();
+              openStartPage();
+            }
+          } else if (isMultiplayer) {
+            setMpError("Połączenie utracone");
+          }
+        },
+        onPlayerAssigned: (playerId: PlayerId, playerNames: string[]) => {
+          setMpPlayerId(playerId);
+          setMpPlayerNames(playerNames);
+        },
+        onGameStart: (state: GameState) => {
+          dispatch({ type: "HYDRATE", state });
+        },
+      };
+
+      if (mpLinkMode === "peer") {
+        // Kod pokoju: SDP wymienia PeerJS, gracz wpisuje 6 znaków.
+        transport = createPeerTransport({
+          isHost,
+          roomCode: mpRoomRef.current,
+          localPlayerId: mpPlayerId,
+          playerName: playerName || (isHost ? "Gospodarz" : "Gość"),
+          aiLevels,
+          random: Math.random,
+          getState: () => gameRef.current,
+          applyAction: (action) => {
+            const newState = gameReducer(gameRef.current, action);
+            dispatch(action);
+            return newState;
+          },
+          getSpeed: () => settings.speed,
+          onRoomReady: (code) => {
+            mpRoomRef.current = code;
+            setMpRoomCode(code);
+          },
+          onClientName: (name) => {
+            const current = gameRef.current;
+            const renamed = {
+              ...current,
+              playerNames: [
+                current.playerNames[0],
+                name,
+                current.playerNames[2],
+              ] as [string, string, string],
+            };
+            gameRef.current = renamed;
+            dispatch({ type: "HYDRATE", state: renamed });
+          },
+          onError: (message) => {
+            setMpPeerError(message);
+            setMpError(message);
+          },
+          ...mpCallbacks,
+        });
+      } else {
       // WebRTC transport for multiplayer
       transport = createWebRtcTransport({
         localPlayerId: mpPlayerId,
@@ -448,6 +561,7 @@ export default function App() {
           dispatch({ type: "HYDRATE", state });
         },
       });
+      }
     } else {
       // Loopback transport for offline play
       transport = createLoopbackTransport({
@@ -468,7 +582,7 @@ export default function App() {
     if (!offlinePaused) transport.init(mpPlayerId);
 
     // Host creates the offer once, immediately after its transport is ready.
-    if (isMultiplayer && isHost && transport._signaling) {
+    if (isMultiplayer && isHost && mpLinkMode === "manual" && transport._signaling) {
       if (!offerCreatedRef.current) {
         offerCreatedRef.current = true;
         transport._signaling.createOffer();
@@ -499,7 +613,7 @@ export default function App() {
       transport.destroy();
       transportRef.current = null;
     };
-  }, [isMultiplayer, isHost, settings.speed, mpHumanCount, currentGame]); // Re-initialize only on mode/role change or game switch
+  }, [isMultiplayer, isHost, settings.speed, mpHumanCount, currentGame, mpLinkMode]); // Re-initialize only on mode/role change or game switch
 
   // Client handles an incoming offer on the EXISTING transport — no re-init, so
   // the RTCPeerConnection that produced the answer stays alive for the answer.
@@ -633,6 +747,8 @@ export default function App() {
     setMpConnected(false);
     setMpError("");
     setMpPendingSignal(null);
+    // Nowa gra = offline: zamykamy sesję Pana przez Wi-Fi, jeśli trwała.
+    if (panLinkRef.current) resetPanLink();
     // Reset MP client flag so offline games save normally
     wasMpClientRef.current = false;
     savePlayerName(name);
@@ -665,6 +781,13 @@ export default function App() {
   }
   /** „Kontynuuj": wróć do zapisu ostatniej gry; bez zapisu pokaż komunikat. */
   function continueSavedGame() {
+    // W trakcie sesji przez Wi-Fi „Kontynuuj” wraca do bieżącego stołu —
+    // nie wczytuje lokalnego zapisu.
+    if (isMultiplayer || panMode) {
+      setStartNotice("");
+      setStartPageOpen(false);
+      return;
+    }
     const target = resolveContinue({
       lastGame: settings.lastGame,
       hasSave: hasSavedGame,
@@ -692,22 +815,12 @@ export default function App() {
     setStartNotice("");
     setDialog("newGame");
   }
-  /** Wybór gry z menu: ten sam stolik zamyka okno, inny przełącza zachowany zapis. */
+  /**
+   * Wybór gry z menu (także kafelek „Gry” w sidebarze): zawsze nowa partia.
+   * Zapis gry przywraca wyłącznie przycisk „Kontynuuj”.
+   */
   function chooseGame(id: GameId) {
-    if (startPageOpen) {
-      pickGameForNewGame(id);
-      return;
-    }
-    if (isMultiplayer) return;
-    setCurrentGame(id);
-    setSettings((previous) => ({ ...previous, lastGame: id }));
-    setSelectedCards([]);
-    if (!playerName.trim()) {
-      setDialog("newGame");
-      return;
-    }
-    setGameStarted(true);
-    setDialog(null);
+    pickGameForNewGame(id);
   }
   function nextRound() {
     act({ type: "NEXT_ROUND" });
@@ -718,9 +831,347 @@ export default function App() {
     setDialog(null);
   }
 
+  // ── Pan „Przez Wi-Fi” (codeshare: kod stołu + kod odpowiedzi) ──────────
+  function panAiLevels() {
+    const level = settings.difficulty === "random" ? "hard" : settings.difficulty;
+    return [level, level] as ("easy" | "medium" | "hard" | "master")[];
+  }
+
+  /** Sprzątanie sesji Pana: link, stan i dialog. */
+  function resetPanLink() {
+    panLeavingRef.current = true;
+    panLinkRef.current?.destroy();
+    panLinkRef.current = null;
+    panStateRef.current = null;
+    setPanState(null);
+    setPanMode(null);
+    setPanHostCode("");
+    setPanGuestAnswer("");
+    setPanError("");
+    panClientNameRef.current = "";
+    window.setTimeout(() => {
+      panLeavingRef.current = false;
+    }, 0);
+  }
+
+  /** Rozłączenie w trakcie partii: powrót na stronę startową (jak w Tysiącu). */
+  function handlePanDisconnect() {
+    if (panLeavingRef.current) return;
+    resetPanLink();
+    setGameStarted(false);
+    setPanInProgress(false);
+    openStartPage();
+    // Komunikat na stronie startowej (toast żyje w widoku stołu).
+    setStartNotice("Połączenie utracone — wracasz do menu.");
+  }
+
+  function panSendAction(action: PanAction) {
+    panLinkRef.current?.send(action);
+  }
+
+  function panHostCreate(name: string) {
+    const hostName = name.trim().slice(0, 24) || "Gospodarz";
+    resetPanLink();
+    savePlayerName(hostName);
+    setPlayerName(hostName);
+    setCurrentGame("pan");
+    setSettings((previous) => ({ ...previous, lastGame: "pan" }));
+    setGameStarted(true);
+    setStartPageOpen(false);
+    const initial = createPanGame(Math.random, hostName, settings.difficulty);
+    initial.playerNames = [hostName, "Gość", "AI"];
+    panStateRef.current = initial;
+    setPanState(initial);
+    setPanMode({ role: "host", localSeat: 0, connected: false, kind: "peer" });
+    setDialog("panWifi");
+    const link = createPanPeerLink({
+      isHost: true,
+      roomCode: "",
+      playerName: hostName,
+      localSeat: 0,
+      aiSeats: [2],
+      aiLevels: panAiLevels(),
+      speed: settings.speed,
+      getState: () => panStateRef.current,
+      applyAction: (action) => {
+        const current = panStateRef.current;
+        if (!current) return null;
+        const next = panReducer(current, action);
+        panStateRef.current = next;
+        setPanState(next);
+        return next;
+      },
+      onRemoteState: () => {},
+      onConnected: (connected) => {
+        setPanMode((mode) => (mode ? { ...mode, connected } : mode));
+        if (!connected) handlePanDisconnect();
+      },
+      getClientName: () => panClientNameRef.current,
+      onClientName: (name) => {
+        panClientNameRef.current = name;
+        const current = panStateRef.current;
+        if (!current) return;
+        const renamed: PanGameState = {
+          ...current,
+          playerNames: [current.playerNames[0], name, current.playerNames[2]],
+        };
+        panStateRef.current = renamed;
+        setPanState(renamed);
+      },
+      onRoomReady: (code) => setPanHostCode(code),
+      onError: (message) => setPanError(message),
+    });
+    panLinkRef.current = link;
+  }
+
+  function panHostCreateManual(name: string) {
+    const hostName = name.trim().slice(0, 24) || "Gospodarz";
+    resetPanLink();
+    savePlayerName(hostName);
+    setPlayerName(hostName);
+    setCurrentGame("pan");
+    setSettings((previous) => ({ ...previous, lastGame: "pan" }));
+    setGameStarted(true);
+    setStartPageOpen(false);
+    const initial = createPanGame(Math.random, hostName, settings.difficulty);
+    initial.playerNames = [hostName, "Gość", "AI"];
+    panStateRef.current = initial;
+    setPanState(initial);
+    setPanMode({ role: "host", localSeat: 0, connected: false, kind: "manual" });
+    setDialog("panWifi");
+    const link = createPanLink({
+      isHost: true,
+      localSeat: 0,
+      playerName: hostName,
+      aiSeats: [2],
+      aiLevels: panAiLevels(),
+      speed: settings.speed,
+      getState: () => panStateRef.current,
+      applyAction: (action) => {
+        const current = panStateRef.current;
+        if (!current) return null;
+        const next = panReducer(current, action);
+        panStateRef.current = next;
+        setPanState(next);
+        return next;
+      },
+      onSignal: (message) => {
+        if (message.type === "offer") {
+          setPanHostCode(compressPanSignal(message));
+          return;
+        }
+        // Kod odpowiedzi gościa: znamy jego imię przed player-assign.
+        if (message.playerName) panClientNameRef.current = message.playerName;
+        const current = panStateRef.current;
+        if (current && message.playerName) {
+          const renamed: PanGameState = {
+            ...current,
+            playerNames: [current.playerNames[0], message.playerName, current.playerNames[2]],
+          };
+          panStateRef.current = renamed;
+          setPanState(renamed);
+        }
+      },
+      onRemoteState: () => {},
+      onConnected: (connected) => {
+        setPanMode((mode) => (mode ? { ...mode, connected } : mode));
+        if (!connected) handlePanDisconnect();
+      },
+      getClientName: () => panClientNameRef.current,
+    });
+    panLinkRef.current = link;
+    void link.createOffer?.();
+  }
+
+  function panJoin(rawName: string, rawCode: string) {
+    const code = normalizeRoomCode(rawCode);
+    if (!isValidRoomCode(code)) {
+      setPanError("Kod pokoju ma 6 znaków (bez 0/O i 1/I).");
+      return;
+    }
+    const guestName = rawName.trim().slice(0, 24) || "Gość";
+    resetPanLink();
+    savePlayerName(guestName);
+    setPlayerName(guestName);
+    setCurrentGame("pan");
+    setSettings((previous) => ({ ...previous, lastGame: "pan" }));
+    setStartPageOpen(false);
+    setPanMode({ role: "guest", localSeat: 1, connected: false, kind: "peer" });
+    setPanHostCode(code);
+    setDialog("panWifi");
+    const link = createPanPeerLink({
+      isHost: false,
+      roomCode: code,
+      playerName: guestName,
+      localSeat: 1,
+      aiSeats: [2],
+      aiLevels: panAiLevels(),
+      speed: settings.speed,
+      getState: () => panStateRef.current,
+      applyAction: () => null,
+      onRemoteState: (state) => {
+        panStateRef.current = state;
+        setPanState(state);
+      },
+      onConnected: (connected) => {
+        setPanMode((mode) => (mode ? { ...mode, connected } : mode));
+        if (!connected) handlePanDisconnect();
+      },
+      onGameStart: (state) => {
+        panStateRef.current = state;
+        setPanState(state);
+        setGameStarted(true);
+        setStartPageOpen(false);
+      },
+      onError: (message) => setPanError(message),
+    });
+    panLinkRef.current = link;
+  }
+
+  function panJoinManual(name: string, code: string) {
+    const guestName = name.trim().slice(0, 24) || "Gość";
+    const signal = decompressPanSignal(code);
+    if (!signal || signal.type !== "offer") {
+      setPanError("To nie jest kod pokoju — wklej kod od gospodarza.");
+      return;
+    }
+    resetPanLink();
+    savePlayerName(guestName);
+    setPlayerName(guestName);
+    setCurrentGame("pan");
+    setSettings((previous) => ({ ...previous, lastGame: "pan" }));
+    setStartPageOpen(false);
+    setPanMode({ role: "guest", localSeat: 1, connected: false, kind: "manual" });
+    setDialog("panWifi");
+    const link = createPanLink({
+      isHost: false,
+      localSeat: 1,
+      playerName: guestName,
+      aiSeats: [2],
+      aiLevels: panAiLevels(),
+      speed: settings.speed,
+      getState: () => panStateRef.current,
+      applyAction: () => null,
+      onSignal: (message) => setPanGuestAnswer(compressPanSignal(message)),
+      onRemoteState: (state) => {
+        panStateRef.current = state;
+        setPanState(state);
+      },
+      onConnected: (connected) => {
+        setPanMode((mode) => (mode ? { ...mode, connected } : mode));
+        if (!connected) handlePanDisconnect();
+      },
+      onGameStart: (state) => {
+        panStateRef.current = state;
+        setPanState(state);
+        setGameStarted(true);
+        setStartPageOpen(false);
+      },
+    });
+    panLinkRef.current = link;
+    void link.handleOffer?.(signal.sdp);
+  }
+
+  function panSignalResponse(answerCode: string) {
+    const signal = decompressPanSignal(answerCode);
+    if (!signal || signal.type !== "answer") {
+      setPanError("To nie jest kod odpowiedzi od gracza.");
+      return;
+    }
+    setPanError("");
+    if (signal.playerName) {
+      panClientNameRef.current = signal.playerName;
+      const current = panStateRef.current;
+      if (current) {
+        const renamed: PanGameState = {
+          ...current,
+          playerNames: [
+            current.playerNames[0],
+            signal.playerName,
+            current.playerNames[2],
+          ],
+        };
+        panStateRef.current = renamed;
+        setPanState(renamed);
+      }
+    }
+    void panLinkRef.current?.handleAnswer?.(signal.sdp);
+  }
+
+  function panLeave() {
+    resetPanLink();
+    setDialog(null);
+    setGameStarted(false);
+    openStartPage();
+  }
+
+  function panCopy(text: string) {
+    if (!text) return;
+    void navigator.clipboard?.writeText(text).catch(() => undefined);
+  }
+
+  /** Tysiąc przez kod pokoju (PeerJS): host tworzy stół pod kodem. */
+  function handleHostCreatePeer(rawName: string) {
+    const name = rawName.trim().slice(0, 24) || "Gospodarz";
+    setCurrentGame("tysiac");
+    setSettings((previous) => ({ ...previous, lastGame: "tysiac" }));
+    savePlayerName(name);
+    setPlayerName(name);
+    clearSavedGame();
+    setGameStarted(true);
+    setStartPageOpen(false);
+    setIsMultiplayer(true);
+    setIsHost(true);
+    setMpPlayerId(0);
+    const humanCount = mpHumanCount === 0 ? 2 : mpHumanCount;
+    setMpPlayerNames(
+      Array.from({ length: 3 }, (_, i) =>
+        i === 0 ? name : i < humanCount ? `Gracz ${i}` : `AI ${i - 1}`,
+      ),
+    );
+    setMpError("");
+    setMpPendingSignal(null);
+    setMpPeerError("");
+    setMpRoomCode("");
+    mpRoomRef.current = "";
+    setMpLinkMode("peer");
+    dispatch({ type: "RESET", playerName: name, difficulty: settings.difficulty });
+    setBidValue(110);
+    setSelectedCards([]);
+    setDialog("multiplayer");
+  }
+
+  /** Tysiąc przez kod pokoju: gość wpisuje 6 znaków i łączy się sam. */
+  function handleJoinPeer(rawName: string, rawCode: string) {
+    const code = normalizeRoomCode(rawCode);
+    if (!isValidRoomCode(code)) {
+      setMpPeerError("Kod pokoju ma 6 znaków (bez 0/O i 1/I).");
+      return;
+    }
+    const name = rawName.trim().slice(0, 24) || "Gość";
+    setCurrentGame("tysiac");
+    setSettings((previous) => ({ ...previous, lastGame: "tysiac" }));
+    savePlayerName(name);
+    setPlayerName(name);
+    clearSavedGame();
+    setGameStarted(true);
+    setStartPageOpen(false);
+    setIsMultiplayer(true);
+    setIsHost(false);
+    setMpError("");
+    setMpPendingSignal(null);
+    setMpPeerError("");
+    setMpRoomCode(code);
+    mpRoomRef.current = code;
+    setMpLinkMode("peer");
+    setDialog("multiplayer");
+  }
+
   // Multiplayer handlers
   function handleHostCreate(playerName: string) {
     const name = playerName.trim().slice(0, 24) || "Gospodarz";
+    setMpLinkMode("manual");
+    setMpRoomCode("");
     // Multiplayer v1 obsługuje wyłącznie Tysiąca.
     setCurrentGame("tysiac");
     setSettings((previous) => ({ ...previous, lastGame: "tysiac" }));
@@ -728,6 +1179,7 @@ export default function App() {
     setPlayerName(name);
     clearSavedGame();
     setGameStarted(true);
+    setStartPageOpen(false);
     setIsMultiplayer(true);
     setIsHost(true);
     setMpPlayerId(0);
@@ -752,6 +1204,8 @@ export default function App() {
 
   function handleJoin(playerName: string, offerCode: string) {
     const name = playerName.trim().slice(0, 24) || "Gość";
+    setMpLinkMode("manual");
+    setMpRoomCode("");
     // Multiplayer v1 obsługuje wyłącznie Tysiąca.
     setCurrentGame("tysiac");
     setSettings((previous) => ({ ...previous, lastGame: "tysiac" }));
@@ -760,6 +1214,7 @@ export default function App() {
     // Multiplayer state comes from the host; drop any stale local table save.
     clearSavedGame();
     setGameStarted(true);
+    setStartPageOpen(false);
     setIsMultiplayer(true);
     setIsHost(false);
     setMpError("");
@@ -830,7 +1285,10 @@ export default function App() {
     setMpPlayerNames([]);
     setMpConnected(false);
     setMpError("");
+    setMpPeerError("");
     setMpPendingSignal(null);
+    setMpRoomCode("");
+    mpRoomRef.current = "";
     setDialog(null);
     // Revert to offline mode - will reinitialize transport on next game
   }
@@ -926,7 +1384,7 @@ export default function App() {
             canContinue={continueAvailable}
             notice={startNotice}
             roundInProgress={roundInProgress}
-            switchBlocked={isMultiplayer}
+            switchBlocked={isMultiplayer || panMode !== null}
             onContinue={continueSavedGame}
             onPickGame={pickGameForNewGame}
             onStay={() => setStartPageOpen(false)}
@@ -1082,7 +1540,13 @@ export default function App() {
             </div>
           )}
 
-          {currentGame === "pan" ? (
+          {currentGame === "pan" && panMode && !panState ? (
+            <div className="pan-wait" role="status">
+              <span className="table-eyebrow">GRA PRZEZ WI-FI</span>
+              <h2>Czekam na gospodarza…</h2>
+              <p>Stolik pojawi się, gdy gospodarz wklei Twój kod odpowiedzi.</p>
+            </div>
+          ) : currentGame === "pan" ? (
             <PanTable
               key={panKey}
               playerName={playerName}
@@ -1090,6 +1554,17 @@ export default function App() {
               speed={settings.speed}
               onNewGame={openStartPage}
               onProgressChange={setPanInProgress}
+              link={
+                panMode && panState
+                  ? {
+                      state: panState,
+                      localSeat: panMode.localSeat,
+                      humanSeats: [0, 1],
+                      connected: panMode.connected,
+                      send: panSendAction,
+                    }
+                  : undefined
+              }
             />
           ) : (
             <>
@@ -1745,7 +2220,7 @@ export default function App() {
             kind={
               currentGame === "pan" &&
               dialog !== null &&
-              !["gameSelect", "newGame", "settings"].includes(dialog)
+              !["gameSelect", "newGame", "settings", "panWifi"].includes(dialog)
                 ? null
                 : dialog
             }
@@ -1756,6 +2231,30 @@ export default function App() {
             onSettings={setSettings}
             onNewGame={newGame}
             onRequestNewGame={openStartPage}
+            onRequestMultiplayer={() =>
+              setDialog(currentGame === "pan" ? "panWifi" : "multiplayer")
+            }
+            mpRoomCode={mpRoomCode}
+            mpPeerError={mpPeerError}
+            onHostCreatePeer={handleHostCreatePeer}
+            onJoinPeer={handleJoinPeer}
+            onCopyRoomCode={(code) => {
+              void navigator.clipboard?.writeText(code).catch(() => undefined);
+            }}
+            panLinkKind={panMode?.kind ?? "peer"}
+            onPanHostCreateManual={panHostCreateManual}
+            onPanJoinManual={panJoinManual}
+            panRole={panMode?.role ?? null}
+            panConnected={panMode?.connected ?? false}
+            panError={panError}
+            panHostCode={panHostCode}
+            panGuestAnswer={panGuestAnswer}
+            panPlayerNames={panState?.playerNames ?? []}
+            onPanHostCreate={panHostCreate}
+            onPanJoin={panJoin}
+            onPanSignalResponse={panSignalResponse}
+            onPanLeave={panLeave}
+            onPanCopy={panCopy}
             onNextRound={nextRound}
             onBomb={bomb}
             playerName={playerName}
@@ -1764,7 +2263,7 @@ export default function App() {
             currentGameId={currentGame}
             onSelectGame={chooseGame}
             gameInProgress={roundInProgress}
-            switchBlocked={isMultiplayer}
+            switchBlocked={isMultiplayer || panMode !== null}
             gameName={activeGame.name}
             // Multiplayer
             isMultiplayer={isMultiplayer}

@@ -901,7 +901,7 @@ export default function Dialogs({
               className="button button-outline"
               onClick={onClose}
             >
-              Zostaję przy stoliku
+              Wróć do Lobby
             </button>
             <button type="submit" className="button button-green">
               {newGameMode === "wifi" ? (

@@ -1463,10 +1463,9 @@ export default function App() {
             <button
               className="nav-item new-game-nav"
               onClick={openStartPage}
-              title="Nowa gra"
+              title="Wyjdź z gry"
             >
-              <Plus size={19} strokeWidth={1.7} />
-              <span>Nowa gra</span>
+              X
             </button>
           </nav>
           <div className="sidebar-tagline">

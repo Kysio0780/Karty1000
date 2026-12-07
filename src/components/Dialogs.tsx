@@ -34,6 +34,10 @@ import {
   type Suit,
 } from "../game";
 import type { Settings, Stats } from "../storage";
+import {
+  GAMES,
+  type GameId,
+} from "../games/registry";
 import Modal from "./Modal";
 import SuitIcon from "./SuitIcon";
 import { PlayingCard } from "./Cards";
@@ -43,6 +47,7 @@ export type DialogKind =
   | "stats"
   | "settings"
   | "difficulty"
+  | "gameSelect"
   | "newGame"
   | "history"
   | "round"
@@ -81,6 +86,11 @@ export default function Dialogs({
   onCopyAnswer,
   onSignalResponse,
   onLeaveMultiplayer,
+  currentGameId = "tysiac",
+  onSelectGame,
+  gameInProgress = false,
+  switchBlocked = false,
+  gameName,
 }: {
   kind: DialogKind;
   game: GameState;
@@ -95,6 +105,12 @@ export default function Dialogs({
   playerName?: string;
   gameDifficulty?: Difficulty;
   gameLevels?: AIDifficulty[];
+  // Wybór gry (menu startowe)
+  currentGameId?: GameId;
+  onSelectGame?: (id: GameId) => void;
+  gameInProgress?: boolean;
+  switchBlocked?: boolean;
+  gameName?: string;
   // Multiplayer
   isMultiplayer?: boolean;
   isHost?: boolean;
@@ -119,6 +135,8 @@ export default function Dialogs({
   const [rulesTab, setRulesTab] = useState<"game" | "points">("game");
   const [nameInput, setNameInput] = useState(playerName);
   const [nameError, setNameError] = useState(false);
+  // Wybór gry: kafelek czeka na potwierdzenie porzucenia rozdania.
+  const [pendingGame, setPendingGame] = useState<GameId | null>(null);
   // Multiplayer hooks (must be unconditional per React hooks rules)
   const [mpMode, setMpMode] = useState<"host" | "join" | "connected">(
     isMultiplayer ? "connected" : "host"
@@ -537,6 +555,88 @@ export default function Dialogs({
         </button>
       </Modal>
     );
+  if (kind === "gameSelect") {
+    const selectGame = (id: GameId) => {
+      if (id === currentGameId) {
+        onClose();
+        return;
+      }
+      if (gameInProgress) {
+        setPendingGame(id);
+        return;
+      }
+      onSelectGame?.(id);
+    };
+    return (
+      <Modal
+        title="Wybierz grę."
+        subtitle="Nowa partia albo powrót do stolika, przy którym przerwałeś."
+        onClose={onClose}
+        wide
+      >
+        <div className="game-select-grid">
+          {GAMES.map((entry) => {
+            const soon = entry.status === "wkrotce";
+            const active = entry.id === currentGameId;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                className={`game-tile ${active ? "is-active" : ""} ${soon ? "is-soon" : ""}`}
+                disabled={soon || switchBlocked}
+                aria-current={active ? "true" : undefined}
+                onClick={() => selectGame(entry.id)}
+              >
+                <span className="game-tile-top">
+                  <strong>{entry.name}</strong>
+                  <span
+                    className={`game-tile-status ${soon ? "is-soon" : "is-ready"}`}
+                  >
+                    {soon ? "wkrótce" : active ? "tu jesteś" : "gotowa"}
+                  </span>
+                </span>
+                <p>{entry.tagline}</p>
+              </button>
+            );
+          })}
+        </div>
+        {switchBlocked && (
+          <p className="settings-note" role="status">
+            Trwa sesja gry przez WiFi — wybór gry wróci po zakończeniu
+            połączenia.
+          </p>
+        )}
+        {pendingGame && (
+          <div className="game-select-confirm" role="alert">
+            <p>
+              Trwa nierozstrzygnięte rozdanie. Wybór innej gry wstrzyma je —
+              wrócisz do niego w tym samym miejscu.
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => setPendingGame(null)}
+              >
+                Zostaję przy stole
+              </button>
+              <button
+                type="button"
+                className="button button-green"
+                onClick={() => {
+                  const id = pendingGame;
+                  setPendingGame(null);
+                  onSelectGame?.(id);
+                }}
+              >
+                Przełącz grę <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    );
+  }
   if (kind === "newGame")
     return (
       <Modal
@@ -557,6 +657,11 @@ export default function Dialogs({
             <SuitIcon suit="clubs" size={34} />
             <SuitIcon suit="diamonds" size={34} />
           </div>
+          {gameName && (
+            <p className="settings-note">
+              Gra: <strong>{gameName}</strong>
+            </p>
+          )}
           <div className="name-input-row">
             <label htmlFor="player-name" className="name-input-label">
               Twoje imię

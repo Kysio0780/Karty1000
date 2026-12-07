@@ -22,6 +22,7 @@ import {
   Flag,
   Gavel,
   History,
+  Layers,
   Loader2,
   Minus,
   Plus,
@@ -50,6 +51,9 @@ import {
   type GameState,
 } from "./game";
 import { createLoopbackTransport, createWebRtcTransport, type Transport, type PlayerId } from "./network/transport";
+import PanTable from "./pan/PanTable";
+import { clearSavedPanGame } from "./pan/storage";
+import { getGame, type GameId } from "./games/registry";
 import { CardBack, PlayingCard } from "./components/Cards";
 import Dialogs, { type DialogKind } from "./components/Dialogs";
 import SuitIcon from "./components/SuitIcon";
@@ -270,13 +274,18 @@ export default function App() {
   );
 
   const [playerName, setPlayerName] = useState(readPlayerName);
+  const [settings, setSettings] = useState<Settings>(readSettings);
   const [gameStarted, setGameStarted] = useState(() =>
     Boolean(readPlayerName()),
   );
-  const [dialog, setDialog] = useState<DialogKind>(() =>
-    gameStarted ? null : "newGame",
+  const [currentGame, setCurrentGame] = useState<GameId>(
+    () => settings.lastGame,
   );
-  const [settings, setSettings] = useState<Settings>(readSettings);
+  const [panKey, setPanKey] = useState(0);
+  const [panInProgress, setPanInProgress] = useState(false);
+  const [dialog, setDialog] = useState<DialogKind>(() =>
+    readPlayerName() ? null : "gameSelect",
+  );
   const [stats, setStats] = useState<Stats>(() =>
     readStored(STATS_KEY, DEFAULT_STATS),
   );
@@ -345,6 +354,9 @@ export default function App() {
     }
 
     let transport: Transport;
+    // Offline AI loopback runs only for the table that is actually displayed.
+    // A paused transport (Pan on screen) keeps the Tysiąc save untouched.
+    const offlinePaused = !isMultiplayer && currentGame !== "tysiac";
 
     if (isMultiplayer) {
       // Determine human player IDs based on human count (1-3, including host)
@@ -447,7 +459,7 @@ export default function App() {
     }
 
     transportRef.current = transport;
-    transport.init(mpPlayerId);
+    if (!offlinePaused) transport.init(mpPlayerId);
 
     // Host creates the offer once, immediately after its transport is ready.
     if (isMultiplayer && isHost && transport._signaling) {
@@ -481,7 +493,7 @@ export default function App() {
       transport.destroy();
       transportRef.current = null;
     };
-  }, [isMultiplayer, isHost, settings.speed, mpHumanCount]); // Re-initialize only on mode/role change
+  }, [isMultiplayer, isHost, settings.speed, mpHumanCount, currentGame]); // Re-initialize only on mode/role change or game switch
 
   // Client handles an incoming offer on the EXISTING transport — no re-init, so
   // the RTCPeerConnection that produced the answer stays alive for the answer.
@@ -494,6 +506,7 @@ export default function App() {
   }, [mpPendingSignal, isMultiplayer, isHost]);
 
   const desktopLayout = useDesktopLayout();
+  const activeGame = getGame(currentGame);
   const humanPlayerId = isMultiplayer ? mpPlayerId : 0;
   const humanTurn = game.turn === humanPlayerId;
   const canPlay = humanTurn && game.phase === "playing";
@@ -501,6 +514,8 @@ export default function App() {
   const availableCards = canPlay ? legalCards(game, humanPlayerId) : [];
   const pairSuits = marriages(game.hands[humanPlayerId]);
   const roundOver = game.phase === "roundEnd" || game.phase === "gameOver";
+  const roundInProgress =
+    currentGame === "pan" ? panInProgress : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? "Bierzesz lewę"
@@ -532,7 +547,7 @@ export default function App() {
   }, [game.phase, game.bid, game.round]);
 
   useEffect(() => {
-    if (!roundOver) return;
+    if (!roundOver || currentGame !== "tysiac") return;
     setDialog("round");
     const roundKey = `${game.gameId}:${game.round}`;
     setStats((previous) => {
@@ -551,6 +566,7 @@ export default function App() {
     });
   }, [
     roundOver,
+    currentGame,
     game.gameId,
     game.round,
     game.phase,
@@ -616,6 +632,14 @@ export default function App() {
     savePlayerName(name);
     setPlayerName(name);
     setGameStarted(true);
+    setSettings((previous) => ({ ...previous, lastGame: currentGame }));
+    if (currentGame === "pan") {
+      // Fresh Pan table: drop the save and remount the view.
+      clearSavedPanGame();
+      setPanKey((key) => key + 1);
+      setDialog(null);
+      return;
+    }
     dispatch({
       type: "RESET",
       playerName: name,
@@ -623,6 +647,19 @@ export default function App() {
     });
     setBidValue(110);
     setSelectedCards([]);
+    setDialog(null);
+  }
+  /** Wybór gry z menu: ten sam stolik zamyka okno, inny przełącza zachowany zapis. */
+  function chooseGame(id: GameId) {
+    if (isMultiplayer) return;
+    setCurrentGame(id);
+    setSettings((previous) => ({ ...previous, lastGame: id }));
+    setSelectedCards([]);
+    if (!playerName.trim()) {
+      setDialog("newGame");
+      return;
+    }
+    setGameStarted(true);
     setDialog(null);
   }
   function nextRound() {
@@ -637,6 +674,9 @@ export default function App() {
   // Multiplayer handlers
   function handleHostCreate(playerName: string) {
     const name = playerName.trim().slice(0, 24) || "Gospodarz";
+    // Multiplayer v1 obsługuje wyłącznie Tysiąca.
+    setCurrentGame("tysiac");
+    setSettings((previous) => ({ ...previous, lastGame: "tysiac" }));
     savePlayerName(name);
     setPlayerName(name);
     clearSavedGame();
@@ -665,6 +705,9 @@ export default function App() {
 
   function handleJoin(playerName: string, offerCode: string) {
     const name = playerName.trim().slice(0, 24) || "Gość";
+    // Multiplayer v1 obsługuje wyłącznie Tysiąca.
+    setCurrentGame("tysiac");
+    setSettings((previous) => ({ ...previous, lastGame: "tysiac" }));
     savePlayerName(name);
     setPlayerName(name);
     // Multiplayer state comes from the host; drop any stale local table save.
@@ -829,7 +872,7 @@ export default function App() {
         <aside className="sidebar">
           <button
             className="brand"
-            aria-label="Tysiąc, Twój stolik"
+            aria-label={`${activeGame.name}, Twój stolik`}
             onClick={closeDialog}
           >
             <span className="brand-emblem">
@@ -839,7 +882,8 @@ export default function App() {
               <span />
             </span>
             <span>
-              tysiąc<span className="brand-period">.</span>
+              {activeGame.name.toLocaleLowerCase("pl")}
+              <span className="brand-period">.</span>
             </span>
           </button>
           <div className="brand-subtitle">DOBRZE ROZEGRANY CZAS</div>
@@ -853,6 +897,8 @@ export default function App() {
               <span>Twój stolik</span>
               <span className="nav-active-dot" />
             </button>
+            {currentGame === "tysiac" && (
+              <>
             <button
               className="nav-item"
               onClick={() => setDialog("stats")}
@@ -900,6 +946,16 @@ export default function App() {
               <BookOpen size={19} strokeWidth={1.7} />
               <span>Zasady gry</span>
             </button>
+              </>
+            )}
+            <button
+              className="nav-item"
+              onClick={() => setDialog("gameSelect")}
+              title="Wybierz grę"
+            >
+              <Layers size={19} strokeWidth={1.7} />
+              <span>Gry</span>
+            </button>
             <div className="nav-divider" />
             <button
               className="nav-item new-game-nav"
@@ -940,10 +996,10 @@ export default function App() {
         <main className="main-content">
           <header className="page-header">
             <div>
-              <div className="eyebrow">TWOJA CHWILA PRZY STOLIKU</div>
-              <h1>Wszystkie karty na stół.</h1>
+              <div className="eyebrow">{activeGame.eyebrow}</div>
+              <h1>{activeGame.headline}</h1>
             </div>
-            {roundOver && desktopLayout && (
+            {currentGame === "tysiac" && roundOver && desktopLayout && (
               <div className="round-banner" aria-live="polite">
                 <span className="round-banner-icon">
                   <Flag size={21} strokeWidth={1.6} />
@@ -962,6 +1018,17 @@ export default function App() {
             </div>
           )}
 
+          {currentGame === "pan" ? (
+            <PanTable
+              key={panKey}
+              playerName={playerName}
+              difficulty={settings.difficulty}
+              speed={settings.speed}
+              onNewGame={() => setDialog("newGame")}
+              onProgressChange={setPanInProgress}
+            />
+          ) : (
+            <>
           <div className="game-layout">
             <section className="play-column" aria-label="Stół do gry w tysiąca">
               <div className="section-heading">
@@ -1602,12 +1669,20 @@ export default function App() {
               Ustawienia
             </button>
           </div>
+            </>
+          )}
         </main>
 
         <AnimatePresence>
           <Dialogs
             key={dialog ?? "closed"}
-            kind={dialog}
+            kind={
+              currentGame === "pan" &&
+              dialog !== null &&
+              !["gameSelect", "newGame", "settings"].includes(dialog)
+                ? null
+                : dialog
+            }
             game={game}
             stats={stats}
             settings={settings}
@@ -1620,6 +1695,11 @@ export default function App() {
             playerName={playerName}
             gameDifficulty={game.aiDifficulty ?? "hard"}
             gameLevels={game.aiLevels}
+            currentGameId={currentGame}
+            onSelectGame={chooseGame}
+            gameInProgress={roundInProgress}
+            switchBlocked={isMultiplayer}
+            gameName={activeGame.name}
             // Multiplayer
             isMultiplayer={isMultiplayer}
             isHost={isHost}

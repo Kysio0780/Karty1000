@@ -3762,3 +3762,209 @@ button svg {
     margin-bottom: 10px;
   }
 }
+/* ── Menu wyboru gry (dialog gameSelect) ─────────────────────────── */
+.game-select-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 560px) {
+  .game-select-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.game-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  text-align: left;
+  padding: 17px 17px 19px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fbfbf6;
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease,
+    transform 0.18s ease;
+}
+.game-tile:hover:not(:disabled) {
+  border-color: #b9c4a9;
+  background: #f3f6ec;
+  transform: translateY(-1px);
+}
+.game-tile.is-active {
+  border-color: #9fb08a;
+  background: #eef2e5;
+}
+.game-tile.is-soon,
+.game-tile:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.game-tile-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.game-tile-top strong {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 400;
+  color: var(--green);
+  line-height: 1;
+}
+.game-tile p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #6d7a64;
+}
+.game-tile-status {
+  font-size: 8.5px;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid #cfd8c3;
+  color: #6f8062;
+  background: #eff2e8;
+  white-space: nowrap;
+}
+.game-tile-status.is-soon {
+  border-color: #e0d9c2;
+  color: #9a8f70;
+  background: #f7f3e8;
+}
+.game-select-confirm {
+  margin-top: 15px;
+  padding: 14px 16px 4px;
+  border: 1px solid #e6dcc0;
+  border-radius: 9px;
+  background: #fbf7ec;
+}
+.game-select-confirm > p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #6d6247;
+}
+.game-select-confirm .modal-actions {
+  margin-top: 14px;
+}
+
+/* ── Gra „Pan" (pan.table.v1) ────────────────────────────────────── */
+.pan-table .hidden-hand {
+  height: 66px;
+}
+.pan-letters {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.pan-letters > span[aria-hidden="true"] {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0;
+  border: 1px solid #cbd4bf;
+  border-radius: 3px;
+  color: #9aa88d;
+  background: #f2f4ec;
+}
+.pan-letters > span.is-earned {
+  color: #3d5238;
+  background: #dfca95;
+  border-color: #cdb87f;
+}
+.game-table .pan-letters > span[aria-hidden="true"] {
+  border-color: #a3b2963a;
+  background: #16281f;
+  color: #8b9a80;
+}
+.game-table .pan-letters > span.is-earned {
+  background: #cdbc89;
+  border-color: #d7c390;
+  color: #314b35;
+}
+.pan-stack-center {
+  gap: 14px;
+  min-width: 220px;
+}
+.pan-stack {
+  position: relative;
+  width: 210px;
+  height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 8px 7px #09271e55);
+}
+.pan-stack-card {
+  position: absolute;
+  width: 76px;
+  height: 110px;
+}
+.pan-stack-card .playing-card {
+  width: 100%;
+  height: 100%;
+}
+.pan-stack-caption {
+  font-size: 10px;
+  letter-spacing: 0.3px;
+  color: #b5c2a7;
+  background: #14241c99;
+  border-radius: 999px;
+  padding: 5px 12px;
+  text-align: center;
+  max-width: 300px;
+}
+.pan-seat-active .player-identity .avatar {
+  border-color: #d7c390;
+}
+.pan-actions .button-outline {
+  color: #d6dfcb;
+  border-color: #b2c0a355;
+  background: #123d2e66;
+}
+.pan-actions .button-outline:hover:not(:disabled) {
+  color: #f0efdc;
+  border-color: #b2c0a388;
+  background: #2b5a4488;
+}
+.pan-actions .button:disabled {
+  opacity: 0.4;
+}
+.pan-rules-toggle {
+  display: flex;
+  align-items: center;
+}
+.pan-tip {
+  border-top: 1px solid var(--line);
+}
+.pan-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.pan-result-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfbf6;
+  font-size: 13px;
+  color: #405442;
+}
+.pan-result-row.is-loser {
+  border-color: #e6dcc0;
+  background: #fbf7ec;
+}

@@ -5,6 +5,11 @@ import {
   type Difficulty,
   type GameState,
 } from "./game";
+import {
+  DEFAULT_GAME_ID,
+  isGameId,
+  type GameId,
+} from "./games/registry";
 
 const GAME_KEY = "tysiac.table.v1";
 export const PLAYER_NAME_KEY = "tysiac.player-name.v1";
@@ -16,6 +21,8 @@ export interface Settings {
   speed: "slow" | "normal" | "fast";
   cardScale: number;
   difficulty: Difficulty;
+  /** Ostatnia wybrana gra — start aplikacji wraca do jej stolika. */
+  lastGame: GameId;
 }
 
 export const DIFFICULTIES: Difficulty[] = [
@@ -44,6 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speed: "normal",
   cardScale: 1,
   difficulty: "hard",
+  lastGame: DEFAULT_GAME_ID,
 };
 export const DEFAULT_STATS: Stats = {
   games: 0,
@@ -95,6 +103,9 @@ export function readSettings(): Settings {
     difficulty: isDifficulty(stored.difficulty)
       ? stored.difficulty
       : DEFAULT_SETTINGS.difficulty,
+    lastGame: isGameId(stored.lastGame)
+      ? stored.lastGame
+      : DEFAULT_SETTINGS.lastGame,
   };
 }
 

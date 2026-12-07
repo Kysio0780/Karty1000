@@ -66,6 +66,14 @@ import {
 import { getGame, type GameId } from "./games/registry";
 import { hasSavedGame, resolveBoot, resolveContinue } from "./games/boot";
 import { CardBack, PlayingCard } from "./components/Cards";
+import {
+  createMakaoGame,
+  makaoCanPlay,
+  makaoPlayCard,
+  type MakaoGameState,
+  type MakaoDifficulty,
+  CARD_POINTS,
+} from "./games/makao";
 import Dialogs, { type DialogKind } from "./components/Dialogs";
 import StartPage from "./components/StartPage";
 import SuitIcon from "./components/SuitIcon";
@@ -301,6 +309,8 @@ export default function App() {
   const [currentGame, setCurrentGame] = useState<GameId>(boot.game);
   const [panKey, setPanKey] = useState(0);
   const [panInProgress, setPanInProgress] = useState(false);
+  // Stan stołu Makao (niezależny od sieci).
+  const [makaoState, setMakaoState] = useState<MakaoGameState | null>(null);
   // „Przez Wi-Fi” w Panie: host + gość + AI (osobny link, Tysiąc nietknięty).
   const [panMode, setPanMode] = useState<{
     role: "host" | "guest";
@@ -777,6 +787,14 @@ export default function App() {
     setStartNotice("");
     setStartPageOpen(true);
     setDialog(null);
+  }
+  /** Potwierdzenie opuszczenia gry przed jej zakończeniem. */
+  function openExitConfirm() {
+    if (roundOver) {
+      openStartPage();
+      return;
+    }
+    setDialog("exitConfirm");
   }
   /** „Kontynuuj": zawsze pokazuje wybór trybu nowej gry (nie wczytuje zapisu). */
   function continueSavedGame() {
@@ -1274,6 +1292,8 @@ export default function App() {
     // Revert to offline mode - will reinitialize transport on next game
   }
 
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+
   function onCardClick(cardId: string) {
     if (canExchange) {
       playSound();
@@ -1284,7 +1304,19 @@ export default function App() {
             ? [...previous, cardId]
             : [...previous.slice(0, 1), cardId],
       );
-    } else if (canPlay) act({ type: "PLAY", player: humanPlayerId, cardId });
+    } else if (canPlay) {
+      if (selectedCardId === cardId) {
+        // Confirm playing the selected card
+        act({ type: "PLAY", player: humanPlayerId, cardId });
+        setSelectedCardId(null);
+      } else if (!selectedCardId) {
+        // Select the card first
+        setSelectedCardId(cardId);
+      } else {
+        // Replace selection
+        setSelectedCardId(cardId);
+      }
+    }
   }
 
   // Opponent player IDs for UI (the two players who are not the human)
@@ -1462,7 +1494,7 @@ export default function App() {
             <div className="nav-divider" />
             <button
               className="nav-item new-game-nav"
-              onClick={openStartPage}
+              onClick={gameInProgress ? openExitConfirm : openStartPage}
               title="Wyjdź z gry"
             >
               X
@@ -1546,6 +1578,127 @@ export default function App() {
                   : undefined
               }
             />
+          ) : currentGame === "makao" && makaoState ? (
+            <div className="game-layout">
+              <div className="section-heading">
+                <h2>
+                  Makao
+                  <span className="table-mode">Klasyczne</span>
+                </h2>
+                <span className="round-number">
+                  Rozdanie {String(makaoState.round).padStart(2, "0")}
+                </span>
+              </div>
+              <div className="table-eyebrow">
+                {makaoState.trump ? (
+                  <span>
+                    Atut: <SuitIcon suit={makaoState.trump} size={12} />{" "}
+                    {SUIT_NAMES[makaoState.trump]}
+                  </span>
+                ) : (
+                  <span>Brak atutu</span>
+                )}
+              </div>
+              <div className="table-topbar">
+                <span>
+                  <UsersRound size={13} />
+                  STÓŁ DLA TROJGA
+                </span>
+                <div className="table-trump-status" aria-live="polite">
+                  {makaoState.currentSuit ? (
+                    <span className="table-trump-item">
+                      <SuitIcon suit={makaoState.currentSuit} size={12} />
+                      <span className="trump-suit-name">
+                        {SUIT_NAMES[makaoState.currentSuit]}
+                      </span>
+                    </span>
+                  ) : (
+                    <span>Brak atutu</span>
+                  )}
+                </div>
+                <div className="table-tool-group">
+                  <button
+                    title={settings.sound ? "Wyłącz dźwięk" : "Włącz dźwięk"}
+                    aria-label={
+                      settings.sound ? "Wyłącz dźwięk" : "Włącz dźwięk"
+                    }
+                    onClick={() =>
+                      setSettings((previous) => ({
+                        ...previous,
+                        sound: !previous.sound,
+                      }))
+                    }
+                  >
+                    {settings.sound ? (
+                      <Volume2 size={16} />
+                    ) : (
+                      <VolumeX size={16} />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="table-round-target" aria-live="polite">
+                Do ugrania: <strong>{makaoState.roundPoints.reduce(
+                  (a, b) => a + b,
+                  0,
+                )} pkt</strong>
+              </div>
+
+              <PlayerSeat player={1} game={makaoState} />
+              <PlayerSeat player={2} game={makaoState} />
+              <div className="table-watermark" aria-hidden="true">
+                makao<span>.</span>
+                <small>Szybka gra pozbądź się kart</small>
+              </div>
+
+              <div className="human-hand" aria-label="Twoja ręka">
+                {makaoState.hands[0].map((card, index) => (
+                  <PlayingCard
+                    key={card.id}
+                    card={card}
+                    index={index}
+                    total={makaoState.hands[0].length}
+                    interactive={makaoCanPlay(makaoState, 0)}
+                    onClick={() => {
+                      setMakaoState(makaoPlayCard(makaoState, 0, card.id));
+                    }}
+                    selected={false}
+                    meld={false}
+                  />
+                ))}
+              </div>
+
+              <div
+                className={`human-seat ${
+                  makaoState.turn === 0 ? "your-turn" : ""
+                }`}
+              >
+                <Avatar player={0} small />
+              </div>
+
+              <div className="action-dock">
+                {makaoState.turn === 0 && !makaoState.phase.includes("roundEnd") && !makaoState.phase.includes("gameOver") && (
+                  <div>
+                    <button
+                      onClick={() => {
+                        // Pass
+                      }}
+                      title="Pasz"
+                    >
+                      Pasz
+                    </button>
+                  </div>
+                )}
+                {makaoState.phase.includes("roundEnd") && (
+                  <p>
+                    Rozdanie zakończone.Punkty: {makaoState.roundPoints.map(
+                      (p) => p + " pkt",
+                    ).join(", ")}
+                  </p>
+                )}
+              </div>
+            </div>
           ) : (
             <>
           <div className="game-layout">
@@ -1804,7 +1957,9 @@ export default function App() {
                       pairSuits.includes(card.suit) &&
                       ["Q", "K"].includes(card.rank) &&
                       !game.melded[humanPlayerId].includes(card.suit);
-                    const selected = selectedCards.includes(card.id);
+                    const selected =
+                      selectedCards.includes(card.id) ||
+                      selectedCardId === card.id;
                     return (
                       <PlayingCard
                         key={card.id}
@@ -1820,7 +1975,9 @@ export default function App() {
                         meld={meld}
                         recipient={
                           selected
-                            ? game.playerNames[selectedCards.indexOf(card.id) + 1]
+                            ? selectedCardId === card.id
+                              ? game.playerNames[selectedCards.indexOf(card.id) + 1]
+                              : "wybrano kartę"
                             : undefined
                         }
                         onClick={() => onCardClick(card.id)}

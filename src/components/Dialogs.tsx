@@ -72,6 +72,7 @@ export type DialogKind =
   | "bomb"
   | "multiplayer"
   | "panWifi"
+  | "exitConfirm"
   | null;
 
 export default function Dialogs({
@@ -391,6 +392,40 @@ export default function Dialogs({
     onNewGame(name);
   }
 
+  if (kind === "exitConfirm") {
+    return (
+      <Modal
+        title="Wyjdź z gry"
+        subtitle="Czy na pewno chcesz opuścić partię?"
+        onClose={onClose}
+        wide
+      >
+        <p>
+          Jeśli opuścisz grę, nie będziesz mógł/a jej kontynuować później.
+        </p>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="button button-outline"
+            onClick={() => setDialog(null)}
+          >
+            Anuluj
+          </button>
+          <button
+            type="button"
+            className="button button-green"
+            onClick={() => {
+              setGameStarted(false);
+              setStartPageOpen(true);
+              setDialog(null);
+            }}
+          >
+            Wyjdź
+          </button>
+        </div>
+      </Modal>
+    );
+  }
   if (!kind) return null;
   if (kind === "rules")
     return (
@@ -745,8 +780,7 @@ export default function Dialogs({
         {pendingGame && (
           <div className="game-select-confirm" role="alert">
             <p>
-              Trwa nierozstrzygnięte rozdanie. Nowa gra porzuci bieżący
-              stolik i nadpisze jego zapis.
+              Trwa nierozstrzygnięte rozdanie. Nowa gra otworzy stolik na nowo.
             </p>
             <div className="modal-actions">
               <button

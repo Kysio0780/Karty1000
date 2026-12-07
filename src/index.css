@@ -414,11 +414,15 @@ button svg {
 }
 .game-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 213px;
+  grid-template-rows: auto 1fr auto;
   gap: 28px;
 }
 .play-column {
+  width: 100%;
   min-width: 0;
+}
+.game-aside {
+  width: 100%;
 }
 .section-heading {
   display: flex;

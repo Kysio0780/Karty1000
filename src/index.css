@@ -4282,3 +4282,229 @@ button svg {
   border-color: #e6dcc0;
   background: #fbf7ec;
 }
+
+/* ── Makao ─────────────────────────────────────────────────────────────── */
+.makao-seat-config {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.makao-seat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfbf6;
+  font-size: 13px;
+  color: #405442;
+}
+.makao-seat-toggle-group {
+  display: inline-flex;
+  gap: 4px;
+}
+.makao-seat-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  color: #405442;
+  cursor: pointer;
+}
+.makao-seat-toggle.selected {
+  border-color: #1c5c4b;
+  background: #e7f1ea;
+  color: #16483d;
+  font-weight: 600;
+}
+.makao-opponents {
+  position: absolute;
+  top: 13.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 82%;
+  z-index: 3;
+}
+.makao-center {
+  min-width: 300px;
+  gap: 10px;
+}
+.makao-center-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 20px;
+}
+.makao-stack {
+  position: relative;
+  width: 92px;
+  height: 132px;
+}
+.makao-top-card {
+  width: 92px;
+  height: 132px;
+}
+.makao-stack-caption {
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: #cfbc8b;
+  text-align: center;
+}
+.makao-draw {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: #cfbc8b;
+  font-size: 11px;
+}
+.makao-draw .card-back {
+  width: 62px;
+}
+.makao-draw-count {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 24px;
+  padding: 2px 6px;
+  border-radius: 12px;
+  background: #16483d;
+  border: 1px solid #cfbc8b;
+  color: #f6efdc;
+  font-size: 11px;
+  text-align: center;
+}
+.makao-disconnect {
+  margin: 8px auto 0;
+  max-width: 520px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: 1px solid #e0b45c;
+  background: #fbf3df;
+  color: #6a4b12;
+  font-size: 13px;
+  text-align: center;
+}
+.makao-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.makao-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfbf6;
+  font: inherit;
+  font-size: 13px;
+  color: #405442;
+  cursor: pointer;
+}
+.makao-choice.selected {
+  border-color: #1c5c4b;
+  background: #e7f1ea;
+  color: #16483d;
+  font-weight: 600;
+}
+.pan-result-row.is-winner {
+  border-color: #1c5c4b;
+  background: #e7f1ea;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .makao-center {
+    gap: 16px;
+  }
+  .makao-stack .playing-card {
+    width: 74px;
+  }
+  .makao-opponents {
+    gap: 6px;
+  }
+}
+
+/* Karta bez grafiki (2–8 w Makao, Joker) — rysowana w CSS. */
+.card-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: #fbfbf4;
+  color: #16483d;
+  font-size: 30px;
+  line-height: 1;
+}
+.card-fallback.suit-hearts,
+.card-fallback.suit-diamonds {
+  color: #a3341f;
+}
+.card-fallback-joker {
+  font-size: 15px;
+  letter-spacing: 0.12em;
+}
+
+.makao-opponent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 156px;
+  padding: 6px 10px;
+  border: 1px solid rgba(207, 188, 139, 0.35);
+  border-radius: 10px;
+  background: rgba(12, 44, 37, 0.4);
+  color: #f6efdc;
+}
+.makao-opponent.is-active {
+  border-color: #cfbc8b;
+  box-shadow: inset 0 0 0 1px rgba(207, 188, 139, 0.5);
+}
+.makao-opponent .player-seat-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.makao-opponent .player-seat-copy strong {
+  font-size: 12.5px;
+}
+.makao-opponent .player-seat-copy small {
+  font-size: 10px;
+  opacity: 0.75;
+}
+.makao-opponent .seat-score {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 700;
+  color: #cfbc8b;
+}
+
+.makao-level-select {
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fbfbf6;
+  font: inherit;
+  font-size: 12px;
+  color: #405442;
+}

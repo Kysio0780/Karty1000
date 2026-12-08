@@ -1,5 +1,19 @@
 export type Suit = "spades" | "hearts" | "clubs" | "diamonds";
-export type Rank = "9" | "J" | "Q" | "K" | "10" | "A";
+export type Rank =
+  | "2"
+  | "3"
+  | "4"
+  | "5"
+  | "6"
+  | "7"
+  | "8"
+  | "9"
+  | "J"
+  | "Q"
+  | "K"
+  | "10"
+  | "A"
+  | "Joker";
 export type Phase =
   | "bidding"
   | "talon"
@@ -141,20 +155,36 @@ export const SUIT_NAMES: Record<Suit, string> = {
   diamonds: "karo",
 };
 export const RANK_NAMES: Record<Rank, string> = {
+  "2": "Dwa",
+  "3": "Trzy",
+  "4": "Cztery",
+  "5": "Pięć",
+  "6": "Sześć",
+  "7": "Sięć",
+  "8": "Osiem",
   "9": "Dziewiątka",
   J: "Walet",
   Q: "Dama",
   K: "Król",
   "10": "Dziesiątka",
   A: "As",
+  Joker: "Joker",
 };
 export const CARD_POINTS: Record<Rank, number> = {
+  "2": 2,
+  "3": 3,
+  "4": 4,
+  "5": 5,
+  "6": 6,
+  "7": 7,
+  "8": 8,
   "9": 0,
   J: 2,
   Q: 3,
   K: 4,
   "10": 10,
   A: 11,
+  Joker: 0,
 };
 export const MELD_POINTS: Record<Suit, number> = {
   spades: 40,
@@ -167,15 +197,27 @@ export function cardLabel(card: Card) {
   return `${RANK_NAMES[card.rank]} ${SUIT_NAMES[card.suit]}`;
 }
 
+const RANK_IMAGE_NAMES: Record<Exclude<Rank, "Joker">, string> = {
+  A: "ace",
+  K: "king",
+  Q: "queen",
+  J: "jack",
+  "10": "10",
+  "9": "9",
+  "8": "8",
+  "7": "7",
+  "6": "6",
+  "5": "5",
+  "4": "4",
+  "3": "3",
+  "2": "2",
+};
+
 export function cardImage(card: Card) {
-  const rank = {
-    A: "ace",
-    K: "king",
-    Q: "queen",
-    J: "jack",
-    "10": "10",
-    "9": "9",
-  }[card.rank];
+  if (card.rank === "Joker") {
+    return `${import.meta.env.BASE_URL}cards/joker.webp`;
+  }
+  const rank = RANK_IMAGE_NAMES[card.rank];
   return `${import.meta.env.BASE_URL}cards/${rank}_of_${card.suit}.webp`;
 }
 
@@ -183,6 +225,36 @@ export function createDeck(): Card[] {
   return SUITS.flatMap((suit) =>
     RANKS.map((rank) => ({ id: `${suit}-${rank}`, suit, rank })),
   );
+}
+
+/** Rangi zwykłych kart w talii Makao (2–10 + J,Q,K,A = 13). */
+export const MAKAO_RANKS: Rank[] = [
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "J",
+  "Q",
+  "K",
+  "10",
+  "A",
+];
+
+/** Talia Makao: 52 zwykłe + 2 Jokery = 54 karty. */
+export function createMakaoDeck(): Card[] {
+  const deck: Card[] = [];
+  for (const suit of SUITS) {
+    for (const rank of MAKAO_RANKS) {
+      deck.push({ id: `${suit}-${rank}`, suit, rank });
+    }
+  }
+  deck.push({ id: "joker-0", suit: "spades", rank: "Joker" });
+  deck.push({ id: "joker-1", suit: "spades", rank: "Joker" });
+  return deck;
 }
 
 export function sortHand(cards: Card[]): Card[] {

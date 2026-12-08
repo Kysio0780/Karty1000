@@ -50,7 +50,7 @@ export interface BootState {
  * Pierwsze uruchomienie (brak imienia) albo brak zapisu ostatniej gry → strona
  * startowa. Gracz z imieniem i zapisem wraca prosto do stolika ostatniej gry.
  */
-export function resolveBoot(input: BootInput): BootState {
+export function resolveBoot(_input: BootInput): BootState {
   // Always show "nowa gra" start screen – never auto-load saved game.
   return { game: DEFAULT_GAME_ID, screen: "start" };
 }

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { motion } from "motion/react";
 import { cardImage, cardLabel, type Card } from "../game";
 import SuitIcon from "./SuitIcon";
@@ -81,6 +81,8 @@ export function PlayingCard({
   const offset =
     total > 1 ? Math.abs(index - (total - 1) / 2) ** 1.7 * 1.55 : 0;
   const label = `${cardLabel(card)}${meld ? ", dostępny meldunek" : ""}${selected ? `, dla ${recipient}` : ""}`;
+  // Brak grafiki (np. 2–8 w Makao) → czytelna karta rysowana w CSS/SVG.
+  const [imageFailed, setImageFailed] = useState(false);
   return (
     <motion.button
       type="button"
@@ -109,7 +111,25 @@ export function PlayingCard({
       aria-pressed={interactive ? selected : undefined}
       title={label}
     >
-      <img src={cardImage(card)} alt={cardLabel(card)} draggable="false" />
+      {imageFailed ? (
+        <span className={`card-fallback suit-${card.suit}`} aria-hidden="true">
+          {card.rank === "Joker" ? (
+            <strong className="card-fallback-joker">JOKER</strong>
+          ) : (
+            <>
+              <strong>{card.rank}</strong>
+              <SuitIcon suit={card.suit} size={24} />
+            </>
+          )}
+        </span>
+      ) : (
+        <img
+          src={cardImage(card)}
+          alt={cardLabel(card)}
+          draggable="false"
+          onError={() => setImageFailed(true)}
+        />
+      )}
       {meld && (
         <span className="meld-dot" title="Możliwy meldunek">
           <SuitIcon suit={card.suit} size={10} />

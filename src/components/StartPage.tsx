@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Play, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { GAMES, getGame, type GameId } from "../games/registry";
 
 /**
@@ -7,13 +7,10 @@ import { GAMES, getGame, type GameId } from "../games/registry";
  * Renderuje się przy pierwszym uruchomieniu i po opuszczeniu stołu.
  */
 export default function StartPage({
-  playerName,
   lastGameId,
-  canContinue,
   notice,
   roundInProgress,
   switchBlocked,
-  onContinue,
   onPickGame,
   onStay,
 }: {
@@ -40,12 +37,6 @@ export default function StartPage({
     const grid = document.getElementById("start-games");
     grid?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [notice]);
-
-  function focusGames() {
-    const grid = document.getElementById("start-games");
-    grid?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    grid?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-  }
 
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;

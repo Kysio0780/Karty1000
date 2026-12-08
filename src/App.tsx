@@ -46,6 +46,7 @@ import {
   maxBid,
   MELD_POINTS,
   SUIT_NAMES,
+  type AIDifficulty,
   type Difficulty,
   type GameAction,
   type GameState,
@@ -64,16 +65,23 @@ import {
   type PanLink,
 } from "./network/panTransport";
 import { getGame, type GameId } from "./games/registry";
-import { hasSavedGame, resolveBoot, resolveContinue } from "./games/boot";
+import { hasSavedGame, resolveBoot } from "./games/boot";
 import { CardBack, PlayingCard } from "./components/Cards";
+import MakaoTable from "./makao/MakaoTable";
 import {
   createMakaoGame,
-  makaoCanPlay,
-  makaoPlayCard,
+  makaoReducer,
+  type MakaoAction,
   type MakaoGameState,
-  type MakaoDifficulty,
-  CARD_POINTS,
-} from "./games/makao";
+} from "./makao/makao";
+import { clearSavedMakaoGame } from "./makao/storage";
+import {
+  compressMakaoSignal,
+  createMakaoLink,
+  createMakaoPeerLink,
+  decompressMakaoSignal,
+  type MakaoLink,
+} from "./network/makaoTransport";
 import Dialogs, { type DialogKind } from "./components/Dialogs";
 import StartPage from "./components/StartPage";
 import SuitIcon from "./components/SuitIcon";
@@ -309,8 +317,33 @@ export default function App() {
   const [currentGame, setCurrentGame] = useState<GameId>(boot.game);
   const [panKey, setPanKey] = useState(0);
   const [panInProgress, setPanInProgress] = useState(false);
-  // Stan stołu Makao (niezależny od sieci).
+  // Makao: liczba miejsc i typy przeciwników (AI / Wi-Fi) z dialogu nowej gry.
+  const [makaoKey, setMakaoKey] = useState(0);
+  const [makaoInProgress, setMakaoInProgress] = useState(false);
+  const [makaoSetup, setMakaoSetup] = useState<{
+    playerCount: number;
+    seats: ("ai" | "remote")[];
+    /** Poziom per miejsce AI; null = poziom globalny z ustawień. */
+    levels: (AIDifficulty | null)[];
+  }>({ playerCount: 3, seats: ["ai", "ai"], levels: [null, null] });
+  // „Przez Wi-Fi” w Makao: host + gość + AI na wolnych miejscach.
+  const [makaoMode, setMakaoMode] = useState<{
+    role: "host" | "guest";
+    localSeat: number;
+    remoteSeat: number;
+    connected: boolean;
+    kind: "peer" | "manual";
+  } | null>(null);
   const [makaoState, setMakaoState] = useState<MakaoGameState | null>(null);
+  const [makaoHostCode, setMakaoHostCode] = useState("");
+  const [makaoGuestAnswer, setMakaoGuestAnswer] = useState("");
+  const [makaoError, setMakaoError] = useState("");
+  // Odliczanie po rozłączeniu gościa: po 10 s AI przejmuje jego miejsce.
+  const [makaoDisconnect, setMakaoDisconnect] = useState<number | null>(null);
+  const makaoLinkRef = useRef<MakaoLink | null>(null);
+  const makaoStateRef = useRef<MakaoGameState | null>(null);
+  const makaoClientNameRef = useRef("");
+  const makaoLeavingRef = useRef(false);
   // „Przez Wi-Fi” w Panie: host + gość + AI (osobny link, Tysiąc nietknięty).
   const [panMode, setPanMode] = useState<{
     role: "host" | "guest";
@@ -645,7 +678,11 @@ export default function App() {
   const pairSuits = marriages(game.hands[humanPlayerId]);
   const roundOver = game.phase === "roundEnd" || game.phase === "gameOver";
   const roundInProgress =
-    currentGame === "pan" ? panInProgress : gameStarted && !roundOver;
+    currentGame === "pan"
+      ? panInProgress
+      : currentGame === "makao"
+        ? makaoInProgress || makaoMode !== null
+        : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? "Bierzesz lewę"
@@ -757,8 +794,9 @@ export default function App() {
     setMpConnected(false);
     setMpError("");
     setMpPendingSignal(null);
-    // Nowa gra = offline: zamykamy sesję Pana przez Wi-Fi, jeśli trwała.
+    // Nowa gra = offline: zamykamy sesję Pana/Makao przez Wi-Fi, jeśli trwała.
     if (panLinkRef.current) resetPanLink();
+    if (makaoLinkRef.current) resetMakaoLink();
     // Reset MP client flag – no save on new game
     wasMpClientRef.current = false;
     // Save player name but do NOT persist game state
@@ -768,6 +806,15 @@ export default function App() {
     setStartNotice("");
     // Drop any saved game so history is clean for next session
     clearSavedPanGame();
+    clearSavedMakaoGame();
+    if (currentGame === "makao") {
+      if (makaoRemoteSeat() !== null) {
+        startMakaoHost(name, "peer");
+        return;
+      }
+      startMakaoLocal(name);
+      return;
+    }
     if (currentGame === "pan") {
       setPanKey((key) => key + 1);
       setDialog(null);
@@ -790,7 +837,7 @@ export default function App() {
   }
   /** Potwierdzenie opuszczenia gry przed jej zakończeniem. */
   function openExitConfirm() {
-    if (roundOver) {
+    if (!roundInProgress) {
       openStartPage();
       return;
     }
@@ -798,6 +845,7 @@ export default function App() {
   }
   /** Potwierdzone „Wyjdź": kończy partię i wraca na stronę startową. */
   function exitToLobby() {
+    if (makaoLinkRef.current) resetMakaoLink();
     setGameStarted(false);
     setStartNotice("");
     setStartPageOpen(true);
@@ -1116,6 +1164,363 @@ export default function App() {
     void navigator.clipboard?.writeText(text).catch(() => undefined);
   }
 
+  // ── Makao: stół lokalny i „Przez Wi-Fi” (host + gość + AI) ────────────
+  /** Miejsce gościa Wi-Fi w konfiguracji z dialogu nowej gry. */
+  function makaoRemoteSeat(): number | null {
+    const index = makaoSetup.seats.findIndex((type) => type === "remote");
+    return index < 0 ? null : index + 1;
+  }
+
+  function makaoAiSeats(remoteSeat: number): number[] {
+    return Array.from(
+      { length: makaoSetup.playerCount },
+      (_, seat) => seat,
+    ).filter((seat) => seat !== 0 && seat !== remoteSeat);
+  }
+
+  function makaoAiLevels() {
+    const global =
+      settings.difficulty === "random" ? "hard" : settings.difficulty;
+    return Array.from(
+      { length: Math.max(1, makaoSetup.playerCount - 1) },
+      (_, index) => makaoSetup.levels[index] ?? global,
+    ) as ("easy" | "medium" | "hard" | "master")[];
+  }
+
+  function resetMakaoLink() {
+    makaoLeavingRef.current = true;
+    makaoLinkRef.current?.destroy();
+    makaoLinkRef.current = null;
+    makaoStateRef.current = null;
+    setMakaoState(null);
+    setMakaoMode(null);
+    setMakaoHostCode("");
+    setMakaoGuestAnswer("");
+    setMakaoError("");
+    setMakaoDisconnect(null);
+    makaoClientNameRef.current = "";
+    window.setTimeout(() => {
+      makaoLeavingRef.current = false;
+    }, 0);
+  }
+
+  /** Gość stracił połączenie: wraca na stronę startową (jak w Panie). */
+  function handleMakaoGuestDisconnect() {
+    if (makaoLeavingRef.current) return;
+    resetMakaoLink();
+    setGameStarted(false);
+    setMakaoInProgress(false);
+    openStartPage();
+    setStartNotice("Połączenie utracone — wracasz do menu.");
+  }
+
+  function makaoSendAction(action: MakaoAction) {
+    makaoLinkRef.current?.send(action);
+  }
+
+  function startMakaoLocal(name: string) {
+    resetMakaoLink();
+    const localName = name.trim().slice(0, 24) || "Gracz";
+    savePlayerName(localName);
+    setPlayerName(localName);
+    setCurrentGame("makao");
+    setSettings((previous) => ({ ...previous, lastGame: "makao" }));
+    setGameStarted(true);
+    setStartPageOpen(false);
+    clearSavedMakaoGame();
+    setMakaoKey((key) => key + 1);
+    setDialog(null);
+  }
+
+  /** Host Makao: tworzy stół i link (kod pokoju albo ręczne SDP). */
+  function startMakaoHost(name: string, kind: "peer" | "manual") {
+    const remoteSeat = makaoRemoteSeat();
+    if (remoteSeat === null) {
+      startMakaoLocal(name);
+      return;
+    }
+    resetMakaoLink();
+    const hostName = name.trim().slice(0, 24) || "Gospodarz";
+    savePlayerName(hostName);
+    setPlayerName(hostName);
+    setCurrentGame("makao");
+    setSettings((previous) => ({ ...previous, lastGame: "makao" }));
+    setGameStarted(true);
+    setStartPageOpen(false);
+    const initial = createMakaoGame(
+      Math.random,
+      hostName,
+      settings.difficulty,
+      makaoSetup.playerCount,
+      makaoSetup.seats,
+      makaoAiLevels(),
+    );
+    initial.playerNames[remoteSeat] = "Gość";
+    makaoStateRef.current = initial;
+    setMakaoState(initial);
+    setMakaoHostCode("");
+    setMakaoGuestAnswer("");
+    setMakaoError("");
+    setMakaoDisconnect(null);
+    setMakaoMode({
+      role: "host",
+      localSeat: 0,
+      remoteSeat,
+      connected: false,
+      kind,
+    });
+    setDialog("panWifi");
+
+    const config = {
+      isHost: true,
+      roomCode: "",
+      playerName: hostName,
+      localSeat: 0,
+      remoteSeat,
+      aiSeats: makaoAiSeats(remoteSeat),
+      aiLevels: makaoAiLevels(),
+      speed: settings.speed,
+      getState: () => makaoStateRef.current,
+      applyAction: (action: MakaoAction) => {
+        const current = makaoStateRef.current;
+        if (!current) return null;
+        const next = makaoReducer(current, action);
+        // Nielegalny ruch nie może wstrzymać kolejki AI — ignorujemy go.
+        if (next === current) return null;
+        makaoStateRef.current = next;
+        setMakaoState(next);
+        return next;
+      },
+      takeoverRemote: (seat: number) => {
+        const current = makaoStateRef.current;
+        if (!current) return null;
+        const next: MakaoGameState = structuredClone(current);
+        next.playerTypes[seat] = "ai";
+        makaoStateRef.current = next;
+        setMakaoState(next);
+        return next;
+      },
+      onRemoteState: () => {},
+      onConnected: (connected: boolean) => {
+        setMakaoMode((mode) => (mode ? { ...mode, connected } : mode));
+        if (connected) setMakaoDisconnect(null);
+      },
+      onPeerLost: () => setMakaoDisconnect(10),
+      getClientName: () => makaoClientNameRef.current,
+      onClientName: (clientName: string) => {
+        makaoClientNameRef.current = clientName;
+        const current = makaoStateRef.current;
+        if (!current) return;
+        const next: MakaoGameState = structuredClone(current);
+        next.playerNames[remoteSeat] = clientName;
+        makaoStateRef.current = next;
+        setMakaoState(next);
+      },
+    };
+
+    if (kind === "peer") {
+      makaoLinkRef.current = createMakaoPeerLink({
+        ...config,
+        onRoomReady: (code) => setMakaoHostCode(code),
+        onError: (message) => setMakaoError(message),
+      });
+      return;
+    }
+    const link = createMakaoLink({
+      ...config,
+      onSignal: (message) => {
+        if (message.type === "offer") {
+          setMakaoHostCode(compressMakaoSignal(message));
+          return;
+        }
+        if (message.playerName) {
+          makaoClientNameRef.current = message.playerName;
+          const current = makaoStateRef.current;
+          if (current) {
+            const next: MakaoGameState = structuredClone(current);
+            next.playerNames[remoteSeat] = message.playerName;
+            makaoStateRef.current = next;
+            setMakaoState(next);
+          }
+        }
+      },
+    });
+    makaoLinkRef.current = link;
+    void link.createOffer?.();
+  }
+
+  function makaoHostCreate(rawName: string) {
+    startMakaoHost(rawName, "peer");
+  }
+
+  function makaoHostCreateManual(rawName: string) {
+    startMakaoHost(rawName, "manual");
+  }
+
+  function makaoJoin(rawName: string, rawCode: string) {
+    const code = normalizeRoomCode(rawCode);
+    if (!isValidRoomCode(code)) {
+      setMakaoError("Kod pokoju ma 6 znaków (bez 0/O i 1/I).");
+      return;
+    }
+    const guestName = rawName.trim().slice(0, 24) || "Gość";
+    resetMakaoLink();
+    savePlayerName(guestName);
+    setPlayerName(guestName);
+    setCurrentGame("makao");
+    setSettings((previous) => ({ ...previous, lastGame: "makao" }));
+    setStartPageOpen(false);
+    setMakaoMode({
+      role: "guest",
+      localSeat: 1,
+      remoteSeat: 1,
+      connected: false,
+      kind: "peer",
+    });
+    setMakaoHostCode(code);
+    setMakaoError("");
+    setDialog("panWifi");
+    makaoLinkRef.current = createMakaoPeerLink({
+      isHost: false,
+      roomCode: code,
+      playerName: guestName,
+      localSeat: 1,
+      remoteSeat: 1,
+      aiSeats: [],
+      aiLevels: makaoAiLevels(),
+      speed: settings.speed,
+      getState: () => makaoStateRef.current,
+      applyAction: () => null,
+      onRemoteState: (state) => {
+        makaoStateRef.current = state;
+        setMakaoState(state);
+      },
+      onConnected: (connected) => {
+        setMakaoMode((mode) => (mode ? { ...mode, connected } : mode));
+        if (!connected) handleMakaoGuestDisconnect();
+      },
+      onPlayerAssigned: (seat) => {
+        setMakaoMode((mode) =>
+          mode ? { ...mode, localSeat: seat, remoteSeat: seat } : mode,
+        );
+      },
+      onGameStart: (state) => {
+        makaoStateRef.current = state;
+        setMakaoState(state);
+        setGameStarted(true);
+        setStartPageOpen(false);
+      },
+      onError: (message) => setMakaoError(message),
+    });
+  }
+
+  function makaoJoinManual(rawName: string, code: string) {
+    const signal = decompressMakaoSignal(code);
+    if (!signal || signal.type !== "offer") {
+      setMakaoError("To nie jest kod pokoju — wklej kod od gospodarza.");
+      return;
+    }
+    const guestName = rawName.trim().slice(0, 24) || "Gość";
+    resetMakaoLink();
+    savePlayerName(guestName);
+    setPlayerName(guestName);
+    setCurrentGame("makao");
+    setSettings((previous) => ({ ...previous, lastGame: "makao" }));
+    setStartPageOpen(false);
+    setMakaoMode({
+      role: "guest",
+      localSeat: 1,
+      remoteSeat: 1,
+      connected: false,
+      kind: "manual",
+    });
+    setMakaoError("");
+    setDialog("panWifi");
+    const link = createMakaoLink({
+      isHost: false,
+      playerName: guestName,
+      localSeat: 1,
+      remoteSeat: 1,
+      aiSeats: [],
+      aiLevels: makaoAiLevels(),
+      speed: settings.speed,
+      getState: () => makaoStateRef.current,
+      applyAction: () => null,
+      onSignal: (message) => setMakaoGuestAnswer(compressMakaoSignal(message)),
+      onRemoteState: (state) => {
+        makaoStateRef.current = state;
+        setMakaoState(state);
+      },
+      onConnected: (connected) => {
+        setMakaoMode((mode) => (mode ? { ...mode, connected } : mode));
+        if (!connected) handleMakaoGuestDisconnect();
+      },
+      onPlayerAssigned: (seat) => {
+        setMakaoMode((mode) =>
+          mode ? { ...mode, localSeat: seat, remoteSeat: seat } : mode,
+        );
+      },
+      onGameStart: (state) => {
+        makaoStateRef.current = state;
+        setMakaoState(state);
+        setGameStarted(true);
+        setStartPageOpen(false);
+      },
+    });
+    makaoLinkRef.current = link;
+    void link.handleOffer?.(signal.sdp);
+  }
+
+  function makaoSignalResponse(answerCode: string) {
+    const signal = decompressMakaoSignal(answerCode);
+    if (!signal || signal.type !== "answer") {
+      setMakaoError("To nie jest kod odpowiedzi od gracza.");
+      return;
+    }
+    setMakaoError("");
+    if (signal.playerName) {
+      makaoClientNameRef.current = signal.playerName;
+      const current = makaoStateRef.current;
+      if (current) {
+        const next: MakaoGameState = structuredClone(current);
+        const remoteSeat = makaoMode?.remoteSeat ?? 1;
+        next.playerNames[remoteSeat] = signal.playerName;
+        makaoStateRef.current = next;
+        setMakaoState(next);
+      }
+    }
+    void makaoLinkRef.current?.handleAnswer?.(signal.sdp);
+  }
+
+  function makaoLeave() {
+    resetMakaoLink();
+    setDialog(null);
+    setGameStarted(false);
+    openStartPage();
+  }
+
+  function makaoCopy(text: string) {
+    if (!text) return;
+    void navigator.clipboard?.writeText(text).catch(() => undefined);
+  }
+
+  // Rozłączenie gościa: 10 s widocznego odliczania, potem AI przejmuje miejsce.
+  useEffect(() => {
+    if (makaoDisconnect === null) return;
+    if (makaoDisconnect <= 0) {
+      makaoLinkRef.current?.takeover?.();
+      setMakaoMode((mode) => (mode ? { ...mode, connected: false } : mode));
+      setMakaoDisconnect(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setMakaoDisconnect((seconds) =>
+        seconds === null ? null : seconds - 1,
+      );
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [makaoDisconnect]);
+
   /** Tysiąc przez kod pokoju (PeerJS): host tworzy stół pod kodem. */
   function handleHostCreatePeer(rawName: string) {
     const name = rawName.trim().slice(0, 24) || "Gospodarz";
@@ -1404,7 +1809,9 @@ export default function App() {
             canContinue={continueAvailable}
             notice={startNotice}
             roundInProgress={roundInProgress}
-            switchBlocked={isMultiplayer || panMode !== null}
+            switchBlocked={
+              isMultiplayer || panMode !== null || makaoMode !== null
+            }
             onContinue={continueSavedGame}
             onPickGame={pickGameForNewGame}
             onStay={() => setStartPageOpen(false)}
@@ -1586,127 +1993,38 @@ export default function App() {
                   : undefined
               }
             />
-          ) : currentGame === "makao" && makaoState ? (
-            <div className="game-layout">
-              <div className="section-heading">
-                <h2>
-                  Makao
-                  <span className="table-mode">Klasyczne</span>
-                </h2>
-                <span className="round-number">
-                  Rozdanie {String(makaoState.round).padStart(2, "0")}
-                </span>
-              </div>
-              <div className="table-eyebrow">
-                {makaoState.trump ? (
-                  <span>
-                    Atut: <SuitIcon suit={makaoState.trump} size={12} />{" "}
-                    {SUIT_NAMES[makaoState.trump]}
-                  </span>
-                ) : (
-                  <span>Brak atutu</span>
-                )}
-              </div>
-              <div className="table-topbar">
-                <span>
-                  <UsersRound size={13} />
-                  STÓŁ DLA TROJGA
-                </span>
-                <div className="table-trump-status" aria-live="polite">
-                  {makaoState.currentSuit ? (
-                    <span className="table-trump-item">
-                      <SuitIcon suit={makaoState.currentSuit} size={12} />
-                      <span className="trump-suit-name">
-                        {SUIT_NAMES[makaoState.currentSuit]}
-                      </span>
-                    </span>
-                  ) : (
-                    <span>Brak atutu</span>
-                  )}
-                </div>
-                <div className="table-tool-group">
-                  <button
-                    title={settings.sound ? "Wyłącz dźwięk" : "Włącz dźwięk"}
-                    aria-label={
-                      settings.sound ? "Wyłącz dźwięk" : "Włącz dźwięk"
-                    }
-                    onClick={() =>
-                      setSettings((previous) => ({
-                        ...previous,
-                        sound: !previous.sound,
-                      }))
-                    }
-                  >
-                    {settings.sound ? (
-                      <Volume2 size={16} />
-                    ) : (
-                      <VolumeX size={16} />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div className="table-round-target" aria-live="polite">
-                Do ugrania: <strong>{makaoState.roundPoints.reduce(
-                  (a, b) => a + b,
-                  0,
-                )} pkt</strong>
-              </div>
-
-              <PlayerSeat player={1} game={makaoState} />
-              <PlayerSeat player={2} game={makaoState} />
-              <div className="table-watermark" aria-hidden="true">
-                makao<span>.</span>
-                <small>Szybka gra pozbądź się kart</small>
-              </div>
-
-              <div className="human-hand" aria-label="Twoja ręka">
-                {makaoState.hands[0].map((card, index) => (
-                  <PlayingCard
-                    key={card.id}
-                    card={card}
-                    index={index}
-                    total={makaoState.hands[0].length}
-                    interactive={makaoCanPlay(makaoState, 0)}
-                    onClick={() => {
-                      setMakaoState(makaoPlayCard(makaoState, 0, card.id));
-                    }}
-                    selected={false}
-                    meld={false}
-                  />
-                ))}
-              </div>
-
-              <div
-                className={`human-seat ${
-                  makaoState.turn === 0 ? "your-turn" : ""
-                }`}
-              >
-                <Avatar player={0} small />
-              </div>
-
-              <div className="action-dock">
-                {makaoState.turn === 0 && !makaoState.phase.includes("roundEnd") && !makaoState.phase.includes("gameOver") && (
-                  <div>
-                    <button
-                      onClick={() => {
-                        // Pass
-                      }}
-                      title="Pasz"
-                    >
-                      Pasz
-                    </button>
-                  </div>
-                )}
-                {makaoState.phase.includes("roundEnd") && (
-                  <p>
-                    Rozdanie zakończone.Punkty: {makaoState.roundPoints.map(
-                      (p) => p + " pkt",
-                    ).join(", ")}
-                  </p>
-                )}
-              </div>
+          ) : currentGame === "makao" && makaoMode && !makaoState ? (
+            <div className="pan-wait" role="status">
+              <span className="table-eyebrow">GRA PRZEZ WI-FI</span>
+              <h2>Czekam na stół…</h2>
+              <p>
+                Stolik pojawi się, gdy gospodarz utworzy pokój i gracz dołączy
+                kodem.
+              </p>
             </div>
+          ) : currentGame === "makao" ? (
+            <MakaoTable
+              key={makaoKey}
+              playerName={playerName}
+              difficulty={settings.difficulty}
+              speed={settings.speed}
+              playerCount={makaoSetup.playerCount}
+              opponentTypes={makaoSetup.seats}
+              opponentLevels={makaoAiLevels()}
+              onNewGame={openStartPage}
+              onProgressChange={setMakaoInProgress}
+              link={
+                makaoMode && makaoState
+                  ? {
+                      state: makaoState,
+                      localSeat: makaoMode.localSeat,
+                      connected: makaoMode.connected,
+                      send: makaoSendAction,
+                      disconnectSeconds: makaoDisconnect,
+                    }
+                  : undefined
+              }
+            />
           ) : (
             <>
           <div className="game-layout">
@@ -2363,7 +2681,7 @@ export default function App() {
           <Dialogs
             key={dialog ?? "closed"}
             kind={
-              currentGame === "pan" &&
+              (currentGame === "pan" || currentGame === "makao") &&
               dialog !== null &&
               !["gameSelect", "newGame", "settings", "panWifi"].includes(dialog)
                 ? null
@@ -2378,7 +2696,9 @@ export default function App() {
             onRequestNewGame={openStartPage}
             onExitGame={exitToLobby}
             onRequestMultiplayer={() =>
-              setDialog(currentGame === "pan" ? "panWifi" : "multiplayer")
+              setDialog(
+                currentGame === "tysiac" ? "multiplayer" : "panWifi",
+              )
             }
             mpRoomCode={mpRoomCode}
             mpPeerError={mpPeerError}
@@ -2387,20 +2707,85 @@ export default function App() {
             onCopyRoomCode={(code) => {
               void navigator.clipboard?.writeText(code).catch(() => undefined);
             }}
-            panLinkKind={panMode?.kind ?? "peer"}
-            onPanHostCreateManual={panHostCreateManual}
-            onPanJoinManual={panJoinManual}
-            panRole={panMode?.role ?? null}
-            panConnected={panMode?.connected ?? false}
-            panError={panError}
-            panHostCode={panHostCode}
-            panGuestAnswer={panGuestAnswer}
-            panPlayerNames={panState?.playerNames ?? []}
-            onPanHostCreate={panHostCreate}
-            onPanJoin={panJoin}
-            onPanSignalResponse={panSignalResponse}
-            onPanLeave={panLeave}
-            onPanCopy={panCopy}
+            panLinkKind={
+              (currentGame === "makao" ? makaoMode?.kind : panMode?.kind) ??
+              "peer"
+            }
+            onPanHostCreateManual={
+              currentGame === "makao"
+                ? makaoHostCreateManual
+                : panHostCreateManual
+            }
+            onPanJoinManual={
+              currentGame === "makao" ? makaoJoinManual : panJoinManual
+            }
+            panRole={
+              currentGame === "makao"
+                ? (makaoMode?.role ?? null)
+                : (panMode?.role ?? null)
+            }
+            panConnected={
+              currentGame === "makao"
+                ? (makaoMode?.connected ?? false)
+                : (panMode?.connected ?? false)
+            }
+            panError={currentGame === "makao" ? makaoError : panError}
+            panHostCode={
+              currentGame === "makao" ? makaoHostCode : panHostCode
+            }
+            panGuestAnswer={
+              currentGame === "makao" ? makaoGuestAnswer : panGuestAnswer
+            }
+            panPlayerNames={
+              currentGame === "makao"
+                ? (makaoState?.playerNames ?? [])
+                : (panState?.playerNames ?? [])
+            }
+            onPanHostCreate={
+              currentGame === "makao" ? makaoHostCreate : panHostCreate
+            }
+            onPanJoin={currentGame === "makao" ? makaoJoin : panJoin}
+            onPanSignalResponse={
+              currentGame === "makao" ? makaoSignalResponse : panSignalResponse
+            }
+            onPanLeave={currentGame === "makao" ? makaoLeave : panLeave}
+            onPanCopy={currentGame === "makao" ? makaoCopy : panCopy}
+            wifiGame={currentGame === "makao" ? "makao" : "pan"}
+            makaoPlayerCount={makaoSetup.playerCount}
+            onMakaoPlayerCount={(count) =>
+              setMakaoSetup((setup) => ({
+                playerCount: count,
+                seats: Array.from(
+                  { length: count - 1 },
+                  (_, index) => setup.seats[index] ?? "ai",
+                ),
+                levels: Array.from(
+                  { length: count - 1 },
+                  (_, index) => setup.levels[index] ?? null,
+                ),
+              }))
+            }
+            makaoSeatTypes={makaoSetup.seats}
+            makaoSeatLevels={makaoSetup.levels}
+            onMakaoSeatLevel={(index, level) =>
+              setMakaoSetup((setup) => {
+                const levels = [...setup.levels];
+                levels[index] = level;
+                return { ...setup, levels };
+              })
+            }
+            onMakaoSeatType={(index, type) =>
+              setMakaoSetup((setup) => {
+                const seats = [...setup.seats];
+                seats[index] = type;
+                if (type === "remote") {
+                  for (let seat = 0; seat < seats.length; seat++) {
+                    if (seat !== index) seats[seat] = "ai";
+                  }
+                }
+                return { ...setup, seats };
+              })
+            }
             onNextRound={nextRound}
             onBomb={bomb}
             playerName={playerName}
@@ -2409,7 +2794,9 @@ export default function App() {
             currentGameId={currentGame}
             onSelectGame={chooseGame}
             gameInProgress={roundInProgress}
-            switchBlocked={isMultiplayer || panMode !== null}
+            switchBlocked={
+              isMultiplayer || panMode !== null || makaoMode !== null
+            }
             gameName={activeGame.name}
             // Multiplayer
             isMultiplayer={isMultiplayer}

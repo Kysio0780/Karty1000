@@ -796,6 +796,13 @@ export default function App() {
     }
     setDialog("exitConfirm");
   }
+  /** Potwierdzone „Wyjdź": kończy partię i wraca na stronę startową. */
+  function exitToLobby() {
+    setGameStarted(false);
+    setStartNotice("");
+    setStartPageOpen(true);
+    setDialog(null);
+  }
   /** „Kontynuuj": zawsze pokazuje wybór trybu nowej gry (nie wczytuje zapisu). */
   function continueSavedGame() {
     // Always show new game modes – don't auto-load saved game.
@@ -1496,6 +1503,7 @@ export default function App() {
               className="nav-item new-game-nav"
               onClick={roundInProgress ? openExitConfirm : openStartPage}
               title="Wyjdź z gry"
+              aria-label="Wyjdź z gry"
             >
               X
             </button>
@@ -2368,6 +2376,7 @@ export default function App() {
             onSettings={setSettings}
             onNewGame={newGame}
             onRequestNewGame={openStartPage}
+            onExitGame={exitToLobby}
             onRequestMultiplayer={() =>
               setDialog(currentGame === "pan" ? "panWifi" : "multiplayer")
             }

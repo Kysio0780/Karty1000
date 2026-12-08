@@ -84,6 +84,7 @@ export default function Dialogs({
   onSettings,
   onNewGame,
   onRequestNewGame,
+  onExitGame,
   onNextRound,
   onBomb,
   playerName = "",
@@ -139,6 +140,8 @@ export default function Dialogs({
   onSettings: (settings: Settings) => void;
   onNewGame: (playerName?: string) => void;
   onRequestNewGame: () => void;
+  /** Potwierdzone wyjście z partii: koniec partii + powrót na stronę startową. */
+  onExitGame: () => void;
   onNextRound: () => void;
   onBomb: () => void;
   playerName?: string;
@@ -407,18 +410,14 @@ export default function Dialogs({
           <button
             type="button"
             className="button button-outline"
-            onClick={() => setDialog(null)}
+            onClick={onClose}
           >
             Anuluj
           </button>
           <button
             type="button"
             className="button button-green"
-            onClick={() => {
-              setGameStarted(false);
-              setStartPageOpen(true);
-              setDialog(null);
-            }}
+            onClick={onExitGame}
           >
             Wyjdź
           </button>

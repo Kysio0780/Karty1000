@@ -20,6 +20,8 @@ export default function Modal({
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     ref.current?.focus();
+    // Dialogi otwieraj od góry — autoFocus input nie może przewijać .modal.
+    if (ref.current) ref.current.scrollTop = 0;
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
       if (event.key !== "Tab" || !ref.current) return;

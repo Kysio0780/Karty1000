@@ -4339,7 +4339,7 @@ button svg {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  width: 82%;
+  max-width: 82%;
   z-index: 3;
 }
 .makao-center {
@@ -4443,10 +4443,12 @@ button svg {
   }
   .makao-opponents {
     gap: 6px;
-    width: calc(100% - 28px);
   }
-  .makao-opponent {
-    min-width: 92px;
+}
+@media (max-width: 370px) {
+  /* Varian B: czytelne chipy (kolumna) + środek stołu niżej — bez nakładania się na trzeci wiersz. */
+  .makao-center {
+    top: 55%;
   }
 }
 

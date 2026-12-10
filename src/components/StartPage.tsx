@@ -199,7 +199,7 @@ export function TransitionVideo({ onDone }: { onDone: () => void }) {
     >
       <video
         ref={videoRef}
-        src="/przejscie-karty.mp4"
+        src={`${import.meta.env.BASE_URL}przejscie-karty.mp4`}
         playsInline
         muted
       />

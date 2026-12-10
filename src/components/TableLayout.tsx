@@ -108,19 +108,19 @@ function getOpponentPositions(
   switch (count) {
     case 1:
       // 2 gracze: 1 przeciwnik na środku u góry
-      return [{ top: "8%", left: "50%", transform: "translateX(-50%)" }];
+      return [{ top: "8.5%", left: "50%", transform: "translateX(-50%)" }];
     case 2:
       // 3 gracze: 2 przeciwnicy po bokach górnego pierścienia
       return [
-        { top: "8%", left: "18%" },
-        { top: "8%", left: "82%" },
+        { top: "8.5%", left: "22%", transform: "translateX(-50%)" },
+        { top: "8.5%", left: "78%", transform: "translateX(-50%)" },
       ];
     case 3:
       // 4 gracze: trójkąt — góra + boki niżej
       return [
-        { top: "8%", left: "50%", transform: "translateX(-50%)" },
-        { top: "38%", left: "18%" },
-        { top: "38%", left: "82%" },
+        { top: "8.5%", left: "50%", transform: "translateX(-50%)" },
+        { top: "22%", left: "22%", transform: "translateX(-50%)" },
+        { top: "22%", left: "78%", transform: "translateX(-50%)" },
       ];
   }
 }

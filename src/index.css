@@ -2,31 +2,31 @@
 
 @font-face {
   font-family: DM Sans;
-  src: url("/fonts/dm-sans-400.ttf") format("truetype");
+  src: url("fonts/dm-sans-400.ttf") format("truetype");
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: DM Sans;
-  src: url("/fonts/dm-sans-500.ttf") format("truetype");
+  src: url("fonts/dm-sans-500.ttf") format("truetype");
   font-weight: 500;
   font-display: swap;
 }
 @font-face {
   font-family: DM Sans;
-  src: url("/fonts/dm-sans-600.ttf") format("truetype");
+  src: url("fonts/dm-sans-600.ttf") format("truetype");
   font-weight: 600;
   font-display: swap;
 }
 @font-face {
   font-family: DM Sans;
-  src: url("/fonts/dm-sans-700.ttf") format("truetype");
+  src: url("fonts/dm-sans-700.ttf") format("truetype");
   font-weight: 700;
   font-display: swap;
 }
 @font-face {
   font-family: Libre Caslon Display;
-  src: url("/fonts/libre-caslon.ttf") format("truetype");
+  src: url("fonts/libre-caslon.ttf") format("truetype");
   font-weight: 400;
   font-display: swap;
 }
@@ -4055,9 +4055,11 @@ button svg {
   gap: 4px;
   color: #cfbc8b;
   font-size: 11px;
+  height: 89px; /* wysokość karty (card-back 62×89) */
 }
 .makao-draw .card-back {
   width: 62px;
+  height: 89px;
 }
 .makao-draw-count {
   position: absolute;
@@ -4246,10 +4248,7 @@ button svg {
 /* ── Strefa przeciwników (opponent zone) ──────────────────────────────── */
 .opponent-zone {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 45%;
+  inset: 0;
   pointer-events: none;
   z-index: 3;
 }
@@ -4274,6 +4273,7 @@ button svg {
   font-family: var(--sans);
   min-width: 150px;
   max-width: 28vw;
+  min-height: 126px;
   height: auto;
   box-sizing: border-box;
 }
@@ -4625,10 +4625,7 @@ button svg {
 
 /* ── Landscape adjustments ────────────────────────────────────────────── */
 @media (orientation: landscape) and (max-height: 480px) {
-  .opponent-zone {
-    bottom: 40%;
-  }
   .opponent-badge-wrapper {
-    /* pozycje niezmienione — top: 8% / 38% działają relativnie */
+    /* pozycje niezmienione — top: 8.5% / 22% działają relativnie */
   }
 }

@@ -8,7 +8,6 @@ import {
   Hand,
   RotateCcw,
   UsersRound,
-  Wifi,
 } from "lucide-react";
 import {
   AI_DIFFICULTY_LABELS,
@@ -37,6 +36,7 @@ import {
   type MakaoPlayChoices,
 } from "./makao";
 import { loadMakaoGame, saveMakaoGame } from "./storage";
+import { Avatar, getAvatarForPlayer } from "../utils/avatars";
 
 const speedDelay = { slow: 1500, normal: 900, fast: 350 };
 
@@ -92,12 +92,14 @@ function MakaoOpponent({
   type,
   difficulty,
   active,
+  seat,
 }: {
   name: string;
   cards: number;
   type: string;
   difficulty: AIDifficulty;
   active: boolean;
+  seat: number;
 }) {
   return (
     <section
@@ -105,9 +107,7 @@ function MakaoOpponent({
       aria-label={`${name}: ${cards} kart, ${seatTypeLabel(type, difficulty)}`}
     >
       <div className="makao-opponent-head">
-        <span className="avatar avatar-small avatar-1">
-          {type === "remote" ? <Wifi size={16} /> : <Crown size={16} />}
-        </span>
+        <Avatar player={seat} avatar={getAvatarForPlayer(name)} small />
         <div className="player-seat-copy">
           <strong>{name}</strong>
           <small>{seatTypeLabel(type, difficulty)}</small>
@@ -387,16 +387,44 @@ export default function MakaoTable({
           </div>
 
           <div className={`makao-opponents count-${opponents.length}`}>
-            {opponents.map((seat) => (
-              <MakaoOpponent
-                key={seat}
-                name={state.playerNames[seat]}
-                cards={state.hands[seat].length}
-                type={state.playerTypes[seat]}
-                difficulty={state.difficulty[seat] ?? "hard"}
-                active={state.phase === "playing" && state.turn === seat}
-              />
-            ))}
+            {opponents.length === 3 ? (
+              <>
+                <MakaoOpponent
+                  key={opponents[0]}
+                  seat={opponents[0]}
+                  name={state.playerNames[opponents[0]]}
+                  cards={state.hands[opponents[0]].length}
+                  type={state.playerTypes[opponents[0]]}
+                  difficulty={state.difficulty[opponents[0]] ?? "hard"}
+                  active={state.phase === "playing" && state.turn === opponents[0]}
+                />
+                <div className="makao-opponents-sides">
+                  {opponents.slice(1).map((seat) => (
+                    <MakaoOpponent
+                      key={seat}
+                      seat={seat}
+                      name={state.playerNames[seat]}
+                      cards={state.hands[seat].length}
+                      type={state.playerTypes[seat]}
+                      difficulty={state.difficulty[seat] ?? "hard"}
+                      active={state.phase === "playing" && state.turn === seat}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : (
+              opponents.map((seat) => (
+                <MakaoOpponent
+                  key={seat}
+                  seat={seat}
+                  name={state.playerNames[seat]}
+                  cards={state.hands[seat].length}
+                  type={state.playerTypes[seat]}
+                  difficulty={state.difficulty[seat] ?? "hard"}
+                  active={state.phase === "playing" && state.turn === seat}
+                />
+              ))
+            )}
           </div>
 
           <div className="table-watermark" aria-hidden="true">

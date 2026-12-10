@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { useEffect, useState, useRef, type KeyboardEvent } from "react";
+import { RotateCcw, SkipForward } from "lucide-react";
 import { GAMES, getGame, type GameId } from "../games/registry";
 
 /**
@@ -133,5 +133,71 @@ export default function StartPage({
         )}
       </div>
     </main>
+  );
+}
+
+/**
+ * Wideo przejścia przed planszą gry.
+ * Autoodtwarzanie (muted), 3 s timeout, skip klik/Esc/Space, prefers-reduced-motion.
+ */
+export function TransitionVideo({ onDone }: { onDone: () => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const timerRef = useRef<number | undefined>(undefined);
+  const doneRef = useRef(false);
+
+  const finish = () => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    videoRef.current?.pause();
+    onDone();
+  };
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = true;
+    v.play().catch(() => {
+      // Autoodtwarzanie zablokowane — przejdź dalej.
+      finish();
+    });
+    timerRef.current = window.setTimeout(finish, 3000);
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape" || e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      finish();
+    }
+  };
+
+  return (
+    <div
+      className="transition-video"
+      role="presentation"
+      aria-hidden="true"
+      onClick={finish}
+      onKeyDown={onKeyDown}
+      tabIndex={0}
+    >
+      <video
+        ref={videoRef}
+        src="/przejscie-karty.mp4"
+        playsInline
+        autoPlay
+        muted
+      />
+      <button
+        className="transition-skip"
+        type="button"
+        aria-label="Pomiń wideo"
+        onClick={finish}
+      >
+        <SkipForward size={20} />
+      </button>
+    </div>
   );
 }

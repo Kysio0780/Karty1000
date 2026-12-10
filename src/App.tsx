@@ -83,7 +83,7 @@ import {
   type MakaoLink,
 } from "./network/makaoTransport";
 import Dialogs, { type DialogKind } from "./components/Dialogs";
-import StartPage from "./components/StartPage";
+import StartPage, { TransitionVideo } from "./components/StartPage";
 import SuitIcon from "./components/SuitIcon";
 import {
   clearSavedGame,
@@ -270,6 +270,11 @@ export default function App() {
   const [gameStarted, setGameStarted] = useState(boot.screen === "table");
   const [startPageOpen, setStartPageOpen] = useState(boot.screen === "start");
   const [startNotice, setStartNotice] = useState("");
+  // Wideo przejścia przed planszą gry (po kliknięciu "Nowa gra").
+  const [transition, setTransition] = useState<{
+    gameId: GameId | null;
+    active: boolean;
+  }>({ gameId: null, active: false });
   const [currentGame, setCurrentGame] = useState<GameId>(boot.game);
   const [panKey, setPanKey] = useState(0);
   const [panInProgress, setPanInProgress] = useState(false);
@@ -825,7 +830,7 @@ export default function App() {
     setStartPageOpen(false);
     setDialog("newGame");
   }
-  /** Kafelek gry ze strony startowej: wybór gry, potem poziom AI w dialogu nowej gry. */
+  /** Kafelek gry ze strony startowej: wybór gry, potem wideo przejścia, potem dialog nowej gry. */
   function pickGameForNewGame(id: GameId) {
     if (isMultiplayer) return;
     if (getGame(id).status !== "gotowa") return;
@@ -834,6 +839,13 @@ export default function App() {
     setCurrentGame(id);
     setSelectedCards([]);
     setStartNotice("");
+    // Uruchom wideo przejścia, potem otwórz dialog nowej gry.
+    setTransition({ gameId: id, active: true });
+  }
+
+  /** Callback po zakończeniu wideo przejścia: otwórz dialog nowej gry. */
+  function onTransitionDone() {
+    setTransition({ gameId: null, active: false });
     setDialog("newGame");
   }
   /**
@@ -1848,6 +1860,9 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="app-shell">
+        {transition.active && transition.gameId && (
+          <TransitionVideo onDone={onTransitionDone} />
+        )}
         {startPageOpen ? (
           <StartPage
             playerName={playerName}

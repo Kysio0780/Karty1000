@@ -1,0 +1,126 @@
+import { type ReactNode } from "react";
+import { motion } from "motion/react";
+import { UsersRound } from "lucide-react";
+import { OpponentBadge, type OpponentBadgeProps } from "./OpponentBadge";
+
+interface TableLayoutProps {
+  /** Łączna liczba osób przy stole (2–4) */
+  playerCount: 2 | 3 | 4;
+  /** Zawsze 0 (lokalny gracz u dołu) */
+  humanSeat: 0;
+  /** Plakietki przeciwników (1–3 elementy) */
+  opponents: OpponentBadgeProps[];
+  /** Gra-specyficzne centrum (stos odkryty / talon / draw pile) */
+  center: ReactNode;
+  /** Ręka gracza */
+  hand: ReactNode;
+  /** Plakietka gracza (dolna) */
+  humanSeatNode: ReactNode;
+  /** CSS klasa dla .game-table (np. "unified makao-table") */
+  tableClassName?: string;
+}
+
+export function TableLayout({
+  playerCount: _playerCount,
+  humanSeat: _humanSeat,
+  opponents,
+  center,
+  hand,
+  humanSeatNode,
+  tableClassName = "",
+}: TableLayoutProps) {
+  const opponentCount = opponents.length as 1 | 2 | 3;
+
+  // Oblicz pozycje przeciwników na podstawie SPEC
+  const opponentPositions = getOpponentPositions(opponentCount);
+
+  return (
+    <motion.div
+      className={`game-table unified ${tableClassName}`}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.65 }}
+    >
+      <div className="table-texture" />
+      <div className="table-ring" />
+      <div className="table-ring inner-ring" />
+      <div className="table-topbar">
+        <span>
+          <UsersRound size={13} />
+          STÓŁ
+        </span>
+      </div>
+
+      {/* Opponent Zone — pozycjonowane absolutnie wg SPEC */}
+      <div className="opponent-zone" aria-hidden="true">
+        {opponents.map((opponent, index) => {
+          const pos = opponentPositions[index];
+          return (
+            <div
+              key={opponent.seat}
+              className="opponent-badge-wrapper"
+              style={{
+                top: pos.top,
+                left: pos.left,
+                transform: pos.transform,
+              } as React.CSSProperties}
+            >
+              <OpponentBadge {...opponent} />
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Centrum stołu (stos/draw pile) */}
+      <div className="table-center">{center}</div>
+
+      {/* Watermark nazwy gry */}
+      <div className="table-watermark" aria-hidden="true">
+        {tableClassName.includes("makao") && <>makao<span>.</span></>}
+        {tableClassName.includes("pan") && <>pan<span>.</span></>}
+        {tableClassName.includes("tysiac") && <>tysiąc<span>.</span></>}
+        <small>KARTY 1000</small>
+      </div>
+
+      {/* Ręka gracza */}
+      <div className="human-hand">{hand}</div>
+
+      {/* Plakietka gracza (dolna) */}
+      <div className="human-seat">{humanSeatNode}</div>
+
+      {/* Etykiety dolne */}
+      <div className="table-bottom-left">TWOJE KARTY</div>
+      <div className="table-bottom-right">
+        {tableClassName.includes("pan")
+          ? "PAN"
+          : tableClassName.includes("makao")
+          ? "MAKAO"
+          : "TYSIĄC"}
+      </div>
+    </motion.div>
+  );
+}
+
+/** Zwraca pozycje (top, left, transform) dla 1–3 przeciwników wg SPEC v1.1 */
+function getOpponentPositions(
+  count: 1 | 2 | 3,
+): Array<{ top: string; left: string; transform?: string }> {
+  switch (count) {
+    case 1:
+      // 2 gracze: 1 przeciwnik na środku u góry
+      return [{ top: "8%", left: "50%", transform: "translateX(-50%)" }];
+    case 2:
+      // 3 gracze: 2 przeciwnicy po bokach górnego pierścienia
+      return [
+        { top: "8%", left: "18%" },
+        { top: "8%", left: "82%" },
+      ];
+    case 3:
+      // 4 gracze: trójkąt — góra + boki niżej
+      return [
+        { top: "8%", left: "50%", transform: "translateX(-50%)" },
+        { top: "38%", left: "18%" },
+        { top: "38%", left: "82%" },
+      ];
+  }
+}

@@ -1,0 +1,106 @@
+import { type ReactNode } from "react";
+import { Avatar } from "../utils/avatars";
+import { UnifiedHiddenHand } from "./UnifiedHiddenHand";
+import { type AIDifficulty } from "../game";
+
+export interface OpponentBadgeProps {
+  /** Identyfikator miejsca (1, 2, 3) — do stabilnego key i ARIA */
+  seat: 1 | 2 | 3;
+  /** Nazwa wyświetlana */
+  name: string;
+  /** Liczba kart w ręku (0–10+) */
+  cards: number;
+  /** Typ: "ai" | "remote" */
+  type: "ai" | "remote";
+  /** Poziom AI (tylko gdy type==="ai") */
+  difficulty?: AIDifficulty;
+  /** Czy to tura tego gracza */
+  active?: boolean;
+  /** Czy gracz zadeklarował "Makao!" / "Pan!" / licytuje */
+  status?: "playing" | "thinking" | "declared" | "pass" | "bid" | null;
+  /** Awatar (opcjonalny, generowany z nazwy) */
+  avatar?: ReactNode;
+  /** Dodatkowa metryka gry-specyficzna (np. litery w Panie, punkty w Tysiącu) */
+  extra?: ReactNode;
+  /** Wariant rozmiaru: "standard" | "solo" | "compact" */
+  variant?: "standard" | "solo" | "compact";
+  /** Stan rozłączony (dla Wi-Fi) */
+  disconnected?: boolean;
+}
+
+export function OpponentBadge({
+  seat,
+  name,
+  cards,
+  type,
+  difficulty,
+  active = false,
+  status = null,
+  avatar,
+  extra = null,
+  variant = "standard",
+  disconnected = false,
+}: OpponentBadgeProps) {
+  const className = [
+    "opponent-badge",
+    variant !== "standard" && variant,
+    active && "is-active",
+    status === "declared" && "declared",
+    disconnected && "disconnected",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const typeLabel = type === "remote" ? "Wi‑Fi" : `AI · ${difficultyLabel(difficulty)}`;
+
+  // Status text pod nazwą
+  const statusText =
+    status === "playing"
+      ? "Twój ruch"
+      : status === "thinking"
+      ? "Myśli…"
+      : status === "declared"
+      ? "Zadeklarował!"
+      : status === "pass"
+      ? "Pas"
+      : status === "bid"
+      ? "Licytuje…"
+      : null;
+
+  return (
+    <section
+      className={className}
+      aria-label={`${name}: ${cards} kart, ${typeLabel}`}
+    >
+      <div className="opponent-badge-head">
+        <Avatar player={seat} avatar={avatar as string} small />
+        <div className="player-seat-copy">
+          <strong>{name}</strong>
+          <small>{typeLabel}</small>
+          {statusText && <span className="opponent-status">{statusText}</span>}
+        </div>
+        <span className="seat-score" title="Liczba kart">
+          {cards}
+        </span>
+      </div>
+      <UnifiedHiddenHand count={cards} size="compact" />
+      {status === "declared" && (
+        <span className="declaration-badge">
+          {type === "remote" ? "MAKAO!" : "MAKAO!"}
+        </span>
+      )}
+      {extra && <div className="opponent-extra">{extra}</div>}
+    </section>
+  );
+}
+
+function difficultyLabel(difficulty?: AIDifficulty): string {
+  if (!difficulty) return "AI";
+  const labels: Record<AIDifficulty, string> = {
+    easy: "łatwy",
+    medium: "średni",
+    hard: "trudny",
+    master: "master",
+  };
+  return labels[difficulty] ?? "AI";
+}

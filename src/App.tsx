@@ -4,7 +4,6 @@
   useReducer,
   useRef,
   useState,
-  type CSSProperties,
 } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
@@ -27,11 +26,8 @@ import {
   Minus,
   Plus,
   Settings2,
-  ShieldCheck,
   Spade,
   UsersRound,
-  Volume2,
-  VolumeX,
   Wifi,
 } from "lucide-react";
 import {
@@ -85,6 +81,7 @@ import {
 import Dialogs, { type DialogKind } from "./components/Dialogs";
 import StartPage, { TransitionVideo } from "./components/StartPage";
 import SuitIcon from "./components/SuitIcon";
+import { TableLayout } from "./components/TableLayout";
 import {
   clearSavedGame,
   DEFAULT_STATS,
@@ -101,82 +98,6 @@ import {
   type Stats,
 } from "./storage";
 import { Avatar, getAvatarForPlayer } from "./utils/avatars";
-
-function HiddenHand({ count }: { count: number }) {
-  return (
-    <div className="hidden-hand" aria-label={`${count} zakrytych kart`}>
-      {Array.from({ length: count }, (_, index) => (
-        <motion.div
-          key={index}
-          className="hidden-card"
-          initial={{ opacity: 0, y: -16 }}
-          animate={{
-            opacity: 1,
-            y: Math.abs(index - (count - 1) / 2) * 2,
-            rotate: (index - (count - 1) / 2) * 5,
-          }}
-          transition={{ duration: 0.4, delay: index * 0.035 }}
-        >
-          <CardBack />
-        </motion.div>
-      ))}
-    </div>
-  );
-}
-
-function PlayerSeat({ player, game }: { player: number; game: GameState }) {
-  const active =
-    game.turn === player &&
-    !["roundEnd", "gameOver", "trickEnd"].includes(game.phase);
-  const auction = game.phase === "bidding";
-  const status = auction
-    ? game.passed[player]
-      ? "Pas"
-      : game.bidder === player
-        ? `${game.bid} pkt`
-        : active
-          ? "Licytuje…"
-          : "W grze"
-    : null;
-  const roundPts = game.roundPoints[player];
-  const avatar = player === 0 ? undefined : getAvatarForPlayer(game.playerNames[player]);
-  return (
-    <div className={`player-seat seat-${player}`}>
-      <div className="player-identity">
-        <div className="avatar-wrap">
-          <Avatar player={player} active={active} avatar={avatar} />
-          {game.dealer === player && (
-            <span className="dealer-marker" title="Rozdający">
-              R
-            </span>
-          )}
-        </div>
-        <div className="player-name">
-          <strong>
-            {game.playerNames[player]}
-            <span className="computer-label"> AI</span>
-            <span className="seat-score" title="Wynik ogólny">
-              {game.scores[player]}
-            </span>
-          </strong>
-          {status !== null && (
-            <span
-              className={auction && game.bidder === player ? "player-bid" : ""}
-            >
-              {status}
-            </span>
-          )}
-          {!auction && roundPts > 0 && (
-            <span className="seat-round-points" title="Punkty w tym rozdaniu">
-              +{roundPts} w rozdaniu
-            </span>
-          )}
-        </div>
-      </div>
-      <HiddenHand count={game.hands[player].length} />
-    </div>
-  );
-}
 
 function BidStepper({
   value,
@@ -214,22 +135,6 @@ function BidStepper({
 }
 
 const speedDelay = { slow: 1700, normal: 950, fast: 300 };
-
-// Układ desktopowy (≥941px) — potrzebny, by baner rozdania istniał w DOM tylko na desktopie.
-function useDesktopLayout() {
-  const query = "(min-width: 941px)";
-  const [matches, setMatches] = useState(
-    () => window.matchMedia(query).matches,
-  );
-  useEffect(() => {
-    const mql = window.matchMedia(query);
-    const onChange = () => setMatches(mql.matches);
-    onChange();
-    mql.addEventListener("change", onChange);
-    return () => mql.removeEventListener("change", onChange);
-  }, []);
-  return matches;
-}
 
 export default function App() {
   const [game, dispatch] = useReducer(
@@ -348,9 +253,7 @@ export default function App() {
   const [selectedCards, setSelectedCards] = useState<string[]>([]);
   const [bidValue, setBidValue] = useState(game.bid + 10);
   const [saved, setSaved] = useState(true);
-  const [activityOpen, setActivityOpen] = useState(
-    () => window.matchMedia("(min-width: 941px)").matches,
-  );
+  const [activityOpen, setActivityOpen] = useState(false);
   const audioRef = useRef<AudioContext | null>(null);
   const closeDialog = useCallback(() => {
     if (gameStarted || startPageOpen) setDialog(null);
@@ -640,7 +543,6 @@ export default function App() {
     });
   }, [mpPendingSignal, isMultiplayer, isHost]);
 
-  const desktopLayout = useDesktopLayout();
   const activeGame = getGame(currentGame);
   const humanPlayerId = isMultiplayer ? mpPlayerId : 0;
   const humanTurn = game.turn === humanPlayerId;
@@ -1849,7 +1751,6 @@ export default function App() {
     .reverse()
     .filter((event) => event.round === game.round)
     .slice(0, 4);
-  const cardScale = Math.min(1.2, Math.max(0.8, settings.cardScale));
   const canBomb =
     game.bidder === humanPlayerId &&
     ["talon", "exchange", "contract"].includes(game.phase);
@@ -2009,7 +1910,7 @@ export default function App() {
               <div className="eyebrow">{activeGame.eyebrow}</div>
               <h1>{activeGame.headline}</h1>
             </div>
-            {currentGame === "tysiac" && roundOver && desktopLayout && (
+            {currentGame === "tysiac" && roundOver && (
               <div className="round-banner" aria-live="polite">
                 <span className="round-banner-icon">
                   <Flag size={21} strokeWidth={1.6} />
@@ -2099,328 +2000,341 @@ export default function App() {
                 </span>
               </div>
 
-              <motion.div
-                className="game-table"
-                style={{ "--card-scale": cardScale } as CSSProperties}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.65 }}
-              >
-                <div className="table-texture" />
-                <div className="table-ring" />
-                <div className="table-ring inner-ring" />
-                <div className="table-topbar">
-                  <span>
-                    <UsersRound size={13} />
-                    STÓŁ DLA TROJGA
-                  </span>
-                  <div className="table-trump-status" aria-live="polite">
-                    {game.trump !== null && game.trumpPlayer !== null ? (
-                      <span className="table-trump-item">
-                        <SuitIcon
-                          suit={game.trump}
-                          size={12}
-                          className={
-                            game.trump === "hearts" || game.trump === "diamonds"
-                              ? "red-suit"
-                              : ""
-                          }
-                        />
-                        <span className="trump-player-name">
-                          {game.playerNames[game.trumpPlayer]}
-                          {" · "}
+              <TableLayout
+                playerCount={3}
+                humanSeat={0}
+                opponents={[
+                  {
+                    seat: opponentIds[0] as 1 | 2 | 3,
+                    name: game.playerNames[opponentIds[0]],
+                    cards: game.hands[opponentIds[0]].length,
+                    type: "ai" as const,
+                    difficulty: settings.difficulty === "random" ? "hard" : settings.difficulty,
+                    active:
+                      game.turn === opponentIds[0] &&
+                      !["roundEnd", "gameOver", "trickEnd"].includes(game.phase),
+                    status:
+                      game.phase === "bidding"
+                        ? game.passed[opponentIds[0]]
+                          ? "pass"
+                          : game.bidder === opponentIds[0]
+                          ? "bid"
+                          : game.turn === opponentIds[0]
+                          ? "playing"
+                          : null
+                        : game.turn === opponentIds[0] && game.phase === "playing"
+                        ? "thinking"
+                        : null,
+                    avatar: getAvatarForPlayer(game.playerNames[opponentIds[0]]),
+                    extra: null,
+                    variant: "standard" as const,
+                  },
+                  {
+                    seat: opponentIds[1] as 1 | 2 | 3,
+                    name: game.playerNames[opponentIds[1]],
+                    cards: game.hands[opponentIds[1]].length,
+                    type: "ai" as const,
+                    difficulty: settings.difficulty === "random" ? "hard" : settings.difficulty,
+                    active:
+                      game.turn === opponentIds[1] &&
+                      !["roundEnd", "gameOver", "trickEnd"].includes(game.phase),
+                    status:
+                      game.phase === "bidding"
+                        ? game.passed[opponentIds[1]]
+                          ? "pass"
+                          : game.bidder === opponentIds[1]
+                          ? "bid"
+                          : game.turn === opponentIds[1]
+                          ? "playing"
+                          : null
+                        : game.turn === opponentIds[1] && game.phase === "playing"
+                        ? "thinking"
+                        : null,
+                    avatar: getAvatarForPlayer(game.playerNames[opponentIds[1]]),
+                    extra: null,
+                    variant: "standard" as const,
+                  },
+                ]}
+                center={
+                  <>
+                    <div className="table-trump-status" aria-live="polite">
+                      {game.trump !== null && game.trumpPlayer !== null ? (
+                        <span className="table-trump-item">
+                          <SuitIcon
+                            suit={game.trump}
+                            size={12}
+                            className={
+                              game.trump === "hearts" || game.trump === "diamonds"
+                                ? "red-suit"
+                                : ""
+                            }
+                          />
+                          <span className="trump-player-name">
+                            {game.playerNames[game.trumpPlayer]}
+                            {" · "}
+                          </span>
+                          <span className="trump-suit-name">
+                            {SUIT_NAMES[game.trump]}
+                          </span>{" "}
+                          <strong>{MELD_POINTS[game.trump]} pkt</strong>
                         </span>
-                        <span className="trump-suit-name">
-                          {SUIT_NAMES[game.trump]}
-                        </span>{" "}
-                        <strong>{MELD_POINTS[game.trump]} pkt</strong>
-                      </span>
-                    ) : (
-                      <span>Brak atu</span>
-                    )}
-                  </div>
-                  <div className="table-tool-group">
-                    <button
-                      title={settings.sound ? "Wyłącz dźwięk" : "Włącz dźwięk"}
-                      aria-label={
-                        settings.sound ? "Wyłącz dźwięk" : "Włącz dźwięk"
-                      }
-                      onClick={() =>
-                        setSettings((previous) => ({
-                          ...previous,
-                          sound: !previous.sound,
-                        }))
-                      }
-                    >
-                      {settings.sound ? (
-                        <Volume2 size={16} />
                       ) : (
-                        <VolumeX size={16} />
+                        <span>Brak atu</span>
                       )}
-                    </button>
-                  </div>
-                </div>
-                {(game.phase === "contract" ||
-                  game.phase === "playing" ||
-                  game.phase === "trickEnd") && (
-                  <div className="table-round-target" aria-live="polite">
-                    Do ugrania: <strong>{game.bid} pkt</strong>
-                  </div>
-                )}
-                <PlayerSeat player={opponentIds[0]} game={game} />
-                <PlayerSeat player={opponentIds[1]} game={game} />
-                <div className="table-watermark" aria-hidden="true">
-                  tysiąc<span>.</span>
-                  <small>DOBRZE ROZEGRANY CZAS</small>
-                </div>
-
-                <AnimatePresence mode="wait">
-                  {(game.phase === "bidding" || game.phase === "talon") && (
-                    <motion.div
-                      key="talon"
-                      className="table-center talon-center"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                    >
-                      <span className="table-eyebrow">
-                        {game.phase === "bidding"
-                          ? "CZAS NA LICYTACJĘ"
-                          : "OTO KARTY Z MUSIKA"}
-                      </span>
-                      <div
-                        className={`talon-cards ${game.phase === "talon" ? "talon-revealed" : ""}`}
-                      >
-                        {(game.phase === "bidding"
-                          ? game.talon
-                          : game.revealedTalon
-                        ).map((card, index) => (
-                          <motion.div
-                            key={card.id}
-                            style={{
-                              rotate: (index - 1) * 7,
-                              y: index === 1 ? -4 : 0,
-                            }}
-                            className="talon-card"
+                    </div>
+                    {(game.phase === "contract" ||
+                      game.phase === "playing" ||
+                      game.phase === "trickEnd") && (
+                      <div className="table-round-target" aria-live="polite">
+                        Do ugrania: <strong>{game.bid} pkt</strong>
+                      </div>
+                    )}
+                    <AnimatePresence mode="wait">
+                      {(game.phase === "bidding" || game.phase === "talon") && (
+                        <motion.div
+                          key="talon"
+                          className="table-center talon-center"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                        >
+                          <span className="table-eyebrow">
+                            {game.phase === "bidding"
+                              ? "CZAS NA LICYTACJĘ"
+                              : "OTO KARTY Z MUSIKA"}
+                          </span>
+                          <div
+                            className={`talon-cards ${game.phase === "talon" ? "talon-revealed" : ""}`}
                           >
-                            {game.phase === "bidding" ? (
-                              <CardBack />
-                            ) : (
-                              <PlayingCard card={card} />
-                            )}
-                          </motion.div>
-                        ))}
-                      </div>
-                      <span className="talon-caption">
-                        Musik <i /> 3 karty
-                      </span>
-                    </motion.div>
-                  )}
-                  {(game.phase === "exchange" || game.phase === "contract") && (
-                    <motion.div
-                      key="prepare"
-                      className="table-center prepare-center"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                    >
-                      <span className="prepare-icon">
-                        {game.phase === "exchange" ? (
-                          <UsersRound size={25} strokeWidth={1.2} />
-                        ) : (
-                          <Crown size={27} strokeWidth={1.2} />
-                        )}
-                      </span>
-                      <h3>
-                        {game.phase === "exchange"
-                          ? humanTurn
-                            ? "Podziel się kartami."
-                            : "Mała wymiana kart."
-                          : "Słowo przy stoliku."}
-                      </h3>
-                      <p>
-                        {game.phase === "exchange"
-                          ? humanTurn
-                            ? `${selectedCards.length} z 2 kart wybranych`
-                            : `${game.playerNames[game.bidder]} wybiera karty dla Was.`
-                          : `Kontrakt: co najmniej ${game.bid} punktów`}
-                      </p>
-                    </motion.div>
-                  )}
-                  {(game.phase === "playing" || game.phase === "trickEnd") && (
-                    <motion.div
-                      key="trick"
-                      className="table-center trick-center"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                    >
-                      <div className="trick-cards">
-                        {game.trick.length === 0 ? (
-                          <div className="empty-trick">
-                            <SuitIcon suit="diamonds" size={21} />
-                            <span>
-                              {humanTurn
-                                ? "Twój ruch otwiera lewę"
-                                : `${game.playerNames[game.turn]} rozpoczyna lewę`}
-                            </span>
+                            {(game.phase === "bidding"
+                              ? game.talon
+                              : game.revealedTalon
+                            ).map((card, index) => (
+                              <motion.div
+                                key={card.id}
+                                style={{
+                                  rotate: (index - 1) * 7,
+                                  y: index === 1 ? -4 : 0,
+                                }}
+                                className="talon-card"
+                              >
+                                {game.phase === "bidding" ? (
+                                  <CardBack />
+                                ) : (
+                                  <PlayingCard card={card} />
+                                )}
+                              </motion.div>
+                            ))}
                           </div>
-                        ) : (
-                          game.trick.map((play) => (
-                            <motion.div
-                              className={`trick-card played-by-${play.player}`}
-                              key={play.card.id}
-                              initial={{
-                                opacity: 0,
-                                x:
-                                  play.player === 1
-                                    ? -90
-                                    : play.player === 2
-                                      ? 90
-                                      : 0,
-                                y: play.player === 0 ? 90 : -25,
-                                rotate: 0,
-                              }}
-                              animate={{
-                                opacity: 1,
-                                x:
-                                  play.player === 1
-                                    ? -54
-                                    : play.player === 2
-                                      ? 54
-                                      : 0,
-                                y: play.player === 0 ? 30 : -17,
-                                rotate:
-                                  play.player === 1
-                                    ? -12
-                                    : play.player === 2
-                                      ? 12
-                                      : 2,
-                              }}
-                              transition={{
-                                type: "spring",
-                                stiffness: 220,
-                                damping: 24,
-                              }}
-                            >
-                              <PlayingCard card={play.card} />
-                            </motion.div>
-                          ))
-                        )}
-                      </div>
-                      <span className="trick-caption">
-                        {game.phase === "trickEnd"
-                          ? trickWinnerLabel
-                          : `${game.bidder === 0 ? "Grasz" : `${game.playerNames[game.bidder]} gra`} za ${game.bid}`}
+                          <span className="talon-caption">
+                            Musik <i /> 3 karty
+                          </span>
+                        </motion.div>
+                      )}
+                      {(game.phase === "exchange" || game.phase === "contract") && (
+                        <motion.div
+                          key="prepare"
+                          className="table-center prepare-center"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                        >
+                          <span className="prepare-icon">
+                            {game.phase === "exchange" ? (
+                              <UsersRound size={25} strokeWidth={1.2} />
+                            ) : (
+                              <Crown size={27} strokeWidth={1.2} />
+                            )}
+                          </span>
+                          <h3>
+                            {game.phase === "exchange"
+                              ? humanTurn
+                                ? "Podziel się kartami."
+                                : "Mała wymiana kart."
+                              : "Słowo przy stoliku."}
+                          </h3>
+                          <p>
+                            {game.phase === "exchange"
+                              ? humanTurn
+                                ? `${selectedCards.length} z 2 kart wybranych`
+                                : `${game.playerNames[game.bidder]} wybiera karty dla Was.`
+                              : `Kontrakt: co najmniej ${game.bid} punktów`}
+                          </p>
+                        </motion.div>
+                      )}
+                      {(game.phase === "playing" || game.phase === "trickEnd") && (
+                        <motion.div
+                          key="trick"
+                          className="table-center trick-center"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                        >
+                          <div className="trick-cards">
+                            {game.trick.length === 0 ? (
+                              <div className="empty-trick">
+                                <SuitIcon suit="diamonds" size={21} />
+                                <span>
+                                  {humanTurn
+                                    ? "Twój ruch otwiera lewę"
+                                    : `${game.playerNames[game.turn]} rozpoczyna lewę`}
+                                </span>
+                              </div>
+                            ) : (
+                              game.trick.map((play) => (
+                                <motion.div
+                                  className={`trick-card played-by-${play.player}`}
+                                  key={play.card.id}
+                                  initial={{
+                                    opacity: 0,
+                                    x:
+                                      play.player === 1
+                                        ? -90
+                                        : play.player === 2
+                                        ? 90
+                                        : 0,
+                                    y: play.player === 0 ? 90 : -25,
+                                    rotate: 0,
+                                  }}
+                                  animate={{
+                                    opacity: 1,
+                                    x:
+                                      play.player === 1
+                                        ? -54
+                                        : play.player === 2
+                                        ? 54
+                                        : 0,
+                                    y: play.player === 0 ? 30 : -17,
+                                    rotate:
+                                      play.player === 1
+                                        ? -12
+                                        : play.player === 2
+                                        ? 12
+                                        : 2,
+                                  }}
+                                  transition={{
+                                    type: "spring",
+                                    stiffness: 220,
+                                    damping: 24,
+                                  }}
+                                >
+                                  <PlayingCard card={play.card} />
+                                </motion.div>
+                              ))
+                            )}
+                          </div>
+                          <span className="trick-caption">
+                            {game.phase === "trickEnd"
+                              ? trickWinnerLabel
+                              : `${game.bidder === 0 ? "Grasz" : `${game.playerNames[game.bidder]} gra`} za ${game.bid}`}
+                          </span>
+                        </motion.div>
+                      )}
+                      {roundOver && (
+                        <motion.div
+                          key="finished"
+                          className="table-center finished-center"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                        >
+                          <Crown size={32} strokeWidth={1.2} />
+                          <h3>
+                            {game.phase === "gameOver"
+                              ? "Dobra partia."
+                              : "Dobre rozdanie."}
+                          </h3>
+                          <button onClick={() => setDialog("round")}>
+                            Zobacz wyniki <ArrowRight size={14} />
+                          </button>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </>
+                }
+                hand={
+                  <div
+                    className={`human-hand ${game.hands[humanPlayerId].length > 8 ? "hand-large" : ""}`}
+                    aria-label="Twoje karty"
+                  >
+                    {game.hands[humanPlayerId].map((card, index) => {
+                      const meld =
+                        pairSuits.includes(card.suit) &&
+                        ["Q", "K"].includes(card.rank) &&
+                        !game.melded[humanPlayerId].includes(card.suit);
+                      const selected =
+                        selectedCards.includes(card.id) ||
+                        selectedCardId === card.id;
+                      return (
+                        <PlayingCard
+                          key={card.id}
+                          card={card}
+                          index={index}
+                          total={game.hands[humanPlayerId].length}
+                          interactive={canPlay || canExchange}
+                          disabled={
+                            canPlay &&
+                            !availableCards.some((c) => c.id === card.id)
+                          }
+                          selected={selected}
+                          meld={meld}
+                          recipient={
+                            selected
+                              ? selectedCardId === card.id
+                                ? game.playerNames[selectedCards.indexOf(card.id) + 1]
+                                : "wybrano kartę"
+                              : undefined
+                          }
+                          onClick={() => onCardClick(card.id)}
+                        />
+                      );
+                    })}
+                  </div>
+                }
+                humanSeatNode={
+                  <div
+                    className={`human-seat ${humanTurn && !roundOver && game.phase !== "trickEnd" ? "your-turn" : ""}`}
+                  >
+                    <Avatar
+                      player={humanPlayerId}
+                      small
+                      active={
+                        humanTurn && !roundOver && game.phase !== "trickEnd"
+                      }
+                    />
+                    <strong>{game.playerNames[humanPlayerId]}</strong>{" "}
+                    {game.dealer === humanPlayerId && (
+                      <span className="human-dealer" title="Rozdający">
+                        R
                       </span>
-                    </motion.div>
-                  )}
-                  {roundOver && (
-                    <motion.div
-                      key="finished"
-                      className="table-center finished-center"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                    >
-                      <Crown size={32} strokeWidth={1.2} />
-                      <h3>
-                        {game.phase === "gameOver"
-                          ? "Dobra partia."
-                          : "Dobre rozdanie."}
-                      </h3>
-                      <button onClick={() => setDialog("round")}>
-                        Zobacz wyniki <ArrowRight size={14} />
-                      </button>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                <div
-                  className={`human-hand ${game.hands[humanPlayerId].length > 8 ? "hand-large" : ""}`}
-                  aria-label="Twoje karty"
-                >
-                  {game.hands[humanPlayerId].map((card, index) => {
-                    const meld =
-                      pairSuits.includes(card.suit) &&
-                      ["Q", "K"].includes(card.rank) &&
-                      !game.melded[humanPlayerId].includes(card.suit);
-                    const selected =
-                      selectedCards.includes(card.id) ||
-                      selectedCardId === card.id;
-                    return (
-                      <PlayingCard
-                        key={card.id}
-                        card={card}
-                        index={index}
-                        total={game.hands[humanPlayerId].length}
-                        interactive={canPlay || canExchange}
-                        disabled={
-                          canPlay &&
-                          !availableCards.some((c) => c.id === card.id)
-                        }
-                        selected={selected}
-                        meld={meld}
-                        recipient={
-                          selected
-                            ? selectedCardId === card.id
-                              ? game.playerNames[selectedCards.indexOf(card.id) + 1]
-                              : "wybrano kartę"
-                            : undefined
-                        }
-                        onClick={() => onCardClick(card.id)}
-                      />
-                    );
-                  })}
-                </div>
-                <div
-                  className={`human-seat ${humanTurn && !roundOver && game.phase !== "trickEnd" ? "your-turn" : ""}`}
-                >
-                  <Avatar
-                    player={humanPlayerId}
-                    small
-                    active={
-                      humanTurn && !roundOver && game.phase !== "trickEnd"
-                    }
-                  />
-                  <strong>{game.playerNames[humanPlayerId]}</strong>{" "}
-                  {game.dealer === humanPlayerId && (
-                    <span className="human-dealer" title="Rozdający">
-                      R
-                    </span>
-                  )}
-                  <span className="human-seat-divider" />
-                  <span className="human-status">
-                    {humanTurn && !roundOver && game.phase !== "trickEnd"
-                      ? "Twój ruch"
-                      : roundOver
+                    )}
+                    <span className="human-seat-divider" />
+                    <span className="human-status">
+                      {humanTurn && !roundOver && game.phase !== "trickEnd"
+                        ? "Twój ruch"
+                        : roundOver
                         ? `${game.roundPoints[humanPlayerId]} pkt w rozdaniu`
                         : game.passed[humanPlayerId] && game.phase === "bidding"
-                          ? "Pas"
-                          : game.bidder === humanPlayerId && game.phase !== "bidding"
-                            ? `Grasz za ${game.bid}`
-                            : "Dobrego rozdania"}
-                  </span>
-                  <span className="seat-score" title="Wynik ogólny">
-                    {game.scores[humanPlayerId]}
-                  </span>
-                  {game.roundPoints[humanPlayerId] > 0 && (
-                    <span
-                      className="seat-round-points"
-                      title="Punkty w tym rozdaniu"
-                    >
-                      +{game.roundPoints[humanPlayerId]}
+                        ? "Pas"
+                        : game.bidder === humanPlayerId && game.phase !== "bidding"
+                        ? `Grasz za ${game.bid}`
+                        : "Dobrego rozdania"}
                     </span>
-                  )}
-                </div>
-                <div className="table-bottom-left">
-                  <ShieldCheck size={12} />
-                  TWOJE KARTY, TWÓJ RUCH
-                </div>
-                <div className="table-bottom-right">
-                  {game.phase === "playing" || game.phase === "trickEnd"
-                    ? `${game.roundPoints[humanPlayerId]} pkt`
-                    : "DO 1000 PKT"}
-                </div>
+                    <span className="seat-score" title="Wynik ogólny">
+                      {game.scores[humanPlayerId]}
+                    </span>
+                    {game.roundPoints[humanPlayerId] > 0 && (
+                      <span
+                        className="seat-round-points"
+                        title="Punkty w tym rozdaniu"
+                      >
+                        +{game.roundPoints[humanPlayerId]}
+                      </span>
+                    )}
+                  </div>
+                }
+                tableClassName="tysiac-table"
+              />
+
                 <div className="action-buttons">
                   {canBomb && (
                     <button
@@ -2547,7 +2461,6 @@ export default function App() {
                     </button>
                   )}
                 </div>
-              </motion.div>
 
               <div
                 className={`action-dock ${humanTurn && !roundOver ? "dock-active" : ""} ${roundOver ? "dock-round-over" : ""}`}

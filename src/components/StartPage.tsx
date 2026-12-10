@@ -139,11 +139,13 @@ export default function StartPage({
 /**
  * Wideo przejścia przed planszą gry.
  * Autoodtwarzanie (muted), 3 s timeout, skip klik/Esc/Space, prefers-reduced-motion.
+ * play() wywoływane w onCanPlay — gwarantuje, że wideo jest gotowe.
  */
 export function TransitionVideo({ onDone }: { onDone: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const timerRef = useRef<number | undefined>(undefined);
   const doneRef = useRef(false);
+  const prefersReducedMotion = useRef(false);
 
   const finish = () => {
     if (doneRef.current) return;
@@ -154,16 +156,28 @@ export function TransitionVideo({ onDone }: { onDone: () => void }) {
   };
 
   useEffect(() => {
+    prefersReducedMotion.current = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (prefersReducedMotion.current) {
+      finish();
+      return;
+    }
     const v = videoRef.current;
     if (!v) return;
     v.muted = true;
-    v.play().catch(() => {
-      // Autoodtwarzanie zablokowane — przejdź dalej.
-      finish();
-    });
+    v.preload = "auto";
+    const onCanPlay = () => {
+      v.play().catch(() => finish());
+    };
+    const onError = () => finish();
+    v.addEventListener("canplay", onCanPlay, { once: true });
+    v.addEventListener("error", onError, { once: true });
     timerRef.current = window.setTimeout(finish, 3000);
     return () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
+      v.removeEventListener("canplay", onCanPlay);
+      v.removeEventListener("error", onError);
     };
   }, []);
 
@@ -187,7 +201,6 @@ export function TransitionVideo({ onDone }: { onDone: () => void }) {
         ref={videoRef}
         src="/przejscie-karty.mp4"
         playsInline
-        autoPlay
         muted
       />
       <button

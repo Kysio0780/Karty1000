@@ -614,7 +614,7 @@ function applyPlayToState(
 }
 
 /**
- * Koniec ruchu: zgłoszenie „Makao!" przez AI, wygrana albo kolej następnego
+ * Koniec ruchu: zgłoszenie „Makao!" przez AI (bezpieczeństwo), wygrana albo kolej następnego
  * gracza. Wołane raz, po wszystkich kartach ruchu.
  */
 function finishPlay(
@@ -622,10 +622,12 @@ function finishPlay(
   player: number,
   random: () => number,
 ): MakaoGameState {
-  // AI zawsze zgłasza „Makao!" (kara dotyczy tylko człowieka).
+  // AI zawsze zgłasza „Makao!" (kara dotyczy tylko człowieka) — bezpieczeństwo,
+  // jeśli AI nie zgłosiło przy 2 kartach w swojej turze.
   if (
     state.playerTypes[player] === "ai" &&
-    state.hands[player].length === 1
+    state.hands[player].length === 1 &&
+    !state.makaoDeclared[player]
   ) {
     state.makaoDeclared[player] = true;
     addEvent(state, `${state.playerNames[player]}: Makao!`, "info");
@@ -655,9 +657,9 @@ export function makaoReducer(
   if (previous.phase !== "playing") return previous;
   if (!isPlayer(previous, action.player)) return previous;
 
-  // „Makao!" wolno zgłosić także po zakończeniu ruchu (przy ostatniej karcie).
+  // „Makao!" wolno zgłosić przy 2 kartach (przed wyłożeniem przedostatniej).
   if (action.type === "DECLARE_MAKAO") {
-    if (previous.hands[action.player].length !== 1) return previous;
+    if (previous.hands[action.player].length !== 2) return previous;
     if (previous.makaoDeclared[action.player]) return previous;
     const declared: MakaoGameState = structuredClone(previous);
     declared.makaoDeclared[action.player] = true;
@@ -862,7 +864,7 @@ export function makaoLegalActions(
     }
     actions.push({ type: "DRAW", player });
   }
-  if (state.hands[player].length === 1 && !state.makaoDeclared[player]) {
+  if (state.hands[player].length === 2 && !state.makaoDeclared[player]) {
     actions.push({ type: "DECLARE_MAKAO", player });
   }
   return actions;
@@ -891,7 +893,7 @@ export function chooseMakaoAIAction(
   random: () => number = Math.random,
 ): MakaoAction | null {
   if (state.phase !== "playing" || state.turn !== player) return null;
-  if (state.hands[player].length === 1 && !state.makaoDeclared[player]) {
+  if (state.hands[player].length === 2 && !state.makaoDeclared[player]) {
     return { type: "DECLARE_MAKAO", player };
   }
   const options = makaoLegalActions(state, player).filter(

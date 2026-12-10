@@ -22,6 +22,8 @@ import {
 import { CardBack, PlayingCard } from "../components/Cards";
 import Modal from "../components/Modal";
 import SuitIcon from "../components/SuitIcon";
+import { TableLayout } from "../components/TableLayout";
+import { getAvatarForPlayer } from "../utils/avatars";
 import {
   chooseMakaoAIAction,
   makaoCanExtendSequence,
@@ -36,7 +38,6 @@ import {
   type MakaoPlayChoices,
 } from "./makao";
 import { loadMakaoGame, saveMakaoGame } from "./storage";
-import { Avatar, getAvatarForPlayer } from "../utils/avatars";
 
 const speedDelay = { slow: 1500, normal: 900, fast: 350 };
 
@@ -69,56 +70,6 @@ function seatTypeLabel(type: string, difficulty: AIDifficulty): string {
   if (type === "human") return "Ty";
   if (type === "remote") return "Wi-Fi";
   return `AI · ${AI_DIFFICULTY_LABELS[difficulty]}`;
-}
-
-function MakaoHiddenHand({ count }: { count: number }) {
-  return (
-    <div
-      className="hidden-hand makao-hidden-hand"
-      aria-label={`${count} zakrytych kart`}
-    >
-      {Array.from({ length: count }, (_, index) => (
-        <span className="hidden-card" key={index}>
-          <CardBack />
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function MakaoOpponent({
-  name,
-  cards,
-  type,
-  difficulty,
-  active,
-  seat,
-}: {
-  name: string;
-  cards: number;
-  type: string;
-  difficulty: AIDifficulty;
-  active: boolean;
-  seat: number;
-}) {
-  return (
-    <section
-      className={`makao-opponent ${active ? "is-active" : ""}`}
-      aria-label={`${name}: ${cards} kart, ${seatTypeLabel(type, difficulty)}`}
-    >
-      <div className="makao-opponent-head">
-        <Avatar player={seat} avatar={getAvatarForPlayer(name)} small />
-        <div className="player-seat-copy">
-          <strong>{name}</strong>
-          <small>{seatTypeLabel(type, difficulty)}</small>
-        </div>
-        <span className="seat-score" title="Liczba kart">
-          {cards}
-        </span>
-      </div>
-      <MakaoHiddenHand count={cards} />
-    </section>
-  );
 }
 
 export default function MakaoTable({
@@ -224,8 +175,7 @@ export default function MakaoTable({
   }, [state, myTurn, humanSeat, myHand, pendingIds]);
   const topCard = state.discard[state.discard.length - 1];
   const drawCount = makaoDrawCount(state);
-  const requiredSuit = makaoRequiredSuit(state);
-  const opponents = Array.from({ length: state.playerCount }, (_, seat) => seat)
+  const opponentSeats = Array.from({ length: state.playerCount }, (_, seat) => seat)
     .filter((seat) => seat !== humanSeat);
   const recentEvents = [...state.log].slice(-6).reverse();
   const declared = state.makaoDeclared[humanSeat];
@@ -314,6 +264,23 @@ export default function MakaoTable({
       ? `${state.playerNames[state.winner]} wygrywa partię!`
       : "Koniec partii.";
 
+  // Build opponents array for TableLayout
+  const opponents = opponentSeats.map((seat) => ({
+    seat: seat as 1 | 2 | 3,
+    name: state.playerNames[seat],
+    cards: state.hands[seat].length,
+    type: link ? ("remote" as const) : (state.playerTypes[seat] as "ai" | "remote"),
+    difficulty: (link
+      ? undefined
+      : (state.difficulty[seat] ?? "hard")) as AIDifficulty | undefined,
+    active: state.phase === "playing" && state.turn === seat,
+    status: state.makaoDeclared[seat] ? ("declared" as const) : null,
+    avatar: getAvatarForPlayer(state.playerNames[seat]),
+    extra: null,
+    variant: "standard" as const,
+    disconnected: link ? !link.connected : false,
+  }));
+
   return (
     <div className="game-layout">
       <section className="play-column" aria-label="Stół do gry w Makao">
@@ -326,239 +293,166 @@ export default function MakaoTable({
           </span>
         </div>
 
-        <motion.div
-          className="game-table pan-table makao-table"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.65 }}
-        >
-          <div className="table-texture" />
-          <div className="table-ring" />
-          <div className="table-ring inner-ring" />
-          <div className="table-topbar">
-            <span>
-              <UsersRound size={13} />
-              STÓŁ DLA {state.playerCount === 2 ? "DWOJGA" : state.playerCount === 3 ? "TROJGA" : "CZWORGA"}
-            </span>
-            <div className="table-trump-status">
-              <span className="table-trump-item">
-                <SuitIcon suit={requiredSuit} size={12} />
-                <span className="trump-suit-name">
-                  {SUIT_NAMES[requiredSuit]}
-                </span>
-              </span>
-            </div>
-            <div className="table-tool-group">
-              <button
-                className="pan-rules-toggle"
-                onClick={onNewGame}
-                title="Nowa partia w Makao"
-                aria-label="Nowa partia w Makao"
-              >
-                <RotateCcw size={15} />
-              </button>
-            </div>
-          </div>
-
-          {link && link.disconnectSeconds !== null && link.disconnectSeconds !== undefined && (
-            <div className="makao-disconnect" role="alert" aria-live="assertive">
-              Gracz Wi-Fi rozłączony — AI przejmie jego miejsce za{" "}
-              <strong>{link.disconnectSeconds} s</strong>.
-            </div>
-          )}
-
-          <div className="table-round-target" aria-live="polite">
-            {state.drawPenalty > 0 ? (
-              <span>
-                Kara doboru: <strong>{state.drawPenalty}</strong>
-              </span>
-            ) : state.requestedRank ? (
-              <span>
-                Żądany: <strong>{RANK_NAMES[state.requestedRank]}</strong>
-              </span>
-            ) : (
-              <span>
-                Stos doboru: <strong>{state.drawPile.length}</strong> · na stole{" "}
-                <strong>
-                  {RANK_NAMES[state.topRank]} {SUIT_NAMES[state.topSuit]}
-                </strong>
-              </span>
-            )}
-          </div>
-
-          <div className={`makao-opponents count-${opponents.length}`}>
-            {opponents.length === 3 ? (
-              <>
-                <MakaoOpponent
-                  key={opponents[0]}
-                  seat={opponents[0]}
-                  name={state.playerNames[opponents[0]]}
-                  cards={state.hands[opponents[0]].length}
-                  type={state.playerTypes[opponents[0]]}
-                  difficulty={state.difficulty[opponents[0]] ?? "hard"}
-                  active={state.phase === "playing" && state.turn === opponents[0]}
-                />
-                <div className="makao-opponents-sides">
-                  {opponents.slice(1).map((seat) => (
-                    <MakaoOpponent
-                      key={seat}
-                      seat={seat}
-                      name={state.playerNames[seat]}
-                      cards={state.hands[seat].length}
-                      type={state.playerTypes[seat]}
-                      difficulty={state.difficulty[seat] ?? "hard"}
-                      active={state.phase === "playing" && state.turn === seat}
-                    />
-                  ))}
+        <TableLayout
+          playerCount={state.playerCount as 2 | 3 | 4}
+          humanSeat={0}
+          opponents={opponents}
+          center={
+            <div className="table-center makao-center">
+              {link && link.disconnectSeconds !== null && link.disconnectSeconds !== undefined && (
+                <div className="makao-disconnect" role="alert" aria-live="assertive">
+                  Gracz Wi-Fi rozłączony — AI przejmie jego miejsce za{" "}
+                  <strong>{link.disconnectSeconds} s</strong>.
                 </div>
-              </>
-            ) : (
-              opponents.map((seat) => (
-                <MakaoOpponent
-                  key={seat}
-                  seat={seat}
-                  name={state.playerNames[seat]}
-                  cards={state.hands[seat].length}
-                  type={state.playerTypes[seat]}
-                  difficulty={state.difficulty[seat] ?? "hard"}
-                  active={state.phase === "playing" && state.turn === seat}
-                />
-              ))
-            )}
-          </div>
-
-          <div className="table-watermark" aria-hidden="true">
-            makao<span>.</span>
-            <small>KTO PIERWSZY BEZ KART, WYGRYWA</small>
-          </div>
-
-          <div className="table-center makao-center">
-            <div className="makao-center-row">
-              <div className="makao-stack" aria-label="Stos odkryty">
-                {topCard && (
-                  <motion.div
-                    key={topCard.id}
-                    className="pan-stack-card makao-top-card"
-                    initial={{ opacity: 0.9, y: -6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ type: "spring", stiffness: 220, damping: 22 }}
-                  >
-                    <PlayingCard card={topCard} />
-                  </motion.div>
+              )}
+              <div className="table-round-target" aria-live="polite">
+                {state.drawPenalty > 0 ? (
+                  <span>
+                    Kara doboru: <strong>{state.drawPenalty}</strong>
+                  </span>
+                ) : state.requestedRank ? (
+                  <span>
+                    Żądany: <strong>{RANK_NAMES[state.requestedRank]}</strong>
+                  </span>
+                ) : (
+                  <span>
+                    Stos doboru: <strong>{state.drawPile.length}</strong> · na stole{" "}
+                    <strong>
+                      {RANK_NAMES[state.topRank]} {SUIT_NAMES[state.topSuit]}
+                    </strong>
+                  </span>
                 )}
               </div>
-              <div
-                className="makao-draw"
-                aria-label={`Stos doboru: ${state.drawPile.length} kart`}
-              >
-                <CardBack />
-                <span className="makao-draw-count">{state.drawPile.length}</span>
-                <small>dobierz {drawCount}</small>
+              <div className="makao-center-row">
+                <div className="makao-stack" aria-label="Stos odkryty">
+                  {topCard && (
+                    <motion.div
+                      key={topCard.id}
+                      className="pan-stack-card makao-top-card"
+                      initial={{ opacity: 0.9, y: -6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ type: "spring", stiffness: 220, damping: 22 }}
+                    >
+                      <PlayingCard card={topCard} />
+                    </motion.div>
+                  )}
+                </div>
+                <div
+                  className="makao-draw"
+                  aria-label={`Stos doboru: ${state.drawPile.length} kart`}
+                >
+                  <CardBack />
+                  <span className="makao-draw-count">{state.drawPile.length}</span>
+                  <small>dobierz {drawCount}</small>
+                </div>
               </div>
+              <span className="pan-stack-caption makao-stack-caption">
+                {topCard?.rank === "Joker"
+                  ? `Joker jako ${RANK_NAMES[state.topRank]} ${SUIT_NAMES[state.topSuit]}`
+                  : `Wierzch: ${RANK_NAMES[state.topRank]} ${SUIT_NAMES[state.topSuit]}`}
+                {state.drawPenalty > 0 ? ` · kara ${state.drawPenalty}` : ""}
+              </span>
             </div>
-            <span className="pan-stack-caption makao-stack-caption">
-              {topCard?.rank === "Joker"
-                ? `Joker jako ${RANK_NAMES[state.topRank]} ${SUIT_NAMES[state.topSuit]}`
-                : `Wierzch: ${RANK_NAMES[state.topRank]} ${SUIT_NAMES[state.topSuit]}`}
-              {state.drawPenalty > 0 ? ` · kara ${state.drawPenalty}` : ""}
-            </span>
-          </div>
-
-          <div
-            className={`human-hand ${myHand.length > 8 ? "hand-large" : ""}`}
-            aria-label="Twoje karty"
-          >
-            {myHand.map((card, index) => (
-              <PlayingCard
-                key={card.id}
-                card={card}
-                index={index}
-                total={myHand.length}
-                interactive={myTurn}
-                disabled={
-                  myTurn &&
-                  !legalIds.has(card.id) &&
-                  !pendingIds.includes(card.id)
-                }
-                selected={pendingIds.includes(card.id)}
-                onClick={() => onCardClick(card)}
-              />
-            ))}
-          </div>
-
-          <div className={`human-seat ${myTurn ? "your-turn" : ""}`}>
-            <span className="avatar avatar-0 avatar-small">
-              <Hand size={17} strokeWidth={1.5} />
-            </span>
-            <strong>{state.playerNames[humanSeat]}</strong>
-            <span className="human-seat-divider" />
-            <span className="human-status">
-              {gameOver
-                ? "Partia zakończona"
-                : myTurn
+          }
+          hand={
+            <div
+              className={`human-hand ${myHand.length > 8 ? "hand-large" : ""}`}
+              aria-label="Twoje karty"
+            >
+              {myHand.map((card, index) => (
+                <PlayingCard
+                  key={card.id}
+                  card={card}
+                  index={index}
+                  total={myHand.length}
+                  interactive={myTurn}
+                  disabled={
+                    myTurn &&
+                    !legalIds.has(card.id) &&
+                    !pendingIds.includes(card.id)
+                  }
+                  selected={pendingIds.includes(card.id)}
+                  onClick={() => onCardClick(card)}
+                />
+              ))}
+            </div>
+          }
+          humanSeatNode={
+            <div className={`human-seat ${myTurn ? "your-turn" : ""}`}>
+              <span className="avatar avatar-0 avatar-small">
+                <Hand size={17} strokeWidth={1.5} />
+              </span>
+              <strong>{state.playerNames[humanSeat]}</strong>
+              <span className="human-seat-divider" />
+              <span className="human-status">
+                {gameOver
+                  ? "Partia zakończona"
+                  : myTurn
                   ? "Twój ruch"
                   : `${state.playerNames[state.turn]} myśli…`}
-            </span>
-          </div>
+              </span>
+            </div>
+          }
+          tableClassName="makao-table"
+        />
 
-          <div className="action-buttons pan-actions makao-actions">
-            <button
-              className="button button-outline"
-              disabled={!myTurn}
-              onClick={() => dispatch({ type: "DRAW", player: humanSeat })}
-              title={
-                state.drawPenalty > 0
-                  ? `Bierzesz całą pulę (${state.drawPenalty}) i tracisz turę`
-                  : state.requestedRank
-                    ? "Bierzesz 2 karty i pauzujesz"
-                    : "Dobierasz 1 kartę i kończysz ruch"
-              }
-            >
-              <RotateCcw size={15} />
-              Dobierz {drawCount}
-            </button>
-            <button
-              className={`button ${declared ? "button-outline" : "button-gold"}`}
-              disabled={myHand.length !== 1 || declared}
-              onClick={() =>
-                dispatch({ type: "DECLARE_MAKAO", player: humanSeat })
-              }
-              title={'Zgłoś „Makao!” przy ostatniej karcie'}
-            >
-              Makao! <Flag size={15} />
-            </button>
-            {pendingPlays.length > 0 ? (
-              <>
-                <button
-                  className="button button-green"
-                  onClick={() => submitSequence(pendingPlays)}
-                  title="Wyłóż wybrane karty jednym ruchem"
-                >
-                  Zatwierdź ruch ({pendingPlays.length}) <Check size={15} />
-                </button>
-                <button
-                  className="button button-outline"
-                  onClick={() => setPendingPlays([])}
-                  title="Wyczyść wybrane karty"
-                >
-                  Anuluj
-                </button>
-              </>
-            ) : (
+        <div className="action-buttons pan-actions makao-actions">
+          <button
+            className="button button-outline"
+            disabled={!myTurn}
+            onClick={() => dispatch({ type: "DRAW", player: humanSeat })}
+            title={
+              state.drawPenalty > 0
+                ? `Bierzesz całą pulę (${state.drawPenalty}) i tracisz turę`
+                : state.requestedRank
+                ? "Bierzesz 2 karty i pauzujesz"
+                : "Dobierasz 1 kartę i kończysz ruch"
+            }
+          >
+            <RotateCcw size={15} />
+            Dobierz {drawCount}
+          </button>
+          <button
+            className={`button ${declared ? "button-outline" : "button-gold"}`}
+            disabled={myHand.length !== 2 || declared}
+            onClick={() =>
+              dispatch({ type: "DECLARE_MAKAO", player: humanSeat })
+            }
+            title={'Zgłoś „Makao!” przy 2 kartach (przed wyłożeniem przedostatniej)'}
+          >
+            Makao! <Flag size={15} />
+          </button>
+          {pendingPlays.length > 0 ? (
+            <>
               <button
-                className="button button-gold"
-                disabled={!myTurn || legalIds.size === 0}
-                onClick={() => {
-                  const first = myHand.find((card) => legalIds.has(card.id));
-                  if (first) onCardClick(first);
-                }}
-                title="Zagraj pierwszą legalną kartę"
+                className="button button-green"
+                onClick={() => submitSequence(pendingPlays)}
+                title="Wyłóż wybrane karty jednym ruchem"
               >
-                Zagraj <ArrowRight size={15} />
+                Zatwierdź ruch ({pendingPlays.length}) <Check size={15} />
               </button>
-            )}
-          </div>
-        </motion.div>
+              <button
+                className="button button-outline"
+                onClick={() => setPendingPlays([])}
+                title="Wyczyść wybrane karty"
+              >
+                Anuluj
+              </button>
+            </>
+          ) : (
+            <button
+              className="button button-gold"
+              disabled={!myTurn || legalIds.size === 0}
+              onClick={() => {
+                const first = myHand.find((card) => legalIds.has(card.id));
+                if (first) onCardClick(first);
+              }}
+              title="Zagraj pierwszą legalną kartę"
+            >
+              Zagraj <ArrowRight size={15} />
+            </button>
+          )}
+        </div>
 
         <div
           className={`action-dock ${myTurn ? "dock-active" : ""} ${gameOver ? "dock-round-over" : ""}`}
@@ -576,20 +470,20 @@ export default function MakaoTable({
                 {gameOver
                   ? "Partia rozstrzygnięta"
                   : myTurn
-                    ? "Twój ruch"
-                    : "Przeciwnicy grają"}
+                  ? "Twój ruch"
+                  : "Przeciwnicy grają"}
                 {myTurn && !gameOver && <span className="action-live-dot" />}
               </h3>
               <p>
                 {gameOver
                   ? "Kto pierwszy wyszedł z kart, wygrywa."
                   : myTurn
-                    ? state.drawPenalty > 0
-                      ? `Dołóż 2, 3 lub K♥ albo dobierz ${state.drawPenalty} kart.`
-                      : state.requestedRank
-                        ? `Zagraj ${RANK_NAMES[state.requestedRank]}, Waleta albo dobierz 2 karty.`
-                        : "Kliknij kartę zgodną kolorem lub rangą. Gdy nic nie pasuje — dobierz."
-                    : "Poczekaj, aż kolej wróci do Ciebie."}
+                  ? state.drawPenalty > 0
+                    ? `Dołóż 2, 3 lub K♥ albo dobierz ${state.drawPenalty} kart.`
+                    : state.requestedRank
+                    ? `Zagraj ${RANK_NAMES[state.requestedRank]}, Waleta albo dobierz 2 karty.`
+                    : "Kliknij kartę zgodną kolorem lub rangą. Gdy nic nie pasuje — dobierz."
+                  : "Poczekaj, aż kolej wróci do Ciebie."}
               </p>
             </div>
           </div>
@@ -603,8 +497,8 @@ export default function MakaoTable({
                 ? "Gra przez Wi-Fi — partia nie jest zapisywana lokalnie"
                 : "Łączenie przez Wi-Fi…"
               : saved
-                ? "Twoja partia zapisuje się automatycznie"
-                : "Zapis niedostępny w tej przeglądarce"}
+              ? "Twoja partia zapisuje się automatycznie"
+              : "Zapis niedostępny w tej przeglądarce"}
           </span>
           <span>Makao: jedno rozdanie = partia.</span>
         </footer>

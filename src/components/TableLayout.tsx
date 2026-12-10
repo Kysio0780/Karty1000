@@ -82,11 +82,11 @@ export function TableLayout({
         <small>KARTY 1000</small>
       </div>
 
-      {/* Ręka gracza */}
-      <div className="human-hand">{hand}</div>
+      {/* Ręka gracza — neutralny wrapper, kliki przechodzą do .human-hand wewnątrz */}
+      <div className="table-hand">{hand}</div>
 
-      {/* Plakietka gracza (dolna) */}
-      <div className="human-seat">{humanSeatNode}</div>
+      {/* Plakietka gracza (dolna) — neutralny wrapper, kliki przechodzą do .human-seat wewnątrz */}
+      <div className="table-seat">{humanSeatNode}</div>
 
       {/* Etykiety dolne */}
       <div className="table-bottom-left">TWOJE KARTY</div>

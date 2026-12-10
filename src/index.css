@@ -4493,8 +4493,20 @@ button svg {
   pointer-events: auto;
 }
 
+/* Neutralny wrapper ręki — ta sama pozycja, ale pointer-events:none,
+   by kliki przechodziły do .human-hand wewnątrz */
+.table-hand {
+  position: absolute;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  pointer-events: none;
+}
+
 @media (orientation: landscape) and (max-height: 480px) {
-  .human-hand {
+  .human-hand,
+  .table-hand {
     bottom: 60px;
   }
 }
@@ -4519,10 +4531,20 @@ button svg {
   text-align: center;
 }
 
+/* Neutralny wrapper plakietki — ta sama pozycja, pointer-events:none */
+.table-seat {
+  position: absolute;
+  bottom: 25px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  pointer-events: none;
+}
+
 @media (orientation: landscape) and (max-height: 480px) {
-  .human-seat {
+  .human-seat,
+  .table-seat {
     bottom: 15px;
-    padding: 6px 10px;
   }
 }
 

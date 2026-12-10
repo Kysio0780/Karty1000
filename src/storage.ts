@@ -10,6 +10,7 @@ import {
   isGameId,
   type GameId,
 } from "./games/registry";
+import { sanitizeName } from "./utils/names";
 
 const GAME_KEY = "tysiac.table.v1";
 export const PLAYER_NAME_KEY = "tysiac.player-name.v1";
@@ -85,14 +86,14 @@ export function readPlayerName(): string {
     const name: unknown = JSON.parse(
       localStorage.getItem(PLAYER_NAME_KEY) ?? '""',
     );
-    return typeof name === "string" ? name.trim().slice(0, 24) : "";
+    return typeof name === "string" ? sanitizeName(name, "") : "";
   } catch {
     return "";
   }
 }
 
 export function savePlayerName(name: string): boolean {
-  return writeStored(PLAYER_NAME_KEY, name.trim().slice(0, 24));
+  return writeStored(PLAYER_NAME_KEY, sanitizeName(name, ""));
 }
 
 export function readSettings(): Settings {

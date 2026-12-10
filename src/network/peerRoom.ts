@@ -13,6 +13,7 @@ import {
   normalizeRoomCode,
   ROOM_PEER_PREFIX,
 } from "./roomCode";
+import { isRoomBusy } from "./sessionGuard";
 
 /** Kanał w formie niezależnej od tego, czy to PeerJS, czy ręczny WebRTC. */
 export interface PeerRoom {
@@ -30,6 +31,21 @@ export interface PeerRoomHandlers {
   onData: (data: unknown) => void;
   onClose: () => void;
   onError: (message: string) => void;
+  /** Czy trwa partia (blokuje wejście drugiego gracza do zajętego pokoju). */
+  isSessionBusy?: () => boolean;
+  /** Ktoś próbował wejść do zajętego pokoju. */
+  onBusy?: () => void;
+}
+
+/** Znacznik odmowy dla nowego połączenia — gość pokazuje „pokój zajęty". */
+const ROOM_BUSY_FLAG = "__roomBusy";
+
+function isRoomBusyMessage(data: unknown): boolean {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as { [ROOM_BUSY_FLAG]?: unknown })[ROOM_BUSY_FLAG] === true
+  );
 }
 
 /** Puls połączenia: PeerJS nie zauważa nagłego zerwania łącza. */
@@ -132,8 +148,36 @@ export function createHostRoom(
       handlers.onReady?.(candidate);
     });
     peer.on("connection", (conn) => {
+      // Trwającej partii nie przejmuje nowe połączenie: gość dostaje tylko
+      // informację „pokój zajęty", a oryginalny gracz zostaje przy stole.
+      if (isRoomBusy(wiring !== null, handlers.isSessionBusy?.() ?? true)) {
+        let notified = false;
+        conn.on("error", () => {
+          /* odmowa jest oczekiwana — nie pokazuj błędu drugiej stronie */
+        });
+        const reject = () => {
+          if (notified) return;
+          notified = true;
+          try {
+            conn.send({ [ROOM_BUSY_FLAG]: true });
+          } catch {
+            /* kanał mógł się już zamknąć */
+          }
+          window.setTimeout(() => {
+            try {
+              conn.close();
+            } catch {
+              /* już zamknięte */
+            }
+          }, 100);
+        };
+        if (conn.open) reject();
+        else conn.on("open", reject);
+        handlers.onBusy?.();
+        return;
+      }
       wiring?.stop();
-      wiring = wireConnection(conn, {
+      const current = wireConnection(conn, {
         onOpen: () => {
           if (!destroyed) handlers.onOpen();
         },
@@ -141,9 +185,12 @@ export function createHostRoom(
           if (!destroyed) handlers.onData(data);
         },
         onClose: () => {
+          // Zwolnij miejsce, żeby prawdziwy gracz mógł wrócić po rozłączeniu.
+          if (wiring === current) wiring = null;
           if (!destroyed) handlers.onClose();
         },
       });
+      wiring = current;
     });
     peer.on("error", (error) => {
       if (destroyed) return;
@@ -179,6 +226,7 @@ export function joinHostRoom(code: string, handlers: PeerRoomHandlers): PeerRoom
   const peer: Peer = new Peer();
   let wiring: ReturnType<typeof wireConnection> | null = null;
   let destroyed = false;
+  let rejected = false;
   const normalized = normalizeRoomCode(code);
 
   peer.on("open", () => {
@@ -188,9 +236,22 @@ export function joinHostRoom(code: string, handlers: PeerRoomHandlers): PeerRoom
         if (!destroyed) handlers.onOpen();
       },
       onData: (data) => {
-        if (!destroyed) handlers.onData(data);
+        if (destroyed) return;
+        if (isRoomBusyMessage(data)) {
+          // Host ma już gracza — nie udawaj utraty połączenia.
+          rejected = true;
+          destroyed = true;
+          handlers.onError(
+            "Pokój zajęty — trwa partia. Spróbuj ponownie, gdy gospodarz zwolni miejsce.",
+          );
+          wiring?.stop();
+          peer.destroy();
+          return;
+        }
+        handlers.onData(data);
       },
       onClose: () => {
+        if (rejected) return;
         if (!destroyed) handlers.onClose();
       },
     });

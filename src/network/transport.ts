@@ -1,16 +1,33 @@
 ﻿import type { GameAction, GameState, AIDifficulty } from "../game";
-import { chooseAIAction, filterStateForClient, isHiddenCard } from "../game";
+import { chooseAIAction, filterStateForClient, isGameState, isHiddenCard } from "../game";
+import { sanitizeName } from "../utils/names";
 import * as pako from "pako";
 
 /** Cache for compressed signaling messages (key: JSON string, value: compressed base64). */
 const compressSignalCache = new Map<string, string>();
 
+/** Cache nie może rosnąć przez całą sesję — trzymamy ostatnie 50 wpisów (LRU). */
+export const MAX_COMPRESS_CACHE = 50;
+
+/** Limity ręcznych kodów SDP / QR: wejście base64 i wyjście po inflacie. */
+export const MAX_SIGNAL_INPUT = 200_000;
+export const MAX_SIGNAL_OUTPUT = 100_000;
+
+/** Najdłuższy akceptowany SDP z wklejonego kodu. */
+export const MAX_SDP_LENGTH = 50_000;
+
+const signalDecoder = new TextDecoder();
+
 /** Compress a signaling message for QR code (deflate + base64). */
 export function compressSignal(message: SignalingMessage): string {
   const json = JSON.stringify(message);
   // Check cache first
-  if (compressSignalCache.has(json)) {
-    return compressSignalCache.get(json)!;
+  const cached = compressSignalCache.get(json);
+  if (cached !== undefined) {
+    // LRU: odśwież wpis, żeby wypadały naprawdę najstarsze.
+    compressSignalCache.delete(json);
+    compressSignalCache.set(json, cached);
+    return cached;
   }
   const compressed = pako.deflate(json, { level: 9 });
   // Convert Uint8Array to base64
@@ -19,19 +36,65 @@ export function compressSignal(message: SignalingMessage): string {
     binary += String.fromCharCode(compressed[i]);
   }
   const result = btoa(binary);
+  if (compressSignalCache.size >= MAX_COMPRESS_CACHE) {
+    const oldest = compressSignalCache.keys().next().value;
+    if (oldest !== undefined) compressSignalCache.delete(oldest);
+  }
   compressSignalCache.set(json, result);
   return result;
 }
 
-/** Decompress a signaling message from QR code (base64 + inflate). */
-export function decompressSignal(payload: string): SignalingMessage | null {
+/** Ile wpisów jest w cache (diagnostyka/testy). */
+export function signalCacheSize(): number {
+  return compressSignalCache.size;
+}
+
+/**
+ * Decompress a signaling message from QR code (base64 + inflate) with limits.
+ * Wejście ponad 200 kB base64 i wyjście ponad 100 kB są odrzucane, żeby
+ * spreparowany kod nie wyczerpał pamięci karty.
+ */
+export function decompressSignalSafe<T = unknown>(payload: unknown): T | null {
+  if (typeof payload !== "string") return null;
+  const trimmed = payload.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_SIGNAL_INPUT) return null;
   try {
-    const compressed = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
-    const json = pako.inflate(compressed, { toText: true });
-    return JSON.parse(json);
+    const compressed = Uint8Array.from(atob(trimmed), (c) => c.charCodeAt(0));
+    const inflator = new pako.Inflate({ chunkSize: 16 * 1024 });
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    let overflow = false;
+    inflator.onData = (chunk: Uint8Array) => {
+      if (overflow) return;
+      total += chunk.length;
+      if (total > MAX_SIGNAL_OUTPUT) {
+        overflow = true;
+        return;
+      }
+      chunks.push(chunk);
+    };
+    inflator.push(compressed, true);
+    if (overflow || inflator.err) return null;
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return JSON.parse(signalDecoder.decode(bytes)) as T;
   } catch {
     return null;
   }
+}
+
+/** Decompress a signaling message from QR code (base64 + inflate). */
+export function decompressSignal(payload: string): SignalingMessage | null {
+  return decompressSignalSafe<SignalingMessage>(payload);
+}
+
+/** SDP z wklejonego kodu: niepusty tekst o rozsądnej długości. */
+export function isSdpPayload(value: unknown, maxLength = MAX_SDP_LENGTH): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= maxLength;
 }
 
 /**
@@ -226,13 +289,18 @@ export function createWebRtcTransport(config: WebRtcTransportConfig): Transport 
         break;
 
       case "game-start":
-        // Client receives initial filtered state
+        // Client receives initial filtered state — tylko poprawny stan.
+        if (!isGameState(message.state)) {
+          console.warn("Odrzucono nieprawidłowy stan startowy od gospodarza.");
+          return;
+        }
         onGameStart?.(message.state);
         break;
 
       case "action":
         if (isHost) {
-          // Host validates and applies action from client
+          // Host validates ownership and applies action from client
+          if (!ownsTysiacAction(message.action, message.fromPlayer)) return;
           const newState = applyAction(message.action);
           notifyAction(message.action);
           notifyState();
@@ -248,7 +316,11 @@ export function createWebRtcTransport(config: WebRtcTransportConfig): Transport 
         break;
 
       case "state-update":
-        // Client receives state updates from host
+        // Client receives state updates from host — tylko poprawny stan.
+        if (!isGameState(message.state)) {
+          console.warn("Odrzucono nieprawidłową aktualizację stanu od gospodarza.");
+          return;
+        }
         if (stateCallback) {
           stateCallback(message.state);
         }
@@ -397,7 +469,7 @@ export function createWebRtcTransport(config: WebRtcTransportConfig): Transport 
     }
     // Store client's name from answer for use in player-assign
     if (answerPlayerName) {
-      clientPlayerName = answerPlayerName;
+      clientPlayerName = sanitizeName(answerPlayerName, "Gość");
     }
   }
 
@@ -579,6 +651,17 @@ export function createLoopbackTransport(config: TransportConfig): Transport {
       actionCallback = null;
     },
   };
+}
+
+/**
+ * Własność ruchu w Tysiącu: gracz rusza wyłącznie swoim miejscem.
+ * Nowe rozdanie i zebranie lewy nie mają autora (pilnuje ich reducer),
+ * więc gość może je zgłosić.
+ */
+export function ownsTysiacAction(action: GameAction, seat: PlayerId): boolean {
+  if (action.type === "NEXT_ROUND" || action.type === "COLLECT") return true;
+  const player = (action as { player?: unknown }).player;
+  return Number.isInteger(player) && player === seat;
 }
 
 /**

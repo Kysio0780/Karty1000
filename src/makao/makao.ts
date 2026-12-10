@@ -7,7 +7,9 @@
  * - 2 / 3 / K♥ budują pulę doboru (2+3=5, 3+3=6 …), następny gracz dokłada
  *   kolejną karę albo dobiera całą pulę i traci turę.
  * - 4 pauzuje następnego gracza, W żąda rangi, A ustawia obowiązujący kolor.
- * - Joker przejmuje rangę i kolor wybrane przez gracza (wild).
+ * - Walet i As wolno kłaść tylko na kartę tego samego koloru albo inną figurę.
+ * - Joker kopiuje wierzch stosu: rangę, kolor i funkcję skopiowanej karty.
+ * - Kilka kart tej samej rangi można wyłożyć jednym ruchem (`PLAY_MULTIPLE`).
  * - „Makao!" trzeba zgłosić przy 1 karcie przed własną następną turą,
  *   inaczej kara 5 kart. AI zgłasza zawsze.
  * - Jedno rozdanie = partia, bez punktacji.
@@ -47,7 +49,7 @@ export interface MakaoEvent {
 }
 
 export interface MakaoGameState {
-  version: 1;
+  version: 2;
   gameId: string;
   playerCount: number;
   playerNames: string[];
@@ -57,7 +59,7 @@ export interface MakaoGameState {
   hands: Card[][];
   drawPile: Card[];
   discard: Card[];
-  /** Tożsamość wierzchniej karty stosu (Joker → wybrana ranga). */
+  /** Tożsamość wierzchniej karty stosu (Joker → skopiowana karta). */
   topRank: Rank;
   topSuit: Suit;
   /** Kolor wymuszony przez Asa / Jokera-Asa (do następnego Asa). */
@@ -76,6 +78,12 @@ export interface MakaoGameState {
   eventId: number;
 }
 
+/** Wybory efektu pojedynczej karty (kolor po Asie, ranga po Walecie). */
+export interface MakaoPlayChoices {
+  suit?: Suit;
+  rank?: Rank;
+}
+
 export type MakaoAction =
   | {
       type: "PLAY";
@@ -85,10 +93,14 @@ export type MakaoAction =
       suit?: Suit;
       /** Żądana ranga po Walecie / Jokerze-Walecie. */
       rank?: Rank;
-      /** Tożsamość Jokera: ranga. */
-      jokerRank?: Rank;
-      /** Tożsamość Jokera: kolor. */
-      jokerSuit?: Suit;
+    }
+  | {
+      /** Kilka kart tej samej rangi w jednym ruchu (atomowo). */
+      type: "PLAY_MULTIPLE";
+      player: number;
+      cardIds: string[];
+      /** Wybory efektów kolejnych kart (indeks zgodny z cardIds). */
+      choices?: MakaoPlayChoices[];
     }
   | { type: "DRAW"; player: number }
   | { type: "DECLARE_MAKAO"; player: number }
@@ -244,7 +256,7 @@ function dealMakao(
   }
   const top = discard[discard.length - 1] ?? { id: "spades-9", suit: "spades", rank: "9" };
   const state: MakaoGameState = {
-    version: 1,
+    version: 2,
     gameId: "makao",
     playerCount,
     playerNames: [...playerNames],
@@ -310,7 +322,37 @@ export function makaoRequiredSuit(state: MakaoGameState): Suit {
   return state.activeSuit ?? state.topSuit;
 }
 
-/** Czy kartę można w ogóle wyłożyć (Joker zawsze, z ograniczeniami efektów). */
+/**
+ * Tożsamość karty w momencie zagrania: Joker kopiuje wierzch stosu
+ * (rangę, kolor i funkcję), zwykła karta ma własne oznaczenia.
+ */
+export function makaoCardIdentity(
+  state: MakaoGameState,
+  card: Card,
+): { rank: Rank; suit: Suit } {
+  if (card.rank === "Joker") {
+    return { rank: state.topRank, suit: state.topSuit };
+  }
+  return { rank: card.rank, suit: card.suit };
+}
+
+/**
+ * Czy kartę o tej randze i kolorze wolno położyć na obecny stos.
+ * Kara doboru i żądanie rangi mają własne reguły. Poza nimi obowiązuje
+ * kolor obowiązujący albo ta sama ranga — dla Waleta i Asa oznacza to
+ * wyłącznie ten sam kolor lub drugą figurę (żadnej innej rangi).
+ */
+function identityPlayable(
+  state: MakaoGameState,
+  rank: Rank,
+  suit: Suit,
+): boolean {
+  if (state.drawPenalty > 0) return isMakaoPenaltyCard(rank, suit);
+  if (state.requestedRank) return rank === state.requestedRank || rank === "J";
+  return suit === makaoRequiredSuit(state) || rank === state.topRank;
+}
+
+/** Czy kartę można w ogóle wyłożyć (Joker jako kopia wierzchu stosu). */
 export function makaoCardPlayable(
   state: MakaoGameState,
   player: number,
@@ -318,21 +360,8 @@ export function makaoCardPlayable(
 ): boolean {
   if (state.phase !== "playing" || state.turn !== player) return false;
   if (!isPlayer(state, player)) return false;
-  if (state.drawPenalty > 0) {
-    return card.rank === "Joker" || isMakaoPenaltyCard(card.rank, card.suit);
-  }
-  if (state.requestedRank) {
-    return (
-      card.rank === "Joker" ||
-      card.rank === state.requestedRank ||
-      card.rank === "J"
-    );
-  }
-  return (
-    card.rank === "Joker" ||
-    card.suit === makaoRequiredSuit(state) ||
-    card.rank === state.topRank
-  );
+  const identity = makaoCardIdentity(state, card);
+  return identityPlayable(state, identity.rank, identity.suit);
 }
 
 /** Legalne karty ręki gracza (do podświetlenia w UI). */
@@ -351,8 +380,6 @@ export function makaoCanPlay(state: MakaoGameState, player: number): boolean {
 }
 
 export interface MakaoChoice {
-  /** Joker wymaga wyboru tożsamości (ranga + kolor). */
-  joker: boolean;
   /** Wybór obowiązującego koloru (As / Joker-As). */
   suit: boolean;
   /** Wybór żądanej rangi (Walet / Joker-Walet). */
@@ -361,88 +388,90 @@ export interface MakaoChoice {
 
 /** Jakie wybory trzeba zebrać przed zagraniem tej karty. */
 export function makaoNeedsChoice(
-  _state: MakaoGameState,
+  state: MakaoGameState,
   card: Card,
 ): MakaoChoice {
-  if (card.rank === "Joker") {
-    return { joker: true, suit: false, rank: false };
-  }
-  return {
-    joker: false,
-    suit: card.rank === "A",
-    rank: card.rank === "J",
-  };
+  const { rank } = makaoCardIdentity(state, card);
+  return { suit: rank === "A", rank: rank === "J" };
 }
 
-/** Dopuszczalne rangi tożsamości Jokera w obecnym stanie. */
-export function makaoJokerRanks(
-  state: MakaoGameState,
-): Rank[] {
-  if (state.drawPenalty > 0) return ["2", "3", "K"];
-  if (state.requestedRank) {
-    return state.requestedRank === "J"
-      ? ["J"]
-      : MAKAO_RANKS.filter((rank) => rank === state.requestedRank || rank === "J");
-  }
-  return [...MAKAO_RANKS];
+interface MakaoIdentity {
+  card: Card;
+  rank: Rank;
+  suit: Suit;
 }
 
-/** Czy kolor tożsamości Jokera jest dopuszczalny (K♥ tylko w karze). */
-export function makaoJokerSuitAllowed(
-  state: MakaoGameState,
-  rank: Rank,
-  suit: Suit,
-): boolean {
-  if (state.drawPenalty > 0) {
-    if (rank === "K") return suit === "hearts";
-    return rank === "2" || rank === "3";
-  }
-  return true;
+export interface MakaoSequence {
+  state: MakaoGameState;
+  choices: MakaoPlayChoices[];
 }
 
 /**
- * Tożsamość karty po zagraniu: dla Jokera wybrana ranga i kolor,
- * dla zwykłej karty jej własne oznaczenia.
+ * Sprawdza i wykonuje całą sekwencję kart jednego ruchu na kopii stanu.
+ * Zwraca null, jeśli choć jedna karta jest nielegalna — ruch jest atomowy.
+ * Kolejne karty muszą mieć rangę pierwszej zagranej (Joker się nie liczy).
  */
-function playIdentity(
-  state: MakaoGameState,
-  action: Extract<MakaoAction, { type: "PLAY" }>,
-): { card: Card; rank: Rank; suit: Suit } | null {
-  const hand = state.hands[action.player] ?? [];
-  const card = hand.find((candidate) => candidate.id === action.cardId);
-  if (!card) return null;
-  if (card.rank !== "Joker") {
-    return { card, rank: card.rank, suit: card.suit };
+export function simulateMakaoSequence(
+  previous: MakaoGameState,
+  player: number,
+  cardIds: unknown,
+  choices: (MakaoPlayChoices | undefined)[] = [],
+): MakaoSequence | null {
+  if (previous.phase !== "playing" || previous.turn !== player) return null;
+  if (!isPlayer(previous, player)) return null;
+  if (!Array.isArray(cardIds) || cardIds.length === 0) return null;
+  if (cardIds.length > MAKAO_HAND_SIZE * 2) return null;
+  if (!cardIds.every((id): id is string => typeof id === "string")) return null;
+  if (new Set(cardIds).size !== cardIds.length) return null;
+
+  const state = structuredClone(previous);
+  let sequenceRank: Rank | null = null;
+  const applied: MakaoPlayChoices[] = [];
+
+  for (let index = 0; index < cardIds.length; index += 1) {
+    const card = state.hands[player].find(
+      (candidate) => candidate.id === cardIds[index],
+    );
+    if (!card) return null;
+    const identity = makaoCardIdentity(state, card);
+    if (!identityPlayable(state, identity.rank, identity.suit)) return null;
+    if (
+      sequenceRank !== null &&
+      card.rank !== "Joker" &&
+      card.rank !== sequenceRank
+    ) {
+      return null;
+    }
+    if (sequenceRank === null) {
+      sequenceRank = card.rank === "Joker" ? identity.rank : card.rank;
+    }
+    const requested = choices[index] ?? {};
+    const choice: MakaoPlayChoices = {};
+    if (identity.rank === "A") {
+      choice.suit = SUITS.includes(requested.suit as Suit)
+        ? (requested.suit as Suit)
+        : identity.suit;
+    }
+    if (identity.rank === "J") {
+      choice.rank = MAKAO_RANKS.includes(requested.rank as Rank)
+        ? (requested.rank as Rank)
+        : "A";
+    }
+    applyPlayToState(state, player, { card, ...identity }, choice);
+    applied.push(choice);
   }
-  if (!action.jokerRank || !action.jokerSuit) return null;
-  if (!MAKAO_RANKS.includes(action.jokerRank)) return null;
-  if (!makaoJokerSuitAllowed(state, action.jokerRank, action.jokerSuit)) {
-    return null;
-  }
-  return { card, rank: action.jokerRank, suit: action.jokerSuit };
+  return { state, choices: applied };
 }
 
-function validatePlay(
+/** Czy kartę można dołożyć jako kolejną w wybranej sekwencji. */
+export function makaoCanExtendSequence(
   state: MakaoGameState,
-  action: Extract<MakaoAction, { type: "PLAY" }>,
-): { card: Card; rank: Rank; suit: Suit } | null {
-  if (!isPlayer(state, action.player) || state.turn !== action.player) {
-    return null;
-  }
-  const identity = playIdentity(state, action);
-  if (!identity) return null;
-  const { rank, suit } = identity;
-
-  if (state.drawPenalty > 0) {
-    return isMakaoPenaltyCard(rank, suit) ? identity : null;
-  }
-  if (state.requestedRank) {
-    return rank === state.requestedRank || rank === "J" ? identity : null;
-  }
-  if (rank === "Joker") return null;
-  return suit === makaoRequiredSuit(state) || rank === state.topRank
-    ? identity
-    : null;
+  player: number,
+  cardIds: string[],
+  card: Card,
+): boolean {
+  if (cardIds.includes(card.id)) return false;
+  return simulateMakaoSequence(state, player, [...cardIds, card.id]) !== null;
 }
 
 function refillDrawPile(state: MakaoGameState, random: () => number): boolean {
@@ -521,14 +550,17 @@ function finishIfWinner(state: MakaoGameState, player: number) {
   return true;
 }
 
-function applyPlay(
+/**
+ * Wykłada pojedynczą kartę na stos i wykonuje jej efekt, bez zmiany tury.
+ * Przy wielokrotnym zagraniu wołane w pętli, po jednej karcie.
+ */
+function applyPlayToState(
   state: MakaoGameState,
-  action: Extract<MakaoAction, { type: "PLAY" }>,
-  identity: { card: Card; rank: Rank; suit: Suit },
-  random: () => number,
-): MakaoGameState {
+  player: number,
+  identity: MakaoIdentity,
+  choice: MakaoPlayChoices,
+) {
   const { card, rank, suit } = identity;
-  const player = action.player;
   state.hands[player] = state.hands[player].filter(
     (candidate) => candidate.id !== card.id,
   );
@@ -559,7 +591,7 @@ function applyPlay(
     state.requestedRank = null;
     addEvent(state, "Czwórka — następny gracz pauzuje.", "info");
   } else if (rank === "J") {
-    const requested = action.rank ?? "A";
+    const requested = choice.rank ?? "A";
     state.requestedRank = requested;
     state.activeSuit = null;
     addEvent(
@@ -568,7 +600,7 @@ function applyPlay(
       "info",
     );
   } else if (rank === "A") {
-    const suitChoice = action.suit ?? suit;
+    const suitChoice = choice.suit ?? suit;
     state.activeSuit = suitChoice;
     state.requestedRank = null;
     addEvent(
@@ -579,7 +611,17 @@ function applyPlay(
   } else {
     state.requestedRank = null;
   }
+}
 
+/**
+ * Koniec ruchu: zgłoszenie „Makao!" przez AI, wygrana albo kolej następnego
+ * gracza. Wołane raz, po wszystkich kartach ruchu.
+ */
+function finishPlay(
+  state: MakaoGameState,
+  player: number,
+  random: () => number,
+): MakaoGameState {
   // AI zawsze zgłasza „Makao!" (kara dotyczy tylko człowieka).
   if (
     state.playerTypes[player] === "ai" &&
@@ -612,24 +654,39 @@ export function makaoReducer(
   }
   if (previous.phase !== "playing") return previous;
   if (!isPlayer(previous, action.player)) return previous;
+
+  // „Makao!" wolno zgłosić także po zakończeniu ruchu (przy ostatniej karcie).
+  if (action.type === "DECLARE_MAKAO") {
+    if (previous.hands[action.player].length !== 1) return previous;
+    if (previous.makaoDeclared[action.player]) return previous;
+    const declared: MakaoGameState = structuredClone(previous);
+    declared.makaoDeclared[action.player] = true;
+    addEvent(declared, `${declared.playerNames[action.player]}: Makao!`, "info");
+    return declared;
+  }
+
   if (previous.turn !== action.player) return previous;
 
-  const state: MakaoGameState = structuredClone(previous);
-
-  if (action.type === "DECLARE_MAKAO") {
-    if (state.hands[action.player].length !== 1) return previous;
-    if (state.makaoDeclared[action.player]) return previous;
-    state.makaoDeclared[action.player] = true;
-    addEvent(state, `${state.playerNames[action.player]}: Makao!`, "info");
-    return state;
-  }
-
-  if (action.type === "PLAY") {
-    const identity = validatePlay(state, action);
-    if (!identity) return previous;
+  if (action.type === "PLAY" || action.type === "PLAY_MULTIPLE") {
+    const cardIds =
+      action.type === "PLAY" ? [action.cardId] : action.cardIds;
+    const choices: (MakaoPlayChoices | undefined)[] =
+      action.type === "PLAY"
+        ? [{ suit: action.suit, rank: action.rank }]
+        : (action.choices ?? []);
+    const sequence = simulateMakaoSequence(
+      previous,
+      action.player,
+      cardIds,
+      choices,
+    );
+    if (!sequence) return previous;
+    const state = sequence.state;
     state.makaoDeclared[action.player] = false;
-    return applyPlay(state, action, identity, random);
+    return finishPlay(state, action.player, random);
   }
+
+  const state: MakaoGameState = structuredClone(previous);
 
   // DRAW — cała pula (kara), 2 karty (żądanie) albo 1 karta.
   if (state.drawPenalty > 0) {
@@ -723,65 +780,72 @@ function bestRank(state: MakaoGameState, player: number): Rank {
   return best;
 }
 
+/** Wybór efektu dla pojedynczej karty AI (kolor Asa, ranga Waleta). */
+function aiChoiceForCard(
+  state: MakaoGameState,
+  player: number,
+  card: Card,
+): MakaoPlayChoices {
+  const { rank } = makaoCardIdentity(state, card);
+  const choice: MakaoPlayChoices = {};
+  if (rank === "A") choice.suit = bestSuit(state, player);
+  if (rank === "J") choice.rank = bestRank(state, player);
+  return choice;
+}
+
 /** Jedno konkretne zagranie AI dla karty — z wyborami efektów. */
 function actionForCard(
   state: MakaoGameState,
   player: number,
   card: Card,
 ): Extract<MakaoAction, { type: "PLAY" }> | null {
-  const base = { type: "PLAY" as const, player, cardId: card.id };
-  if (card.rank !== "Joker") {
-    const action: Extract<MakaoAction, { type: "PLAY" }> = { ...base };
-    if (card.rank === "A") action.suit = bestSuit(state, player);
-    if (card.rank === "J") action.rank = bestRank(state, player);
-    return validatePlay(state, action) ? action : null;
+  const action: Extract<MakaoAction, { type: "PLAY" }> = {
+    type: "PLAY",
+    player,
+    cardId: card.id,
+  };
+  const choice = aiChoiceForCard(state, player, card);
+  if (choice.suit) action.suit = choice.suit;
+  if (choice.rank) action.rank = choice.rank;
+  return simulateMakaoSequence(state, player, [card.id], [choice])
+    ? action
+    : null;
+}
+
+/**
+ * AI dokłada wszystkie legalne karty tej samej rangi jednym ruchem.
+ * Zwraca null, gdy sekwencja nie jest możliwa albo jest krótsza niż 2 karty.
+ */
+function aiSequenceAction(
+  state: MakaoGameState,
+  player: number,
+): Extract<MakaoAction, { type: "PLAY_MULTIPLE" }> | null {
+  const hand = state.hands[player] ?? [];
+  const first = hand.find((card) => actionForCard(state, player, card));
+  if (!first || first.rank === "Joker") return null;
+  const candidates = hand.filter((card) => card.rank === first.rank);
+  if (candidates.length < 2) return null;
+
+  const choices = candidates.map((card) => aiChoiceForCard(state, player, card));
+  const accepted: string[] = [];
+  for (let index = 0; index < candidates.length; index += 1) {
+    const attempt = [...accepted, candidates[index].id];
+    const simulated = simulateMakaoSequence(
+      state,
+      player,
+      attempt,
+      choices.slice(0, attempt.length),
+    );
+    if (!simulated) break;
+    accepted.push(candidates[index].id);
   }
-  const suit = bestSuit(state, player);
-  if (state.drawPenalty > 0) {
-    for (const rank of ["2", "3", "K"] as Rank[]) {
-      const jokerSuit: Suit = rank === "K" ? "hearts" : suit;
-      const action: Extract<MakaoAction, { type: "PLAY" }> = {
-        ...base,
-        jokerRank: rank,
-        jokerSuit,
-      };
-      if (validatePlay(state, action)) return action;
-    }
-    return null;
-  }
-  if (state.requestedRank) {
-    const ranks: Rank[] =
-      state.requestedRank === "J"
-        ? ["J"]
-        : [state.requestedRank, "J"];
-    for (const rank of ranks) {
-      const action: Extract<MakaoAction, { type: "PLAY" }> = {
-        ...base,
-        jokerRank: rank,
-        jokerSuit: suit,
-      };
-      if (rank === "J") action.rank = bestRank(state, player);
-      if (validatePlay(state, action)) return action;
-    }
-    return null;
-  }
-  const options: { rank: Rank; suit: Suit; rankChoice?: Rank; suitChoice?: Suit }[] = [
-    { rank: state.topRank, suit: state.topSuit },
-    { rank: "A", suit, suitChoice: suit },
-    { rank: "J", suit, rankChoice: bestRank(state, player) },
-    { rank: "4", suit },
-  ];
-  for (const option of options) {
-    const action: Extract<MakaoAction, { type: "PLAY" }> = {
-      ...base,
-      jokerRank: option.rank,
-      jokerSuit: option.suit,
-    };
-    if (option.suitChoice) action.suit = option.suitChoice;
-    if (option.rankChoice) action.rank = option.rankChoice;
-    if (validatePlay(state, action)) return action;
-  }
-  return null;
+  if (accepted.length < 2) return null;
+  return {
+    type: "PLAY_MULTIPLE",
+    player,
+    cardIds: accepted,
+    choices: choices.slice(0, accepted.length),
+  };
 }
 
 /** Wszystkie sensowne legalne akcje gracza (UI/testy/AI). */
@@ -789,13 +853,15 @@ export function makaoLegalActions(
   state: MakaoGameState,
   player: number,
 ): MakaoAction[] {
-  if (state.phase !== "playing" || state.turn !== player) return [];
+  if (state.phase !== "playing" || !isPlayer(state, player)) return [];
   const actions: MakaoAction[] = [];
-  for (const card of makaoLegalCards(state, player)) {
-    const action = actionForCard(state, player, card);
-    if (action) actions.push(action);
+  if (state.turn === player) {
+    for (const card of makaoLegalCards(state, player)) {
+      const action = actionForCard(state, player, card);
+      if (action) actions.push(action);
+    }
+    actions.push({ type: "DRAW", player });
   }
-  actions.push({ type: "DRAW", player });
   if (state.hands[player].length === 1 && !state.makaoDeclared[player]) {
     actions.push({ type: "DECLARE_MAKAO", player });
   }
@@ -808,9 +874,7 @@ function playScore(action: MakaoAction, state: MakaoGameState): number {
     (candidate) => candidate.id === action.cardId,
   );
   if (!card) return 0;
-  const rank = card.rank === "Joker" ? action.jokerRank : card.rank;
-  const suit = card.rank === "Joker" ? action.jokerSuit : card.suit;
-  if (!rank || !suit) return 0;
+  const { rank, suit } = makaoCardIdentity(state, card);
   let score = 0;
   if (isMakaoPenaltyCard(rank, suit)) score += 4;
   if (rank === "4") score += 3;
@@ -838,12 +902,14 @@ export function chooseMakaoAIAction(
   if (level === "easy") {
     return options[Math.floor(random() * options.length)];
   }
-  const scored = options
-    .map((action) => ({ action, score: playScore(action, state) }))
-    .sort((a, b) => b.score - a.score);
   if (level === "medium" && random() < 0.2) {
     return options[Math.floor(random() * options.length)];
   }
+  const sequence = aiSequenceAction(state, player);
+  if (sequence) return sequence;
+  const scored = options
+    .map((action) => ({ action, score: playScore(action, state) }))
+    .sort((a, b) => b.score - a.score);
   return scored[0].action;
 }
 

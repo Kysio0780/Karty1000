@@ -16,7 +16,10 @@ import {
   type MakaoAction,
   type MakaoGameState,
 } from "../makao/makao";
+import { isMakaoGameState } from "../makao/storage";
+import { sanitizeName } from "../utils/names";
 import { createHostRoom, joinHostRoom, type PeerRoom } from "./peerRoom";
+import { decompressSignalSafe, MAX_SDP_LENGTH, isSdpPayload } from "./transport";
 
 /** Komunikaty sygnalizacyjne ręcznego fallbacku (do skopiowania / QR). */
 export type MakaoSignal =
@@ -40,25 +43,18 @@ export function compressMakaoSignal(message: MakaoSignal): string {
 }
 
 export function decompressMakaoSignal(payload: string): MakaoSignal | null {
-  try {
-    const compressed = Uint8Array.from(atob(payload.trim()), (c) =>
-      c.charCodeAt(0),
-    );
-    const parsed: unknown = JSON.parse(
-      pako.inflate(compressed, { toText: true }),
-    );
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      ((parsed as MakaoSignal).type === "offer" ||
-        (parsed as MakaoSignal).type === "answer")
-    ) {
-      return parsed as MakaoSignal;
-    }
-    return null;
-  } catch {
-    return null;
+  const parsed = decompressSignalSafe<MakaoSignal>(payload);
+  if (
+    parsed !== null &&
+    typeof parsed === "object" &&
+    (parsed.type === "offer" || parsed.type === "answer") &&
+    typeof parsed.sdp === "string" &&
+    parsed.sdp.length > 0 &&
+    parsed.sdp.length <= MAX_SDP_LENGTH
+  ) {
+    return { ...parsed, playerName: sanitizeName(parsed.playerName, "Gracz") };
   }
+  return null;
 }
 
 /**
@@ -207,41 +203,56 @@ export function createMakaoProtocol(
       }
     },
     message(raw: unknown) {
-      let message: MakaoChannelMessage;
-      if (typeof raw === "string") {
-        try {
-          message = JSON.parse(raw) as MakaoChannelMessage;
-        } catch {
+      try {
+        let message: MakaoChannelMessage;
+        if (typeof raw === "string") {
+          try {
+            message = JSON.parse(raw) as MakaoChannelMessage;
+          } catch {
+            return;
+          }
+        } else if (raw && typeof raw === "object") {
+          message = raw as MakaoChannelMessage;
+        } else {
           return;
         }
-      } else if (raw && typeof raw === "object") {
-        message = raw as MakaoChannelMessage;
-      } else {
-        return;
-      }
-      if (message.type === "hello" && isHost) {
-        config.onClientName?.(message.playerName);
-        const state = getState();
-        const names = state
-          ? state.playerNames.map((name, index) =>
-              index === remoteSeat ? message.playerName : name,
-            )
-          : [];
-        send({ type: "player-assign", playerId: remoteSeat, playerNames: names });
-        if (state) send({ type: "game-start", state });
-        return;
-      }
-      if (message.type === "player-assign") {
-        assignedSeat = message.playerId;
-        remoteSeat = message.playerId;
-        config.onPlayerAssigned?.(message.playerId, message.playerNames);
-      } else if (message.type === "game-start") {
-        config.onGameStart?.(message.state);
-      } else if (message.type === "state-update") {
-        config.onRemoteState(message.state);
-      } else if (message.type === "action" && isHost) {
-        if (!ownsMakaoAction(message.action, message.fromPlayer)) return;
-        applyHostAction(message.action);
+        if (!message || typeof message.type !== "string") return;
+
+        if (message.type === "hello" && isHost) {
+          const clientName = sanitizeName(message.playerName, "Gość");
+          config.onClientName?.(clientName);
+          const state = getState();
+          const names = state
+            ? state.playerNames.map((name, index) =>
+                index === remoteSeat ? clientName : name,
+              )
+            : [];
+          send({ type: "player-assign", playerId: remoteSeat, playerNames: names });
+          if (state) send({ type: "game-start", state });
+          return;
+        }
+        if (message.type === "player-assign") {
+          assignedSeat = message.playerId;
+          remoteSeat = message.playerId;
+          config.onPlayerAssigned?.(message.playerId, message.playerNames);
+        } else if (message.type === "game-start") {
+          if (!isMakaoGameState(message.state)) {
+            console.warn("Odrzucono nieprawidłowy stan startowy Makao od drugiego gracza.");
+            return;
+          }
+          config.onGameStart?.(message.state);
+        } else if (message.type === "state-update") {
+          if (!isMakaoGameState(message.state)) {
+            console.warn("Odrzucono nieprawidłową aktualizację stanu Makao od drugiego gracza.");
+            return;
+          }
+          config.onRemoteState(message.state);
+        } else if (message.type === "action" && isHost) {
+          if (!ownsMakaoAction(message.action, message.fromPlayer)) return;
+          applyHostAction(message.action);
+        }
+      } catch (error) {
+        console.warn("Nieobsłużona wiadomość sieciowa Makao:", error);
       }
     },
     close() {
@@ -295,6 +306,7 @@ export function createMakaoPeerLink(
     onData: (data: unknown) => protocol.message(data),
     onClose: () => protocol.close(),
     onError: (message: string) => config.onError(message),
+    isSessionBusy: () => config.getState() !== null,
   };
   const room: PeerRoom = config.isHost
     ? createHostRoom(handlers)
@@ -373,6 +385,7 @@ export function createMakaoLink(config: MakaoLinkConfig): MakaoLink {
       });
     },
     async handleOffer(sdp: string) {
+      if (!isSdpPayload(sdp)) throw new Error("Nieprawidłowy SDP");
       const conn = await createConnection();
       await conn.setRemoteDescription({ type: "offer", sdp });
       const answer = await conn.createAnswer();
@@ -385,6 +398,7 @@ export function createMakaoLink(config: MakaoLinkConfig): MakaoLink {
       });
     },
     async handleAnswer(sdp: string) {
+      if (!isSdpPayload(sdp)) throw new Error("Nieprawidłowy SDP");
       if (pc) await pc.setRemoteDescription({ type: "answer", sdp });
     },
     destroy() {

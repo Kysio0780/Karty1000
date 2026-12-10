@@ -25,9 +25,8 @@ import Modal from "../components/Modal";
 import SuitIcon from "../components/SuitIcon";
 import {
   chooseMakaoAIAction,
+  makaoCanExtendSequence,
   makaoDrawCount,
-  makaoJokerRanks,
-  makaoJokerSuitAllowed,
   makaoLegalCards,
   makaoNeedsChoice,
   makaoReducer,
@@ -35,6 +34,7 @@ import {
   MAKAO_RANKS,
   type MakaoAction,
   type MakaoGameState,
+  type MakaoPlayChoices,
 } from "./makao";
 import { loadMakaoGame, saveMakaoGame } from "./storage";
 
@@ -51,17 +51,39 @@ export interface MakaoTableLink {
 
 interface PendingPlay {
   card: Card;
-  jokerRank?: Rank;
-  jokerSuit?: Suit;
+  /** Kolor po Asie / Jokerze-Asie. */
+  suit?: Suit;
+  /** Żądana ranga po Walecie / Jokerze-Walecie. */
+  rank?: Rank;
+}
+
+/** Otwarty wybór efektu (kolor Asa albo ranga Waleta). */
+interface PendingChoice {
+  card: Card;
   suit?: Suit;
   rank?: Rank;
-  stage: "joker" | "suit" | "rank";
+  stage: "suit" | "rank";
 }
 
 function seatTypeLabel(type: string, difficulty: AIDifficulty): string {
   if (type === "human") return "Ty";
   if (type === "remote") return "Wi-Fi";
   return `AI · ${AI_DIFFICULTY_LABELS[difficulty]}`;
+}
+
+function MakaoHiddenHand({ count }: { count: number }) {
+  return (
+    <div
+      className="hidden-hand makao-hidden-hand"
+      aria-label={`${count} zakrytych kart`}
+    >
+      {Array.from({ length: count }, (_, index) => (
+        <span className="hidden-card" key={index}>
+          <CardBack />
+        </span>
+      ))}
+    </div>
+  );
 }
 
 function MakaoOpponent({
@@ -82,16 +104,19 @@ function MakaoOpponent({
       className={`makao-opponent ${active ? "is-active" : ""}`}
       aria-label={`${name}: ${cards} kart, ${seatTypeLabel(type, difficulty)}`}
     >
-      <span className="avatar avatar-small avatar-1">
-        {type === "remote" ? <Wifi size={16} /> : <Crown size={16} />}
-      </span>
-      <div className="player-seat-copy">
-        <strong>{name}</strong>
-        <small>{seatTypeLabel(type, difficulty)}</small>
+      <div className="makao-opponent-head">
+        <span className="avatar avatar-small avatar-1">
+          {type === "remote" ? <Wifi size={16} /> : <Crown size={16} />}
+        </span>
+        <div className="player-seat-copy">
+          <strong>{name}</strong>
+          <small>{seatTypeLabel(type, difficulty)}</small>
+        </div>
+        <span className="seat-score" title="Liczba kart">
+          {cards}
+        </span>
       </div>
-      <span className="seat-score" title="Liczba kart">
-        {cards}
-      </span>
+      <MakaoHiddenHand count={cards} />
     </section>
   );
 }
@@ -138,7 +163,9 @@ export default function MakaoTable({
     [link],
   );
   const humanSeat = link ? link.localSeat : 0;
-  const [pending, setPending] = useState<PendingPlay | null>(null);
+  /** Karty wybrane w tym ruchu — sekwencja wysyłana jednym zagraniem. */
+  const [pendingPlays, setPendingPlays] = useState<PendingPlay[]>([]);
+  const [choice, setChoice] = useState<PendingChoice | null>(null);
   const [saved, setSaved] = useState(true);
 
   useEffect(() => {
@@ -168,7 +195,8 @@ export default function MakaoTable({
   }, [state, speed, link, dispatch]);
 
   useEffect(() => {
-    setPending(null);
+    setPendingPlays([]);
+    setChoice(null);
   }, [state.turn, state.phase]);
 
   const myTurn =
@@ -180,15 +208,20 @@ export default function MakaoTable({
       link.connected ||
       state.playerTypes[humanSeat] === "human");
   const myHand = state.hands[humanSeat] ?? [];
-  const legalIds = useMemo(
-    () =>
-      new Set(
-        (myTurn ? makaoLegalCards(state, humanSeat) : []).map(
-          (card) => card.id,
-        ),
-      ),
-    [state, myTurn, humanSeat],
+  const pendingIds = useMemo(
+    () => pendingPlays.map((play) => play.card.id),
+    [pendingPlays],
   );
+  const legalIds = useMemo(() => {
+    if (!myTurn) return new Set<string>();
+    const cards =
+      pendingIds.length === 0
+        ? makaoLegalCards(state, humanSeat)
+        : myHand.filter((card) =>
+            makaoCanExtendSequence(state, humanSeat, pendingIds, card),
+          );
+    return new Set(cards.map((card) => card.id));
+  }, [state, myTurn, humanSeat, myHand, pendingIds]);
   const topCard = state.discard[state.discard.length - 1];
   const drawCount = makaoDrawCount(state);
   const requiredSuit = makaoRequiredSuit(state);
@@ -198,80 +231,83 @@ export default function MakaoTable({
   const declared = state.makaoDeclared[humanSeat];
   const gameOver = state.phase === "gameOver";
 
-  function submitPlay(play: PendingPlay) {
-    const action: MakaoAction = {
-      type: "PLAY",
-      player: humanSeat,
-      cardId: play.card.id,
-    };
-    if (play.jokerRank) action.jokerRank = play.jokerRank;
-    if (play.jokerSuit) action.jokerSuit = play.jokerSuit;
-    if (play.suit) action.suit = play.suit;
-    if (play.rank) action.rank = play.rank;
-    dispatch(action);
-    setPending(null);
+  function submitSequence(plays: PendingPlay[]) {
+    if (!plays.length) return;
+    const cardIds = plays.map((play) => play.card.id);
+    if (plays.length === 1) {
+      const action: MakaoAction = {
+        type: "PLAY",
+        player: humanSeat,
+        cardId: cardIds[0],
+      };
+      if (plays[0].suit) action.suit = plays[0].suit;
+      if (plays[0].rank) action.rank = plays[0].rank;
+      dispatch(action);
+    } else {
+      const choices = plays.map((play) => {
+        const step: MakaoPlayChoices = {};
+        if (play.suit) step.suit = play.suit;
+        if (play.rank) step.rank = play.rank;
+        return step;
+      });
+      dispatch({ type: "PLAY_MULTIPLE", player: humanSeat, cardIds, choices });
+    }
+    setPendingPlays([]);
+    setChoice(null);
+  }
+
+  /** Czy po wybranych kartach da się dołożyć jeszcze kartę w tym ruchu. */
+  function canExtend(plays: PendingPlay[]): boolean {
+    const ids = plays.map((play) => play.card.id);
+    return myHand.some(
+      (card) =>
+        !ids.includes(card.id) &&
+        makaoCanExtendSequence(state, humanSeat, ids, card),
+    );
+  }
+
+  function addPlay(play: PendingPlay) {
+    const next = [...pendingPlays, play];
+    setPendingPlays(next);
+    // Jedna oczywista karta bez możliwej kontynuacji = od razu zagranie.
+    if (!canExtend(next)) submitSequence(next);
   }
 
   function onCardClick(card: Card) {
     if (!myTurn) return;
-    if (!legalIds.has(card.id)) return;
-    const needs = makaoNeedsChoice(state, card);
-    if (needs.joker) {
-      const ranks = makaoJokerRanks(state);
-      const jokerRank = ranks[0] ?? "A";
-      const jokerSuit: Suit =
-        state.drawPenalty > 0 && jokerRank === "K" ? "hearts" : "spades";
-      setPending({ card, jokerRank, jokerSuit, stage: "joker" });
+    if (pendingIds.includes(card.id)) {
+      setPendingPlays((plays) =>
+        plays.filter((play) => play.card.id !== card.id),
+      );
       return;
     }
+    if (!legalIds.has(card.id)) return;
+    const needs = makaoNeedsChoice(state, card);
     if (needs.suit) {
-      setPending({ card, stage: "suit" });
+      setChoice({ card, stage: "suit", suit: makaoRequiredSuit(state) });
       return;
     }
     if (needs.rank) {
-      setPending({ card, stage: "rank" });
+      setChoice({ card, stage: "rank" });
       return;
     }
-    submitPlay({ card, stage: "suit" });
+    addPlay({ card });
   }
 
-  function confirmPending() {
-    if (!pending) return;
-    if (pending.jokerRank) {
-      if (pending.jokerRank === "A") {
-        if (!pending.suit) {
-          setPending({ ...pending, stage: "suit" });
-          return;
-        }
-      }
-      if (pending.jokerRank === "J") {
-        if (!pending.rank) {
-          setPending({ ...pending, stage: "rank" });
-          return;
-        }
-      }
-    }
-    submitPlay(pending);
+  function confirmChoice() {
+    if (!choice) return;
+    const play: PendingPlay = { card: choice.card };
+    if (choice.suit) play.suit = choice.suit;
+    if (choice.rank) play.rank = choice.rank;
+    setChoice(null);
+    addPlay(play);
   }
 
-  const pendingNotice = pending
-    ? pending.stage === "joker"
-      ? "Wybierz tożsamość Jokera (rangę i kolor)."
-      : pending.stage === "suit"
-        ? "Wybierz kolor obowiązujący kolejnych graczy."
-        : "Wybierz rangę, której żądasz od następnego gracza."
+  const choiceNotice = choice
+    ? choice.stage === "suit"
+      ? "Wybierz kolor obowiązujący kolejnych graczy."
+      : "Wybierz rangę, której żądasz od następnego gracza."
     : "";
-
-  const jokerRanks = pending?.jokerRank
-    ? makaoJokerRanks(state)
-    : [];
-  const jokerSuits: Suit[] = pending
-    ? (["spades", "hearts", "clubs", "diamonds"] as Suit[]).filter((suit) =>
-        pending.jokerRank
-          ? makaoJokerSuitAllowed(state, pending.jokerRank, suit)
-          : true,
-      )
-    : [];
 
   const resultTitle =
     gameOver && state.winner !== null
@@ -350,7 +386,7 @@ export default function MakaoTable({
             )}
           </div>
 
-          <div className="makao-opponents">
+          <div className={`makao-opponents count-${opponents.length}`}>
             {opponents.map((seat) => (
               <MakaoOpponent
                 key={seat}
@@ -411,8 +447,12 @@ export default function MakaoTable({
                 index={index}
                 total={myHand.length}
                 interactive={myTurn}
-                disabled={myTurn && !legalIds.has(card.id)}
-                selected={false}
+                disabled={
+                  myTurn &&
+                  !legalIds.has(card.id) &&
+                  !pendingIds.includes(card.id)
+                }
+                selected={pendingIds.includes(card.id)}
                 onClick={() => onCardClick(card)}
               />
             ))}
@@ -451,7 +491,7 @@ export default function MakaoTable({
             </button>
             <button
               className={`button ${declared ? "button-outline" : "button-gold"}`}
-              disabled={!myTurn || myHand.length !== 1 || declared}
+              disabled={myHand.length !== 1 || declared}
               onClick={() =>
                 dispatch({ type: "DECLARE_MAKAO", player: humanSeat })
               }
@@ -459,17 +499,36 @@ export default function MakaoTable({
             >
               Makao! <Flag size={15} />
             </button>
-            <button
-              className="button button-gold"
-              disabled={!myTurn || legalIds.size === 0}
-              onClick={() => {
-                const first = myHand.find((card) => legalIds.has(card.id));
-                if (first) onCardClick(first);
-              }}
-              title="Zagraj pierwszą legalną kartę"
-            >
-              Zagraj <ArrowRight size={15} />
-            </button>
+            {pendingPlays.length > 0 ? (
+              <>
+                <button
+                  className="button button-green"
+                  onClick={() => submitSequence(pendingPlays)}
+                  title="Wyłóż wybrane karty jednym ruchem"
+                >
+                  Zatwierdź ruch ({pendingPlays.length}) <Check size={15} />
+                </button>
+                <button
+                  className="button button-outline"
+                  onClick={() => setPendingPlays([])}
+                  title="Wyczyść wybrane karty"
+                >
+                  Anuluj
+                </button>
+              </>
+            ) : (
+              <button
+                className="button button-gold"
+                disabled={!myTurn || legalIds.size === 0}
+                onClick={() => {
+                  const first = myHand.find((card) => legalIds.has(card.id));
+                  if (first) onCardClick(first);
+                }}
+                title="Zagraj pierwszą legalną kartę"
+              >
+                Zagraj <ArrowRight size={15} />
+              </button>
+            )}
           </div>
         </motion.div>
 
@@ -592,85 +651,46 @@ export default function MakaoTable({
           <p>
             Kładź kartę tego samego koloru albo tej samej rangi. 2, 3 i K♥
             nakładają karę doboru, czwórka pauzuje, Walet żąda rangi, As
-            wybiera kolor. Joker przejmuje dowolną kartę. Przy jednej karcie
+            wybiera kolor. Joker kopiuje wierzch stosu. Przy jednej karcie
             zgłoś „Makao!".
           </p>
         </section>
       </aside>
 
-      {pending && (
+      {choice && (
         <Modal
-          title={pendingNotice}
+          title={choiceNotice}
           subtitle="Wybór dotyczy tylko tego zagrania."
-          onClose={() => setPending(null)}
+          onClose={() => setChoice(null)}
         >
-          {pending.stage === "joker" && (
-            <div className="makao-choice-grid" role="radiogroup" aria-label="Ranga Jokera">
-              {jokerRanks.map((rank) => (
-                <button
-                  key={rank}
-                  type="button"
-                  role="radio"
-                  aria-checked={pending.jokerRank === rank}
-                  className={`makao-choice ${pending.jokerRank === rank ? "selected" : ""}`}
-                  onClick={() => {
-                    const suits = (["spades", "hearts", "clubs", "diamonds"] as Suit[]).filter(
-                      (suit) => makaoJokerSuitAllowed(state, rank, suit),
-                    );
-                    setPending({
-                      ...pending,
-                      jokerRank: rank,
-                      jokerSuit: suits.includes(pending.jokerSuit ?? "spades")
-                        ? pending.jokerSuit
-                        : suits[0],
-                    });
-                  }}
-                >
-                  {RANK_NAMES[rank]}
-                </button>
-              ))}
-            </div>
-          )}
-          {(pending.stage === "joker" || pending.stage === "suit") && (
+          {choice.stage === "suit" && (
             <div className="makao-choice-grid" role="radiogroup" aria-label="Kolor">
-              {(pending.stage === "joker" ? jokerSuits : (["spades", "hearts", "clubs", "diamonds"] as Suit[])).map(
-                (suit) => {
-                  const selected =
-                    pending.stage === "joker"
-                      ? pending.jokerSuit === suit
-                      : pending.suit === suit;
-                  return (
-                    <button
-                      key={suit}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      className={`makao-choice ${selected ? "selected" : ""}`}
-                      onClick={() =>
-                        setPending(
-                          pending.stage === "joker"
-                            ? { ...pending, jokerSuit: suit }
-                            : { ...pending, suit },
-                        )
-                      }
-                    >
-                      <SuitIcon suit={suit} size={16} /> {SUIT_NAMES[suit]}
-                    </button>
-                  );
-                },
+              {(["spades", "hearts", "clubs", "diamonds"] as Suit[]).map(
+                (suit) => (
+                  <button
+                    key={suit}
+                    type="button"
+                    role="radio"
+                    aria-checked={choice.suit === suit}
+                    className={`makao-choice ${choice.suit === suit ? "selected" : ""}`}
+                    onClick={() => setChoice({ ...choice, suit })}
+                  >
+                    <SuitIcon suit={suit} size={16} /> {SUIT_NAMES[suit]}
+                  </button>
+                ),
               )}
             </div>
           )}
-          {pending.stage === "rank" && (
+          {choice.stage === "rank" && (
             <div className="makao-choice-grid" role="radiogroup" aria-label="Żądana ranga">
               {MAKAO_RANKS.map((rank) => (
                 <button
                   key={rank}
                   type="button"
                   role="radio"
-                  aria-checked={pending.rank === rank}
-                  className={`makao-choice ${pending.rank === rank ? "selected" : ""}`}
-                  onClick={() => setPending({ ...pending, rank })}
+                  aria-checked={choice.rank === rank}
+                  className={`makao-choice ${choice.rank === rank ? "selected" : ""}`}
+                  onClick={() => setChoice({ ...choice, rank })}
                 >
                   {RANK_NAMES[rank]}
                 </button>
@@ -681,14 +701,14 @@ export default function MakaoTable({
             <button
               type="button"
               className="button button-outline"
-              onClick={() => setPending(null)}
+              onClick={() => setChoice(null)}
             >
               Anuluj
             </button>
             <button
               type="button"
               className="button button-green"
-              onClick={confirmPending}
+              onClick={confirmChoice}
             >
               Zagraj <ArrowRight size={16} />
             </button>

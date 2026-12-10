@@ -22,6 +22,9 @@ export default function Modal({
     ref.current?.focus();
     // Dialogi otwieraj od góry — autoFocus input nie może przewijać .modal.
     if (ref.current) ref.current.scrollTop = 0;
+    const raf = window.requestAnimationFrame(() => {
+      if (ref.current) ref.current.scrollTop = 0;
+    });
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
       if (event.key !== "Tab" || !ref.current) return;
@@ -48,6 +51,7 @@ export default function Modal({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
+      window.cancelAnimationFrame(raf);
       document.removeEventListener("keydown", handleKey);
       document.body.style.overflow = previousOverflow;
       previous?.focus();

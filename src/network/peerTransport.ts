@@ -6,8 +6,10 @@
  * Protokół jest tu powtórzony (transport.ts zostaje nietknięty jako
  * sprawdzony fallback) — przy zmianie protokołu trzeba ruszyć oba miejsca.
  */
-import { chooseAIAction, filterStateForClient, type AIDifficulty, type GameAction, type GameState } from "../game";
+import { chooseAIAction, filterStateForClient, isGameState, type AIDifficulty, type GameAction, type GameState } from "../game";
+import { sanitizeName } from "../utils/names";
 import type { PlayerId, Transport } from "./transport";
+import { ownsTysiacAction } from "./transport";
 import { createHostRoom, joinHostRoom, type PeerRoom } from "./peerRoom";
 
 type Message =
@@ -98,46 +100,77 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
   }
 
   function handleMessage(raw: unknown) {
-    let message: Message;
-    if (typeof raw === "string") {
-      try {
-        message = JSON.parse(raw) as Message;
-      } catch {
+    try {
+      let message: Message;
+      if (typeof raw === "string") {
+        try {
+          message = JSON.parse(raw) as Message;
+        } catch {
+          return;
+        }
+      } else if (raw && typeof raw === "object") {
+        message = raw as Message;
+      } else {
         return;
       }
-    } else if (raw && typeof raw === "object") {
-      message = raw as Message;
-    } else {
-      return;
-    }
+      if (!message || typeof message.type !== "string") return;
 
-    if (message.type === "hello" && isHost) {
-      config.onClientName?.(message.playerName);
-      const state = getState();
-      send({
-        type: "player-assign",
-        playerId: 1,
-        playerNames: [state.playerNames[0], message.playerName, state.playerNames[2]],
-      });
-      send({ type: "game-start", state: filterStateForClient(state, 1) });
-      return;
-    }
-    if (message.type === "player-assign") {
-      assignedPlayerId = message.playerId;
-      humanPlayerIds.add(message.playerId);
-      config.onPlayerAssigned?.(message.playerId, message.playerNames);
-    } else if (message.type === "game-start") {
-      config.onGameStart?.(message.state);
-    } else if (message.type === "state-update") {
-      stateCallback?.(message.state);
-    } else if (message.type === "action" && isHost) {
-      const newState = applyAction(message.action);
-      notifyAction(message.action);
-      notifyState();
-      broadcastState(newState);
-      if (!humanPlayerIds.has(newState.turn as PlayerId)) {
-        scheduleAITurn(newState);
+      if (message.type === "hello" && isHost) {
+        const clientName = sanitizeName(message.playerName, "Gość");
+        config.onClientName?.(clientName);
+        const state = getState();
+        send({
+          type: "player-assign",
+          playerId: 1,
+          playerNames: [state.playerNames[0], clientName, state.playerNames[2]],
+        });
+        send({ type: "game-start", state: filterStateForClient(state, 1) });
+        return;
       }
+      if (message.type === "player-assign") {
+        if (
+          (message.playerId !== 0 && message.playerId !== 1 && message.playerId !== 2) ||
+          !Array.isArray(message.playerNames)
+        ) {
+          return;
+        }
+        assignedPlayerId = message.playerId;
+        humanPlayerIds.add(message.playerId);
+        config.onPlayerAssigned?.(
+          message.playerId,
+          message.playerNames.map((name) => sanitizeName(name, "Gracz")),
+        );
+      } else if (message.type === "game-start") {
+        // Stan od zdalnego peera musi przejść walidator zapisu.
+        if (!isGameState(message.state)) {
+          console.warn("Odrzucono nieprawidłowy stan startowy od drugiego gracza.");
+          return;
+        }
+        config.onGameStart?.(message.state);
+      } else if (message.type === "state-update") {
+        if (!isGameState(message.state)) {
+          console.warn("Odrzucono nieprawidłową aktualizację stanu od drugiego gracza.");
+          return;
+        }
+        stateCallback?.(message.state);
+      } else if (message.type === "action" && isHost) {
+        // Gość rusza wyłącznie swoim miejscem — nie cudzą ręką ani AI.
+        // Jawna weryfikacja: action.player musi zgadzać się z fromPlayer (miejscem nadawcy).
+        const playerFromAction = (message.action as { player?: unknown }).player;
+        if (!Number.isInteger(playerFromAction) || playerFromAction !== message.fromPlayer) {
+          return;
+        }
+        if (!ownsTysiacAction(message.action, message.fromPlayer)) return;
+        const newState = applyAction(message.action);
+        notifyAction(message.action);
+        notifyState();
+        broadcastState(newState);
+        if (!humanPlayerIds.has(newState.turn as PlayerId)) {
+          scheduleAITurn(newState);
+        }
+      }
+    } catch (error) {
+      console.warn("Nieobsłużona wiadomość sieciowa:", error);
     }
   }
 
@@ -150,13 +183,17 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
           send({
             type: "player-assign",
             playerId: 1,
-            playerNames: [state.playerNames[0], playerName, state.playerNames[2]],
+            playerNames: [state.playerNames[0], sanitizeName(playerName, "Gospodarz"), state.playerNames[2]],
           });
           send({ type: "game-start", state: filterStateForClient(state, 1) });
         },
         onData: handleMessage,
         onClose: () => config.onConnectionChange?.(false),
         onError: config.onError,
+        isSessionBusy: () => {
+          const state = getState();
+          return state.phase !== "roundEnd" && state.phase !== "gameOver";
+        },
       })
     : joinHostRoom(roomCode, {
         onOpen: () => {

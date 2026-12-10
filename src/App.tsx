@@ -41,6 +41,7 @@ import {
   aiDifficultyStars,
   createGame,
   gameReducer,
+  isGameState,
   legalCards,
   marriages,
   maxBid,
@@ -51,9 +52,10 @@ import {
   type GameAction,
   type GameState,
 } from "./game";
-import { createLoopbackTransport, createWebRtcTransport, type Transport, type PlayerId } from "./network/transport";
+import { createLoopbackTransport, createWebRtcTransport, isSdpPayload, type Transport, type PlayerId } from "./network/transport";
 import { createPeerTransport } from "./network/peerTransport";
 import { isValidRoomCode, normalizeRoomCode } from "./network/roomCode";
+import { sanitizeName } from "./utils/names";
 import PanTable from "./pan/PanTable";
 import { clearSavedPanGame } from "./pan/storage";
 import { createPanGame, panReducer, type PanAction, type PanGameState } from "./pan/pan";
@@ -293,6 +295,11 @@ export default function App() {
         return createGame(Math.random, action.playerName, action.difficulty);
       }
       if (action.type === "HYDRATE") {
+        if (!isGameState(action.state)) {
+          // Stan od zdalnego peera nie przechodzi walidatora zapisu.
+          console.warn("HYDRATE: odrzucono nieprawidłowy stan gry.");
+          return state;
+        }
         return action.state;
       }
       return gameReducer(state, action);
@@ -516,12 +523,13 @@ export default function App() {
             setMpRoomCode(code);
           },
           onClientName: (name) => {
+            const clientName = sanitizeName(name, "Gość");
             const current = gameRef.current;
             const renamed = {
               ...current,
               playerNames: [
                 current.playerNames[0],
-                name,
+                clientName,
                 current.playerNames[2],
               ] as [string, string, string],
             };
@@ -628,7 +636,12 @@ export default function App() {
     if (isMultiplayer && isHost && mpLinkMode === "manual" && transport._signaling) {
       if (!offerCreatedRef.current) {
         offerCreatedRef.current = true;
-        transport._signaling.createOffer();
+        transport._signaling.createOffer().catch((error: unknown) => {
+          setMpError(
+            "Nie udało się utworzyć kodu salonika: " +
+              (error instanceof Error ? error.message : "błąd połączenia"),
+          );
+        });
       }
     }
 
@@ -665,7 +678,12 @@ export default function App() {
     const signaling = transportRef.current?._signaling;
     if (!signaling || offerHandledRef.current) return;
     offerHandledRef.current = true;
-    signaling.handleOffer(mpPendingSignal.sdp);
+    signaling.handleOffer(mpPendingSignal.sdp).catch((error: unknown) => {
+      setMpError(
+        "Nie udało się połączyć: " +
+          (error instanceof Error ? error.message : "nieprawidłowy kod"),
+      );
+    });
   }, [mpPendingSignal, isMultiplayer, isHost]);
 
   const desktopLayout = useDesktopLayout();
@@ -962,12 +980,13 @@ export default function App() {
       },
       getClientName: () => panClientNameRef.current,
       onClientName: (name) => {
-        panClientNameRef.current = name;
+        const clientName = sanitizeName(name, "Gość");
+        panClientNameRef.current = clientName;
         const current = panStateRef.current;
         if (!current) return;
         const renamed: PanGameState = {
           ...current,
-          playerNames: [current.playerNames[0], name, current.playerNames[2]],
+          playerNames: [current.playerNames[0], clientName, current.playerNames[2]],
         };
         panStateRef.current = renamed;
         setPanState(renamed);
@@ -1015,12 +1034,13 @@ export default function App() {
           return;
         }
         // Kod odpowiedzi gościa: znamy jego imię przed player-assign.
-        if (message.playerName) panClientNameRef.current = message.playerName;
+        const clientName = sanitizeName(message.playerName, "Gość");
+        if (message.playerName) panClientNameRef.current = clientName;
         const current = panStateRef.current;
         if (current && message.playerName) {
           const renamed: PanGameState = {
             ...current,
-            playerNames: [current.playerNames[0], message.playerName, current.playerNames[2]],
+            playerNames: [current.playerNames[0], clientName, current.playerNames[2]],
           };
           panStateRef.current = renamed;
           setPanState(renamed);
@@ -1034,7 +1054,13 @@ export default function App() {
       getClientName: () => panClientNameRef.current,
     });
     panLinkRef.current = link;
-    void link.createOffer?.();
+    const pendingOffer = link.createOffer?.();
+    pendingOffer?.catch((error: unknown) => {
+      setPanError(
+        "Nie udało się utworzyć kodu: " +
+          (error instanceof Error ? error.message : "błąd połączenia"),
+      );
+    });
   }
 
   function panJoin(rawName: string, rawCode: string) {
@@ -1043,7 +1069,7 @@ export default function App() {
       setPanError("Kod pokoju ma 6 znaków (bez 0/O i 1/I).");
       return;
     }
-    const guestName = rawName.trim().slice(0, 24) || "Gość";
+    const guestName = sanitizeName(rawName, "Gość");
     resetPanLink();
     savePlayerName(guestName);
     setPlayerName(guestName);
@@ -1083,7 +1109,7 @@ export default function App() {
   }
 
   function panJoinManual(name: string, code: string) {
-    const guestName = name.trim().slice(0, 24) || "Gość";
+    const guestName = sanitizeName(name, "Gość");
     const signal = decompressPanSignal(code);
     if (!signal || signal.type !== "offer") {
       setPanError("To nie jest kod pokoju — wklej kod od gospodarza.");
@@ -1123,7 +1149,13 @@ export default function App() {
       },
     });
     panLinkRef.current = link;
-    void link.handleOffer?.(signal.sdp);
+    const pending = link.handleOffer?.(signal.sdp);
+    pending?.catch((error: unknown) => {
+      setPanError(
+        "Nie udało się połączyć: " +
+          (error instanceof Error ? error.message : "nieprawidłowy kod"),
+      );
+    });
   }
 
   function panSignalResponse(answerCode: string) {
@@ -1134,14 +1166,15 @@ export default function App() {
     }
     setPanError("");
     if (signal.playerName) {
-      panClientNameRef.current = signal.playerName;
+      const clientName = sanitizeName(signal.playerName, "Gość");
+      panClientNameRef.current = clientName;
       const current = panStateRef.current;
       if (current) {
         const renamed: PanGameState = {
           ...current,
           playerNames: [
             current.playerNames[0],
-            signal.playerName,
+            clientName,
             current.playerNames[2],
           ],
         };
@@ -1149,7 +1182,13 @@ export default function App() {
         setPanState(renamed);
       }
     }
-    void panLinkRef.current?.handleAnswer?.(signal.sdp);
+    const pending = panLinkRef.current?.handleAnswer?.(signal.sdp);
+    pending?.catch((error: unknown) => {
+      setPanError(
+        "Nie udało się połączyć: " +
+          (error instanceof Error ? error.message : "nieprawidłowy kod"),
+      );
+    });
   }
 
   function panLeave() {
@@ -1308,11 +1347,12 @@ export default function App() {
       onPeerLost: () => setMakaoDisconnect(10),
       getClientName: () => makaoClientNameRef.current,
       onClientName: (clientName: string) => {
-        makaoClientNameRef.current = clientName;
+        const safeName = sanitizeName(clientName, "Gość");
+        makaoClientNameRef.current = safeName;
         const current = makaoStateRef.current;
         if (!current) return;
         const next: MakaoGameState = structuredClone(current);
-        next.playerNames[remoteSeat] = clientName;
+        next.playerNames[remoteSeat] = safeName;
         makaoStateRef.current = next;
         setMakaoState(next);
       },
@@ -1334,11 +1374,12 @@ export default function App() {
           return;
         }
         if (message.playerName) {
-          makaoClientNameRef.current = message.playerName;
+          const clientName = sanitizeName(message.playerName, "Gość");
+          makaoClientNameRef.current = clientName;
           const current = makaoStateRef.current;
           if (current) {
             const next: MakaoGameState = structuredClone(current);
-            next.playerNames[remoteSeat] = message.playerName;
+            next.playerNames[remoteSeat] = clientName;
             makaoStateRef.current = next;
             setMakaoState(next);
           }
@@ -1346,7 +1387,13 @@ export default function App() {
       },
     });
     makaoLinkRef.current = link;
-    void link.createOffer?.();
+    const pendingOffer = link.createOffer?.();
+    pendingOffer?.catch((error: unknown) => {
+      setMakaoError(
+        "Nie udało się utworzyć kodu: " +
+          (error instanceof Error ? error.message : "błąd połączenia"),
+      );
+    });
   }
 
   function makaoHostCreate(rawName: string) {
@@ -1363,7 +1410,7 @@ export default function App() {
       setMakaoError("Kod pokoju ma 6 znaków (bez 0/O i 1/I).");
       return;
     }
-    const guestName = rawName.trim().slice(0, 24) || "Gość";
+    const guestName = sanitizeName(rawName, "Gość");
     resetMakaoLink();
     savePlayerName(guestName);
     setPlayerName(guestName);
@@ -1420,7 +1467,7 @@ export default function App() {
       setMakaoError("To nie jest kod pokoju — wklej kod od gospodarza.");
       return;
     }
-    const guestName = rawName.trim().slice(0, 24) || "Gość";
+    const guestName = sanitizeName(rawName, "Gość");
     resetMakaoLink();
     savePlayerName(guestName);
     setPlayerName(guestName);
@@ -1468,7 +1515,13 @@ export default function App() {
       },
     });
     makaoLinkRef.current = link;
-    void link.handleOffer?.(signal.sdp);
+    const pending = link.handleOffer?.(signal.sdp);
+    pending?.catch((error: unknown) => {
+      setMakaoError(
+        "Nie udało się połączyć: " +
+          (error instanceof Error ? error.message : "nieprawidłowy kod"),
+      );
+    });
   }
 
   function makaoSignalResponse(answerCode: string) {
@@ -1479,17 +1532,24 @@ export default function App() {
     }
     setMakaoError("");
     if (signal.playerName) {
-      makaoClientNameRef.current = signal.playerName;
+      const clientName = sanitizeName(signal.playerName, "Gość");
+      makaoClientNameRef.current = clientName;
       const current = makaoStateRef.current;
       if (current) {
         const next: MakaoGameState = structuredClone(current);
         const remoteSeat = makaoMode?.remoteSeat ?? 1;
-        next.playerNames[remoteSeat] = signal.playerName;
+        next.playerNames[remoteSeat] = clientName;
         makaoStateRef.current = next;
         setMakaoState(next);
       }
     }
-    void makaoLinkRef.current?.handleAnswer?.(signal.sdp);
+    const pending = makaoLinkRef.current?.handleAnswer?.(signal.sdp);
+    pending?.catch((error: unknown) => {
+      setMakaoError(
+        "Nie udało się połączyć: " +
+          (error instanceof Error ? error.message : "nieprawidłowy kod"),
+      );
+    });
   }
 
   function makaoLeave() {
@@ -1559,7 +1619,7 @@ export default function App() {
       setMpPeerError("Kod pokoju ma 6 znaków (bez 0/O i 1/I).");
       return;
     }
-    const name = rawName.trim().slice(0, 24) || "Gość";
+    const name = sanitizeName(rawName, "Gość");
     setCurrentGame("tysiac");
     setSettings((previous) => ({ ...previous, lastGame: "tysiac" }));
     savePlayerName(name);
@@ -1580,7 +1640,7 @@ export default function App() {
 
   // Multiplayer handlers
   function handleHostCreate(playerName: string) {
-    const name = playerName.trim().slice(0, 24) || "Gospodarz";
+    const name = sanitizeName(playerName, "Gospodarz");
     setMpLinkMode("manual");
     setMpRoomCode("");
     // Multiplayer v1 obsługuje wyłącznie Tysiąca.
@@ -1614,7 +1674,34 @@ export default function App() {
   }
 
   function handleJoin(playerName: string, offerCode: string) {
-    const name = playerName.trim().slice(0, 24) || "Gość";
+    // Najpierw walidacja kodu — błędny kod nie może przestawić gry w tryb Wi-Fi.
+    let offer: { sdp: string; playerName: string };
+    try {
+      const offerData: unknown = JSON.parse(offerCode);
+      const parsed = offerData as {
+        type?: unknown;
+        sdp?: unknown;
+        playerName?: unknown;
+      };
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        parsed.type !== "offer" ||
+        !isSdpPayload(parsed.sdp)
+      ) {
+        setMpError("Nieprawidłowy kod salonika");
+        return;
+      }
+      offer = {
+        sdp: parsed.sdp,
+        playerName: sanitizeName(parsed.playerName, "Gospodarz"),
+      };
+    } catch {
+      setMpError("Nieprawidłowy kod salonika");
+      return;
+    }
+
+    const name = sanitizeName(playerName, "Gość");
     setMpLinkMode("manual");
     setMpRoomCode("");
     // Multiplayer v1 obsługuje wyłącznie Tysiąca.
@@ -1629,20 +1716,8 @@ export default function App() {
     setIsMultiplayer(true);
     setIsHost(false);
     setMpError("");
-    setMpPendingSignal(null);
-
-    // Parse the offer SDP from the code
-    try {
-      const offerData = JSON.parse(offerCode);
-      if (offerData.type === "offer" && offerData.sdp) {
-        // The actual connection will be established via the transport's signaling handler
-        // We need to trigger the handleOffer in the WebRTC transport
-        // For now, store the pending offer to be processed
-        setMpPendingSignal({ type: "offer", sdp: offerData.sdp, playerName: offerData.playerName || "Gospodarz" });
-      }
-    } catch {
-      setMpError("Nieprawidłowy kod salonika");
-    }
+    // The actual connection will be established via the transport's signaling handler.
+    setMpPendingSignal({ type: "offer", sdp: offer.sdp, playerName: offer.playerName });
 
     // Start a new game - client will receive state from host
     dispatch({
@@ -1672,16 +1747,38 @@ export default function App() {
 
   function handleSignalResponse(answerCode: string) {
     try {
-      const answerData = JSON.parse(answerCode);
-      if (answerData.type === "answer" && answerData.sdp) {
-        const transport = transportRef.current as any;
-        if (transport._signaling?.handleAnswer) {
-          // Pass playerName from answer so host can use it in player-assign
-          transport._signaling.handleAnswer(answerData.sdp, answerData.playerName);
-          // Update game state's playerNames so game-start/state-update have correct name
-          if (answerData.playerName) {
-            gameRef.current.playerNames[1] = answerData.playerName;
-          }
+      const answerData: unknown = JSON.parse(answerCode);
+      const parsed = answerData as {
+        type?: unknown;
+        sdp?: unknown;
+        playerName?: unknown;
+      };
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        parsed.type !== "answer" ||
+        !isSdpPayload(parsed.sdp)
+      ) {
+        setMpError("Nieprawidłowy kod odpowiedzi");
+        return;
+      }
+      const transport = transportRef.current as any;
+      if (transport._signaling?.handleAnswer) {
+        const clientName =
+          typeof parsed.playerName === "string" && parsed.playerName
+            ? sanitizeName(parsed.playerName, "Gość")
+            : "";
+        // Pass playerName from answer so host can use it in player-assign
+        const pending = transport._signaling.handleAnswer(parsed.sdp, clientName);
+        pending?.catch((error: unknown) => {
+          setMpError(
+            "Błąd połączenia: " +
+              (error instanceof Error ? error.message : "nieprawidłowy kod"),
+          );
+        });
+        // Update game state's playerNames so game-start/state-update have correct name
+        if (clientName) {
+          gameRef.current.playerNames[1] = clientName;
         }
       }
     } catch {

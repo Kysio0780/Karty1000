@@ -13,8 +13,11 @@ import {
   type PanAction,
   type PanGameState,
 } from "../pan/pan";
+import { isPanGameState } from "../pan/storage";
 import type { Card } from "../game";
+import { sanitizeName } from "../utils/names";
 import { createHostRoom, joinHostRoom, type PeerRoom } from "./peerRoom";
+import { decompressSignalSafe, MAX_SDP_LENGTH, isSdpPayload } from "./transport";
 
 export type PanSeat = 0 | 1 | 2;
 
@@ -42,23 +45,18 @@ export function compressPanSignal(message: PanSignal): string {
 }
 
 export function decompressPanSignal(payload: string): PanSignal | null {
-  try {
-    const compressed = Uint8Array.from(atob(payload.trim()), (c) =>
-      c.charCodeAt(0),
-    );
-    const parsed: unknown = JSON.parse(pako.inflate(compressed, { toText: true }));
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      ((parsed as PanSignal).type === "offer" ||
-        (parsed as PanSignal).type === "answer")
-    ) {
-      return parsed as PanSignal;
-    }
-    return null;
-  } catch {
-    return null;
+  const parsed = decompressSignalSafe<PanSignal>(payload);
+  if (
+    parsed !== null &&
+    typeof parsed === "object" &&
+    (parsed.type === "offer" || parsed.type === "answer") &&
+    typeof parsed.sdp === "string" &&
+    parsed.sdp.length > 0 &&
+    parsed.sdp.length <= MAX_SDP_LENGTH
+  ) {
+    return { ...parsed, playerName: sanitizeName(parsed.playerName, "Gracz") };
   }
+  return null;
 }
 
 /**
@@ -228,38 +226,53 @@ export function createPanProtocol(
       }
     },
     message(raw: unknown) {
-      let message: PanChannelMessage;
-      if (typeof raw === "string") {
-        try {
-          message = JSON.parse(raw) as PanChannelMessage;
-        } catch {
+      try {
+        let message: PanChannelMessage;
+        if (typeof raw === "string") {
+          try {
+            message = JSON.parse(raw) as PanChannelMessage;
+          } catch {
+            return;
+          }
+        } else if (raw && typeof raw === "object") {
+          message = raw as PanChannelMessage;
+        } else {
           return;
         }
-      } else if (raw && typeof raw === "object") {
-        message = raw as PanChannelMessage;
-      } else {
-        return;
-      }
-      if (message.type === "hello" && isHost) {
-        config.onClientName?.(message.playerName);
-        const state = getState();
-        const names = state
-          ? [state.playerNames[0], message.playerName, state.playerNames[2]]
-          : [];
-        send({ type: "player-assign", playerId: 1, playerNames: names });
-        if (state) send({ type: "game-start", state });
-        return;
-      }
-      if (message.type === "player-assign") {
-        assignedSeat = message.playerId;
-        onPlayerAssigned?.(message.playerId, message.playerNames);
-      } else if (message.type === "game-start") {
-        onGameStart?.(message.state);
-      } else if (message.type === "state-update") {
-        onRemoteState(message.state);
-      } else if (message.type === "action" && isHost) {
-        if (!ownsPanAction(message.action, message.fromPlayer)) return;
-        applyHostAction(message.action);
+        if (!message || typeof message.type !== "string") return;
+
+        if (message.type === "hello" && isHost) {
+          const clientName = sanitizeName(message.playerName, "Gość");
+          config.onClientName?.(clientName);
+          const state = getState();
+          const names = state
+            ? [state.playerNames[0], clientName, state.playerNames[2]]
+            : [];
+          send({ type: "player-assign", playerId: 1, playerNames: names });
+          if (state) send({ type: "game-start", state });
+          return;
+        }
+        if (message.type === "player-assign") {
+          assignedSeat = message.playerId;
+          onPlayerAssigned?.(message.playerId, message.playerNames);
+        } else if (message.type === "game-start") {
+          if (!isPanGameState(message.state)) {
+            console.warn("Odrzucono nieprawidłowy stan startowy Pana od drugiego gracza.");
+            return;
+          }
+          onGameStart?.(message.state);
+        } else if (message.type === "state-update") {
+          if (!isPanGameState(message.state)) {
+            console.warn("Odrzucono nieprawidłową aktualizację stanu Pana od drugiego gracza.");
+            return;
+          }
+          onRemoteState(message.state);
+        } else if (message.type === "action" && isHost) {
+          if (!ownsPanAction(message.action, message.fromPlayer)) return;
+          applyHostAction(message.action);
+        }
+      } catch (error) {
+        console.warn("Nieobsłużona wiadomość sieciowa Pana:", error);
       }
     },
     close() {
@@ -298,6 +311,7 @@ export function createPanPeerLink(config: PanPeerLinkConfig): PanLink {
     onData: (data: unknown) => protocol.message(data),
     onClose: () => protocol.close(),
     onError: (message: string) => config.onError(message),
+    isSessionBusy: () => config.getState() !== null,
   };
   const room: PeerRoom = config.isHost
     ? createHostRoom(handlers)
@@ -374,6 +388,7 @@ export function createPanLink(config: PanLinkConfig): PanLink {
       });
     },
     async handleOffer(sdp: string) {
+      if (!isSdpPayload(sdp)) throw new Error("Nieprawidłowy SDP");
       const conn = await createConnection();
       await conn.setRemoteDescription({ type: "offer", sdp });
       const answer = await conn.createAnswer();
@@ -386,6 +401,7 @@ export function createPanLink(config: PanLinkConfig): PanLink {
       });
     },
     async handleAnswer(sdp: string) {
+      if (!isSdpPayload(sdp)) throw new Error("Nieprawidłowy SDP");
       if (pc) await pc.setRemoteDescription({ type: "answer", sdp });
     },
     destroy() {

@@ -625,10 +625,17 @@ button svg {
   z-index: 3;
 }
 .seat-1 {
-  left: 26%;
+  left: 15%;
 }
 .seat-2 {
-  left: 74%;
+  left: 85%;
+}
+.seat-3 {
+  left: 50%;
+}
+/* Przeciwnicy po drugiej stronie stołu — awatar głową do środka. */
+.player-seat .avatar-wrap {
+  transform: rotate(180deg);
 }
 .player-identity {
   display: flex;
@@ -1358,9 +1365,8 @@ button svg {
   font-family: var(--serif);
   font-size: 14px;
   color: #a0a98f;
-  width: 13px;
-  /* Dopasowanie do pozycji z 2-ciągnięciem (np. "02") — bez zmiany dla pojedynczych cyfr. */
-  min-width: max-content;
+  /* width: 13px; — zbyt wąskie dla "02"/"03"/"04"; min-width pokrywa 1-2 cyfry */
+  min-width: 18px;
   flex-shrink: 0;
 }
 .score-row .avatar {
@@ -1934,7 +1940,7 @@ button svg {
   background: #e9ebdf;
 }
 .difficulty-option-stars {
-  min-width: 40px;
+  min-width: 56px;
   color: #779467;
   font-size: 12px;
   letter-spacing: 1px;
@@ -4095,46 +4101,6 @@ button svg {
 .mp-advanced-toggle:hover {
   color: #5b6b52;
 }
-.new-game-modes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
-  margin-top: 16px;
-}
-.new-game-mode {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  text-align: left;
-  padding: 11px 13px;
-  border: 1px solid #e2e6d9;
-  border-radius: 8px;
-  background: #fbfcf9;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
-}
-.new-game-mode:hover {
-  background: #f1f3ec;
-  border-color: #cfd8c3;
-}
-.new-game-mode.selected {
-  border-color: #536646;
-  background: #e9ebdf;
-}
-.new-game-mode strong {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #455a3e;
-}
-.new-game-mode small {
-  font-size: 10px;
-  line-height: 1.5;
-  color: #919886;
-}
 .pan-wait {
   display: flex;
   flex-direction: column;
@@ -4221,8 +4187,8 @@ button svg {
 }
 .pan-stack-card {
   position: absolute;
-  width: 76px;
-  height: 110px;
+  width: 62px;
+  height: 89px;
   /* Każda karta to własny kontekst nakładania — wewnętrzny z-index
      karty (.playing-card) nie może wyjść ponad wierzchnią kartę stosu. */
   isolation: isolate;
@@ -4338,9 +4304,28 @@ button svg {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-items: flex-start;
   gap: 8px;
   max-width: 82%;
   z-index: 3;
+}
+/* 2 przeciwnicy: po bokach stołu. */
+.makao-opponents.count-2 {
+  justify-content: space-between;
+  width: 82%;
+  max-width: 680px;
+}
+/* 3 przeciwnicy: pierwszy u góry na środku, dwóch niżej po bokach. */
+.makao-opponents.count-3 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-items: center;
+  gap: 8px 24px;
+  width: 82%;
+  max-width: 680px;
+}
+.makao-opponents.count-3 .makao-opponent:first-child {
+  grid-column: 1 / -1;
 }
 .makao-center {
   min-width: 300px;
@@ -4354,12 +4339,16 @@ button svg {
 }
 .makao-stack {
   position: relative;
-  width: 92px;
-  height: 132px;
+  width: 62px;
+  height: 89px;
+}
+.makao-stack .playing-card {
+  width: 100%;
+  height: 100%;
 }
 .makao-top-card {
-  width: 92px;
-  height: 132px;
+  width: 62px;
+  height: 89px;
 }
 .makao-stack-caption {
   font-size: 10.5px;
@@ -4438,17 +4427,27 @@ button svg {
   .makao-center {
     gap: 16px;
   }
-  .makao-stack .playing-card {
-    width: 74px;
-  }
   .makao-opponents {
     gap: 6px;
   }
 }
-@media (max-width: 370px) {
-  /* Varian B: czytelne chipy (kolumna) + środek stołu niżej — bez nakładania się na trzeci wiersz. */
+@media (max-width: 430px) {
+  /* 4 miejsca na telefonie: chipy w jednym rzędzie u góry, karta stołu
+     między chipami a ręką — bez zasłaniania trzeciego przeciwnika. */
+  .makao-opponents {
+    top: 58px;
+    width: calc(100% - 10px);
+    max-width: none;
+    gap: 4px;
+  }
   .makao-center {
-    top: 55%;
+    top: 41%;
+  }
+}
+@media (max-width: 370px) {
+  /* Węższy telefon: chipy nadal w jednym rzędzie. */
+  .makao-opponent {
+    flex-basis: 0;
   }
 }
 
@@ -4478,14 +4477,36 @@ button svg {
 
 .makao-opponent {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   min-width: 156px;
   padding: 6px 10px;
   border: 1px solid rgba(207, 188, 139, 0.35);
   border-radius: 10px;
   background: rgba(12, 44, 37, 0.4);
   color: #f6efdc;
+}
+.makao-opponent-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+/* Awatar przeciwnika głową do środka stołu. */
+.makao-opponent .avatar {
+  transform: rotate(180deg);
+}
+.makao-opponent .hidden-hand {
+  height: 44px;
+  padding: 0;
+}
+.makao-opponent .hidden-card {
+  width: 30px;
+  height: 43px;
+}
+.makao-opponent .hidden-card + .hidden-card {
+  margin-left: -20px;
 }
 .makao-opponent.is-active {
   border-color: #cfbc8b;
@@ -4518,4 +4539,119 @@ button svg {
   font: inherit;
   font-size: 12px;
   color: #405442;
+}
+
+/* ── Kompaktowy wybor przeciwnikow (Tysiac / Pan) ─────────────────────── */
+.new-game-mode-compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e3e7da;
+}
+.mode-toggle-group {
+  display: inline-flex;
+  gap: 4px;
+}
+.mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  color: #405442;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mode-toggle.selected {
+  border-color: #1c5c4b;
+  background: #e7f1ea;
+  color: #16483d;
+  font-weight: 600;
+}
+.new-game-mode-compact .new-game-mode-note {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+/* ── Makao: chipy przeciwnikow na telefonie ───────────────────────────── */
+@media (max-width: 640px) {
+  .makao-opponents,
+  .makao-opponents.count-2,
+  .makao-opponents.count-3 {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: stretch;
+    top: 58px;
+    width: calc(100% - 12px);
+    max-width: none;
+    gap: 4px;
+  }
+  .makao-opponents.count-3 .makao-opponent:first-child {
+    grid-column: auto;
+  }
+  .makao-opponents .makao-opponent {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+    padding: 4px 6px;
+    gap: 0;
+  }
+  .makao-opponents .makao-opponent .hidden-hand {
+    display: none;
+  }
+  .makao-opponents .makao-opponent-head {
+    gap: 5px;
+  }
+  .makao-opponents .makao-opponent .avatar {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    font-size: 10px;
+  }
+  .makao-opponents .makao-opponent .player-seat-copy {
+    min-width: 0;
+  }
+  .makao-opponents .makao-opponent .player-seat-copy strong,
+  .makao-opponents .makao-opponent .player-seat-copy small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .makao-opponents .makao-opponent .player-seat-copy strong {
+    font-size: 11px;
+  }
+  .makao-opponents .makao-opponent .player-seat-copy small {
+    font-size: 9px;
+  }
+}
+
+/* ── Makao: stos = karta doboru (62 → 55 → 48 px) ─────────────────────── */
+@media (max-width: 640px) {
+  .makao-draw .card-back {
+    width: 55px;
+  }
+  .makao-stack,
+  .makao-top-card {
+    width: 55px;
+    height: 79px;
+  }
+}
+@media (max-width: 430px) {
+  .makao-draw .card-back {
+    width: 48px;
+  }
+  .makao-stack,
+  .makao-top-card {
+    width: 48px;
+    height: 69px;
+  }
 }

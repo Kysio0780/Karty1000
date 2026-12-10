@@ -1,5 +1,6 @@
 /**
- * Zapis gry „Makao" — osobny klucz `makao.table.v1`. Nowy klucz, brak migracji.
+ * Zapis gry „Makao" — osobny klucz `makao.table.v2`. Nowy klucz, brak migracji:
+ * zapis v1 (inna tożsamość Jokera) jest ignorowany, partie startują od nowa.
  */
 import {
   AI_DIFFICULTY_LEVELS,
@@ -21,7 +22,9 @@ import {
   type MakaoPlayerType,
 } from "./makao";
 
-export const MAKAO_GAME_KEY = "makao.table.v1";
+export const MAKAO_GAME_KEY = "makao.table.v2";
+/** Stary klucz (v1) — czyszczony przy nowej partii, nigdy nie wczytywany. */
+export const MAKAO_LEGACY_GAME_KEY = "makao.table.v1";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -66,7 +69,7 @@ function isDifficulty(value: unknown): value is AIDifficulty {
 
 export function isMakaoGameState(value: unknown): value is MakaoGameState {
   if (!isRecord(value)) return false;
-  if (value.version !== 1) return false;
+  if (value.version !== 2) return false;
   if (value.gameId !== "makao") return false;
   if (
     !Number.isInteger(value.playerCount) ||
@@ -181,6 +184,7 @@ export function saveMakaoGame(state: MakaoGameState): boolean {
 export function clearSavedMakaoGame(): void {
   try {
     localStorage.removeItem(MAKAO_GAME_KEY);
+    localStorage.removeItem(MAKAO_LEGACY_GAME_KEY);
   } catch {
     /* storage unavailable — nothing to clear */
   }

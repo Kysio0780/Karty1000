@@ -39,7 +39,7 @@ import {
   GAMES,
   type GameId,
 } from "../games/registry";
-import { NEW_GAME_MODES, type NewGameMode } from "../games/boot";
+import { type NewGameMode } from "../games/boot";
 import { isValidRoomCode, normalizeRoomCode } from "../network/roomCode";
 import Modal from "./Modal";
 import SuitIcon from "./SuitIcon";
@@ -533,6 +533,11 @@ export default function Dialogs({
               jednoczesnym przekroczeniu 1000 pierwszeństwo ma grający, a
               następnie najwyższy wynik.
             </p>
+            <p className="rules-footnote">
+              Gra przez Wi-Fi łączy graczy bezpośrednio, więc druga osoba widzi
+              publiczny adres IP Twojego urządzenia. Karty nie przechodzą przez
+              nasz serwer.
+            </p>
           </div>
         ) : (
           <div className="points-guide">
@@ -857,30 +862,6 @@ export default function Dialogs({
               Gra: <strong>{gameName}</strong>
             </p>
           )}
-          <div className="new-game-modes" role="radiogroup" aria-label="Tryb gry">
-            {NEW_GAME_MODES.map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                role="radio"
-                aria-checked={newGameMode === mode.id}
-                className={`new-game-mode ${newGameMode === mode.id ? "selected" : ""}`}
-                onClick={() => setNewGameMode(mode.id)}
-              >
-                <strong>{mode.label}</strong>
-                <small>{mode.hint}</small>
-              </button>
-            ))}
-          </div>
-          {newGameMode === "wifi" && (
-            <p className="settings-note">
-              {currentGameId === "makao"
-                ? "Utworzysz stół albo dołączysz kodem pokoju. Miejsce oznaczone jako Wi-Fi zajmie gracz z połączenia."
-                : `Utworzysz stół albo dołączysz kodem pokoju. Drugie miejsce zajmie${
-                    currentGameId === "pan" ? " AI" : " gracz z połączenia"
-                  }.`}
-            </p>
-          )}
           {currentGameId === "makao" && (
             <div className="new-game-levels">
               <span className="name-input-label" id="makao-seats-label">
@@ -1035,6 +1016,44 @@ export default function Dialogs({
               </p>
             )}
           </div>
+          {currentGameId !== "makao" && (
+            <div className="new-game-mode-compact">
+              <span className="name-input-label" id="new-game-mode-label">
+                Przeciwnicy
+              </span>
+              <div
+                className="mode-toggle-group"
+                role="radiogroup"
+                aria-labelledby="new-game-mode-label"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={newGameMode === "ai"}
+                  className={`mode-toggle ${newGameMode === "ai" ? "selected" : ""}`}
+                  onClick={() => setNewGameMode("ai")}
+                >
+                  AI
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={newGameMode === "wifi"}
+                  className={`mode-toggle ${newGameMode === "wifi" ? "selected" : ""}`}
+                  onClick={() => setNewGameMode("wifi")}
+                >
+                  <Wifi size={13} /> Przez Wi-Fi
+                </button>
+              </div>
+              {newGameMode === "wifi" && (
+                <p className="settings-note new-game-mode-note">
+                  {currentGameId === "pan"
+                    ? "Utworzysz stół albo dołączysz kodem pokoju. Drugie miejsce zajmie AI."
+                    : "Utworzysz stół albo dołączysz kodem pokoju. Drugie miejsce zajmie gracz z połączenia."}
+                </p>
+              )}
+            </div>
+          )}
           <div className="name-input-row">
             <label htmlFor="player-name" className="name-input-label">
               Twoje imię
@@ -1050,7 +1069,6 @@ export default function Dialogs({
               }}
               className="name-input"
               placeholder="np. Jan"
-              autoFocus
               required
               aria-invalid={nameError}
               aria-describedby={nameError ? "player-name-error" : undefined}

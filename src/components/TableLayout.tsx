@@ -18,6 +18,8 @@ interface TableLayoutProps {
   humanSeatNode: ReactNode;
   /** Opcjonalny panel akcji pozycjonowany względem stołu */
   actions?: ReactNode;
+  /** Opcjonalny status (atut, cel rozdania) w górnym pasku stołu */
+  status?: ReactNode;
   /** CSS klasa dla .game-table (np. "unified makao-table") */
   tableClassName?: string;
 }
@@ -30,6 +32,7 @@ export function TableLayout({
   hand,
   humanSeatNode,
   actions,
+  status,
   tableClassName = "",
 }: TableLayoutProps) {
   const opponentCount = opponents.length as 1 | 2 | 3;
@@ -52,6 +55,7 @@ export function TableLayout({
           <UsersRound size={13} />
           STÓŁ
         </span>
+        {status && <div className="table-topbar-status">{status}</div>}
       </div>
 
       {/* Opponent Zone — pozycjonowane absolutnie wg SPEC */}

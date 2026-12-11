@@ -365,17 +365,10 @@ button svg {
   white-space: nowrap;
 }
 /* Wysokość pozycji menu z ikoną i gwiazdkami = wysokość pozostałych pozycji. */
-@media (min-width: 521px) {
-  .local-ai {
-    min-height: 20px;
-  }
-}
-@media (max-width: 520px) {
-  .difficulty-stars {
-    bottom: -7px;
-    font-size: 7px;
-    letter-spacing: 0;
-  }
+.difficulty-stars {
+  bottom: -7px;
+  font-size: 7px;
+  letter-spacing: 0;
 }
 .sidebar-nav .local-status > .local-ai {
   display: flex;
@@ -2329,105 +2322,6 @@ button svg {
     transform: translateY(-3px);
   }
 }
-
-@media (max-width: 1300px) {
-  .sidebar {
-    width: 190px;
-    padding-left: 15px;
-    padding-right: 15px;
-  }
-  .main-content {
-    margin-left: 190px;
-    width: calc(100% - 190px);
-    padding-left: 26px;
-    padding-right: 26px;
-  }
-  .game-layout {
-    grid-template-columns: minmax(0, 1fr) 190px;
-    gap: 22px;
-  }
-  .brand {
-    font-size: 44px;
-    padding-left: 8px;
-    gap: 8px;
-  }
-  .brand-emblem {
-    width: 22px;
-    height: 24px;
-  }
-  .brand-subtitle {
-    font-size: 8px;
-    letter-spacing: 1.75px;
-    padding-left: 9px;
-  }
-  .header-actions {
-    gap: 15px;
-  }
-  .page-header h1 {
-    font-size: 35px;
-  }
-  .action-dock {
-    padding: 14px 12px;
-    gap: 10px;
-  }
-  .action-copy {
-    gap: 8px;
-  }
-  .action-copy p {
-    font-size: 8px;
-    max-width: 205px;
-  }
-  .action-copy h3 {
-    font-size: 11px;
-  }
-  .action-icon {
-    width: 24px;
-  }
-  .button {
-    font-size: 11px;
-    padding: 0 13px;
-    min-height: 41px;
-  }
-  .action-buttons {
-    gap: 6px;
-    bottom: 110px;
-  }
-  .bid-stepper {
-    height: 41px;
-  }
-  .bid-stepper > span {
-    width: 39px;
-  }
-  .bid-stepper button {
-    padding: 6px 5px;
-  }
-  .score-row {
-    gap: 7px;
-  }
-  .table-tip h3 {
-    font-size: 23px;
-  }
-  .table-tip p {
-    font-size: 9px;
-  }
-  .score-name > strong {
-    font-size: 10px;
-  }
-  .score-name strong > span {
-    font-size: 6px;
-  }
-  .table-footer {
-    font-size: 8px;
-  }
-}
-@media (max-width: 1120px) {
-  .sidebar {
-    width: 82px;
-    padding-left: 15px;
-    padding-right: 15px;
-    padding-top: 38px;
-    align-items: center;
-  }
   .brand {
     padding: 0;
     gap: 0;
@@ -2500,201 +2394,6 @@ button svg {
   .table-bottom-right {
     right: 18px;
     bottom: 85px;
-  }
-}
-@media (max-width: 940px) {
-  .game-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .game-aside {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 35px;
-    padding-top: 16px;
-  }
-  .score-section {
-    grid-column: 1;
-  }
-  .activity-section {
-    grid-column: 2;
-    grid-row: 1;
-    padding-top: 0;
-  }
-  .table-tip {
-    display: none;
-  }
-  .score-row {
-    padding: 12px 0;
-  }
-  .aside-heading {
-    margin-bottom: 18px;
-  }
-  .score-goal {
-    border-bottom: 0;
-    padding-bottom: 5px;
-    margin-top: 15px;
-  }
-  .activity-list {
-    min-height: 120px;
-  }
-  .history-link {
-    margin-top: 15px;
-  }
-  .page-header {
-    margin-bottom: 29px;
-  }
-  .main-content {
-    padding-top: 33px;
-  }
-  .page-header h1 {
-    font-size: 36px;
-  }
-  .action-copy p {
-    max-width: 300px;
-    font-size: 10px;
-  }
-  .action-copy h3 {
-    font-size: 12px;
-  }
-  .action-icon {
-    display: flex;
-    width: 30px;
-  }
-  .action-dock {
-    padding: 16px;
-  }
-  .game-table {
-    height: 590px;
-  }
-  .human-hand {
-    --card-scale-cap: 1.05;
-    --card-width: calc(
-      clamp(82px, 10vw, 103px) * min(var(--card-scale, 1), var(--card-scale-cap))
-    );
-    bottom: 160px;
-  }
-  .human-hand .playing-card + .playing-card {
-    margin-left: calc(var(--card-width) * -0.35);
-  }
-  .table-footer {
-    font-size: 8px;
-  }
-  .mobile-settings {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    font-size: 9px;
-    color: #a0aa93;
-    border-top: 1px solid #e7ebdc;
-    padding: 16px 0 0;
-    margin-top: 7px;
-  }
-  .mobile-settings > span,
-  .mobile-settings > button {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-  }
-  .mobile-settings > button {
-    background: none;
-    font-size: 9px;
-    color: #899b78;
-    padding: 5px;
-  }
-  .table-tip h3 {
-    font-size: 26px;
-  }
-  .score-name > strong {
-    font-size: 12px;
-  }
-  .score-value {
-    font-size: 25px;
-  }
-  .activity-item p {
-    font-size: 10px;
-  }
-  .score-row .avatar {
-    width: 31px;
-    height: 31px;
-  }
-  .score-row {
-    gap: 12px;
-  }
-  .score-name strong > span {
-    font-size: 8px;
-  }
-  .aside-heading h2 {
-    font-size: 14px;
-  }
-}
-@media (max-width: 680px) {
-  .main-content {
-    padding: 27px 19px 15px;
-  }
-  .page-header {
-    gap: 10px;
-    margin-bottom: 25px;
-  }
-  .page-header h1 {
-    font-size: 32px;
-  }
-  .page-header .eyebrow {
-    font-size: 7px;
-    letter-spacing: 1.3px;
-  }
-  .rules-button {
-    padding: 0 10px;
-    min-height: 33px;
-    font-size: 9px;
-    gap: 6px;
-  }
-  .rules-button > svg:last-child {
-    display: none;
-  }
-  .game-table {
-    height: 590px;
-  }
-  .human-hand {
-    --card-scale-cap: 1.1;
-    --card-width: calc(
-      clamp(65px, 12vw, 79px) * min(var(--card-scale, 1), var(--card-scale-cap))
-    );
-    bottom: 180px;
-  }
-  .human-hand .playing-card + .playing-card {
-    margin-left: calc(var(--card-width) * -0.41);
-  }
-  .human-hand.hand-large .playing-card + .playing-card {
-    margin-left: calc(var(--card-width) * -0.54);
-  }
-  .table-round-target {
-    top: 37px;
-  }
-  .seat-1 {
-    left: 25%;
-  }
-  .seat-2 {
-    left: 75%;
-  }
-  .player-identity {
-    gap: 9px;
-    min-width: 98px;
-  }
-  .player-identity .avatar {
-    width: 37px;
-    height: 37px;
-  }
-  .player-name > strong {
-    font-size: 11px;
-  }
-  .player-name > span {
-    font-size: 9px;
-  }
-  .table-topbar {
-    top: 20px;
-    left: 20px;
-    right: 18px;
   }
   .table-topbar > span {
     font-size: 7px;
@@ -2869,11 +2568,18 @@ button svg {
   .prepare-center p {
     font-size: 9px;
   }
+/* Układ mobilny obowiązuje na każdej szerokości — aplikacja tylko w pionie.
+   Kolumna max 480px wyśrodkowana, po bokach tło strony. */
+.app-shell {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  background: #f7f8f5;
 }
-@media (max-width: 520px) {
-  .app-shell {
-    display: block;
-  }
+.game-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
   .sidebar {
     position: relative;
     inset: auto;
@@ -3316,7 +3022,6 @@ button svg {
     height: 43px;
     margin-bottom: 12px;
   }
-}
 
 /* Wideo przejścia przed planszą gry */
 .transition-video {
@@ -3326,29 +3031,47 @@ button svg {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 16px;
+  background: rgba(7, 22, 17, 0.72);
+  backdrop-filter: blur(4px);
+}
+.transition-frame {
+  position: relative;
+  width: min(92vw, 520px);
+  max-height: 70dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: #0b0d10;
+  border-radius: 14px;
+  box-shadow: 0 24px 70px #04140e99;
+  overflow: hidden;
 }
 .transition-video video {
+  display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
+  max-height: 70dvh;
+  object-fit: contain;
+  background: #0b0d10;
 }
 .transition-skip {
   position: absolute;
-  bottom: 24px;
-  right: 24px;
-  width: 44px;
-  height: 44px;
+  top: 8px;
+  right: 8px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   border: none;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.55);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  opacity: 0.8;
+  opacity: 0.85;
   transition: opacity 0.15s, background 0.15s;
+  z-index: 2;
 }
 .transition-skip:hover,
 .transition-skip:focus {
@@ -3425,84 +3148,6 @@ button svg {
   }
 }
 
-
-/* Kompaktowy panel wynikow/historii przy ukladzie jednokolumnowym (<=940px) */
-@media (max-width: 940px) {
-  .game-aside {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-top: 6px;
-  }
-  .aside-heading {
-    margin-bottom: 8px;
-  }
-  .activity-section,
-  .activity-section .aside-heading {
-    padding-top: 0;
-    margin-bottom: 6px;
-  }
-  .activity-toggle {
-    padding: 11px 0;
-    margin: -11px 0;
-  }
-  .activity-label {
-    margin-bottom: 10px;
-    pointer-events: none;
-  }
-  .activity-list {
-    min-height: 0;
-  }
-  .activity-item {
-    min-height: 0;
-    padding-bottom: 10px;
-  }
-  .history-link {
-    margin: 5px 0 12px 16px;
-  }
-  .score-caption,
-  .score-position,
-  .score-track,
-  .score-name strong > span {
-    display: none;
-  }
-  .score-list {
-    display: flex;
-    gap: 8px;
-  }
-  .score-row {
-    flex: 1;
-    min-width: 0;
-    gap: 6px;
-    padding: 6px 8px;
-    border: 1px solid #e9ebdf;
-    border-radius: 9px;
-    background: #fbfcf9;
-  }
-  .score-row:last-child {
-    border-bottom: 1px solid #e9ebdf;
-  }
-  .score-row .avatar {
-    width: 22px;
-    height: 22px;
-  }
-  .score-name > strong {
-    display: block;
-    font-size: 10px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .score-value {
-    font-size: 15px;
-    min-width: 0;
-  }
-  .score-goal {
-    margin: 8px 0 0;
-    padding-bottom: 10px;
-    font-size: 8px;
-  }
-}
 
 /* ── Menu wyboru gry (dialog gameSelect) ─────────────────────────── */
 .game-select-grid {
@@ -3899,11 +3544,13 @@ button svg {
 }
 .pan-stack-center {
   gap: 14px;
-  min-width: 220px;
+  min-width: 0;
+  width: 100%;
+  max-width: 220px;
 }
 .pan-stack {
   position: relative;
-  width: 210px;
+  width: min(210px, 90vw);
   height: 150px;
   display: flex;
   align-items: center;
@@ -4257,13 +3904,6 @@ button svg {
   isolation: isolate;
 }
 
-/* Landscape: niższy stół */
-@media (orientation: landscape) and (max-height: 480px) {
-  .game-table.unified {
-    height: clamp(420px, 100dvh - 120px, 480px);
-  }
-}
-
 /* ── Strefa przeciwników (opponent zone) ──────────────────────────────── */
 .opponent-zone {
   position: absolute;
@@ -4533,6 +4173,9 @@ button svg {
   transform: translateX(-50%);
   z-index: 8;
   pointer-events: auto;
+  max-width: calc(100% - 24px);
+  display: flex;
+  justify-content: center;
 }
 
 /* Neutralny wrapper ręki — ta sama pozycja, ale pointer-events:none,
@@ -4544,13 +4187,6 @@ button svg {
   transform: translateX(-50%);
   z-index: 8;
   pointer-events: none;
-}
-
-@media (orientation: landscape) and (max-height: 480px) {
-  .human-hand,
-  .table-hand {
-    bottom: 60px;
-  }
 }
 
 /* ── Plakietka gracza (.human-seat) ──────────────────────────────────── */
@@ -4581,13 +4217,6 @@ button svg {
   transform: translateX(-50%);
   z-index: 7;
   pointer-events: none;
-}
-
-@media (orientation: landscape) and (max-height: 480px) {
-  .human-seat,
-  .table-seat {
-    bottom: 15px;
-  }
 }
 
 .human-seat .avatar {
@@ -4648,7 +4277,7 @@ button svg {
   pointer-events: auto;
 }
 
-.table-topbar span:first-child {
+.table-topbar > span:first-child {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -4657,6 +4286,60 @@ button svg {
   letter-spacing: 1px;
   color: #98a484;
   text-transform: uppercase;
+}
+
+/* Atut i cel rozdania w górnym pasku — jeden rząd, bez zasłaniania kart. */
+.table-topbar-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 10px;
+  color: #b5c2a7;
+}
+.table-topbar-status .table-trump-status,
+.table-topbar-status .table-round-target {
+  position: static;
+  left: auto;
+  top: auto;
+  transform: none;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: none;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  line-height: 1.2;
+  pointer-events: none;
+}
+.table-topbar-status .table-trump-status svg {
+  width: 10px;
+  height: 10px;
+}
+.table-topbar-status .table-round-target strong,
+.table-topbar-status .table-trump-item strong {
+  font-size: 10px;
+}
+@media (max-width: 430px) {
+  .table-topbar-status {
+    gap: 6px;
+    font-size: 9px;
+  }
+  .table-topbar-status .table-trump-status,
+  .table-topbar-status .table-round-target,
+  .table-topbar-status .table-round-target strong,
+  .table-topbar-status .table-trump-item strong {
+    font-size: 9px;
+  }
+  .table-topbar-status .table-target-label {
+    display: none;
+  }
 }
 
 /* ── Table texture & ring (tło) ───────────────────────────────────────── */
@@ -4687,9 +4370,173 @@ button svg {
   border-radius: 12px;
 }
 
-/* ── Landscape adjustments ────────────────────────────────────────────── */
-@media (orientation: landscape) and (max-height: 480px) {
-  .opponent-badge-wrapper {
-    /* pozycje niezmienione — top: 8.5% / 22% działają relativnie */
+/* ── Pan: nakładanie kart liczone z JS (--hand-overlap) ───────────────── */
+.human-hand .playing-card + .playing-card {
+  margin-left: var(--hand-overlap, calc(var(--card-width) * -0.42));
+}
+.human-hand.hand-large .playing-card + .playing-card {
+  margin-left: var(--hand-overlap, calc(var(--card-width) * -0.57));
+}
+
+/* Modale nie szersze niż kolumna aplikacji. */
+.modal {
+  max-width: 480px;
+}
+
+/* ── Wymuś układ mobilny na szerokich ekranach (≥521px) ────────────────── */
+@media (min-width: 521px) {
+  .app-shell {
+    display: block;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    background: #f7f8f5;
+  }
+  .game-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar {
+    position: relative;
+    inset: auto;
+    min-height: 0;
+    width: 100%;
+    height: 68px;
+    flex-direction: row;
+    align-items: center;
+    padding: 0 17px;
+    border-right: 0;
+    border-bottom: 1px solid #e5e8dc;
+    background: #f2f3ed;
+    z-index: 20;
+    gap: 10px;
+  }
+  .brand {
+    gap: 6px;
+  }
+  .brand > span:last-child {
+    display: block;
+    font-size: 37px;
+    letter-spacing: -1.6px;
+  }
+  .brand-emblem {
+    width: 20px;
+    height: 21px;
+    gap: 2px;
+    margin-top: 5px;
+  }
+  .sidebar-nav {
+    flex-direction: row;
+    gap: 5px;
+    margin: 0 0 0 auto;
+    width: auto;
+    align-items: center;
+  }
+  .nav-item {
+    width: 32px;
+    height: 34px;
+    padding: 8px;
+    border-radius: 5px;
+  }
+  .nav-item > svg {
+    width: 17px;
+    height: 17px;
+  }
+  .nav-item:first-child {
+    display: none;
+  }
+  .nav-divider {
+    display: none;
+  }
+  .new-game-nav {
+    margin-left: 1px;
+  }
+  .sidebar-profile {
+    display: none;
+  }
+  .main-content {
+    margin-left: 0;
+    width: 100%;
+    padding: 20px 17px 16px;
+  }
+  .page-header {
+    margin-bottom: 16px;
+  }
+  .page-header h1 {
+    font-size: 34px;
+    margin-top: 7px;
+  }
+  .page-header .eyebrow {
+    font-size: 7px;
+    letter-spacing: 1.5px;
+  }
+  .header-actions {
+    display: none;
+  }
+  .human-hand {
+    --card-scale-cap: 1;
+    --card-width: calc(
+      clamp(58px, 16vw, 65px) * min(var(--card-scale, 1), var(--card-scale-cap))
+    );
+    bottom: 180px;
+  }
+  .human-hand .playing-card + .playing-card {
+    margin-left: calc(var(--card-width) * -0.42);
+  }
+  .human-hand.hand-large .playing-card + .playing-card {
+    margin-left: calc(var(--card-width) * -0.57);
+  }
+  .human-seat {
+    bottom: 82px;
+    left: 18px;
+    gap: 8px;
+  }
+  .human-seat .avatar {
+    width: 27px;
+    height: 27px;
+  }
+  .human-seat > .human-status {
+    font-size: 8px;
+  }
+  .human-seat strong {
+    font-size: 11px;
   }
 }
+
+/* ── Blokada poziomu na telefonie ─────────────────────────────────────── */
+.portrait-lock {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 540px) and (pointer: coarse) {
+  body {
+    overflow: hidden;
+  }
+  .portrait-lock {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 24px;
+    background: #0b0d10f2;
+    color: #f6efdc;
+    text-align: center;
+  }
+  .portrait-lock svg {
+    transform: rotate(90deg);
+    color: #cfbc8b;
+  }
+  .portrait-lock strong {
+    font-family: var(--serif);
+    font-size: 28px;
+    font-weight: 400;
+  }
+  .portrait-lock span {
+    font-size: 13px;
+    color: #c5c19b;
+  }
+}
+
+

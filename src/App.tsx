@@ -26,6 +26,7 @@ import {
   Minus,
   Plus,
   Settings2,
+  Smartphone,
   Spade,
   UsersRound,
   Wifi,
@@ -681,6 +682,15 @@ export default function App() {
     // Drop any saved game so history is clean for next session
     clearSavedPanGame();
     clearSavedMakaoGame();
+    // Animacja przejścia startuje po rozpoczęciu partii, nie po wyborze gry.
+    // Tylko gra lokalna/AI i tylko bez prefers-reduced-motion.
+    const makaoRemote = currentGame === "makao" && makaoRemoteSeat() !== null;
+    if (
+      !makaoRemote &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setTransition({ gameId: currentGame, active: true });
+    }
     if (currentGame === "makao") {
       if (makaoRemoteSeat() !== null) {
         startMakaoHost(name, "peer");
@@ -741,14 +751,13 @@ export default function App() {
     setCurrentGame(id);
     setSelectedCards([]);
     setStartNotice("");
-    // Uruchom wideo przejścia, potem otwórz dialog nowej gry.
-    setTransition({ gameId: id, active: true });
+    // Wybór gry otwiera od razu dialog nowej gry; animacja startuje po starcie.
+    setDialog("newGame");
   }
 
-  /** Callback po zakończeniu wideo przejścia: otwórz dialog nowej gry. */
+  /** Callback po zakończeniu animacji przejścia. */
   function onTransitionDone() {
     setTransition({ gameId: null, active: false });
-    setDialog("newGame");
   }
   /**
    * Wybór gry z menu (także kafelek „Gry” w sidebarze): zawsze nowa partia.
@@ -1761,6 +1770,11 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="app-shell">
+        <div className="portrait-lock" role="alertdialog" aria-label="Obróć telefon">
+          <Smartphone size={54} strokeWidth={1.2} />
+          <strong>Obróć telefon</strong>
+          <span>Gra działa tylko w pionie</span>
+        </div>
         {transition.active && transition.gameId && (
           <TransitionVideo onDone={onTransitionDone} />
         )}
@@ -2055,7 +2069,7 @@ export default function App() {
                     variant: "standard" as const,
                   },
                 ]}
-                center={
+                status={
                   <>
                     <div className="table-trump-status" aria-live="polite">
                       {game.trump !== null && game.trumpPlayer !== null ? (
@@ -2086,9 +2100,14 @@ export default function App() {
                       game.phase === "playing" ||
                       game.phase === "trickEnd") && (
                       <div className="table-round-target" aria-live="polite">
-                        Do ugrania: <strong>{game.bid} pkt</strong>
+                        <span className="table-target-label">Do ugrania:</span>{" "}
+                        <strong>{game.bid} pkt</strong>
                       </div>
                     )}
+                  </>
+                }
+                center={
+                  <>
                     <AnimatePresence mode="wait">
                       {(game.phase === "bidding" || game.phase === "talon") && (
                         <motion.div

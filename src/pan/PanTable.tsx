@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { motion } from "motion/react";
 import {
   ArrowRight,
@@ -83,8 +91,34 @@ export default function PanTable({
     [link],
   );
   const humanSeat = link ? link.localSeat : 0;
+  const handRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [saved, setSaved] = useState(true);
+  const handCount = state.hands[humanSeat]?.length ?? 0;
+
+  // Nakładanie kart liczone od liczby kart i szerokości stołu: każda karta
+  // zachowuje widoczny pasek min. 14px i cały rząd mieści się w stole.
+  useLayoutEffect(() => {
+    const hand = handRef.current;
+    if (!hand) return;
+    const table = hand.closest<HTMLElement>(".game-table");
+    if (!table) return;
+    hand.style.removeProperty("--card-width");
+    const firstCard = hand.querySelector<HTMLElement>(".playing-card");
+    const baseWidth = firstCard
+      ? firstCard.getBoundingClientRect().width
+      : 65;
+    const available = Math.max(120, table.clientWidth - 24);
+    const minVisible = 14;
+    const width =
+      handCount > 1
+        ? Math.min(baseWidth, Math.max(24, available - (handCount - 1) * minVisible))
+        : baseWidth;
+    const step =
+      handCount > 1 ? (available - width) / (handCount - 1) : width;
+    hand.style.setProperty("--card-width", `${width}px`);
+    hand.style.setProperty("--hand-overlap", `${Math.min(-4, step - width)}px`);
+  }, [handCount, humanSeat]);
 
   useEffect(() => {
     if (link) return;
@@ -242,6 +276,7 @@ export default function PanTable({
           }
           hand={
             <div
+              ref={handRef}
               className={`human-hand ${state.hands[humanSeat].length > 8 ? "hand-large" : ""}`}
               aria-label="Twoje karty"
             >

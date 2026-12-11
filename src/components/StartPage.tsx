@@ -197,20 +197,22 @@ export function TransitionVideo({ onDone }: { onDone: () => void }) {
       onKeyDown={onKeyDown}
       tabIndex={0}
     >
-      <video
-        ref={videoRef}
-        src={`${import.meta.env.BASE_URL}przejscie-karty.mp4`}
-        playsInline
-        muted
-      />
-      <button
-        className="transition-skip"
-        type="button"
-        aria-label="Pomiń wideo"
-        onClick={finish}
-      >
-        <SkipForward size={20} />
-      </button>
+      <div className="transition-frame">
+        <video
+          ref={videoRef}
+          src={`${import.meta.env.BASE_URL}przejscie-karty.mp4`}
+          playsInline
+          muted
+        />
+        <button
+          className="transition-skip"
+          type="button"
+          aria-label="Pomiń wideo"
+          onClick={finish}
+        >
+          <SkipForward size={20} />
+        </button>
+      </div>
     </div>
   );
 }

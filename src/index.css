@@ -3936,13 +3936,15 @@ button svg {
   /* Pan: panel akcji między ręką (160px) a plakietką gracza (96px) */
   bottom: 100px;
 }
-/* 360px: trzy przyciski muszą zmieścić się w jednym rzędzie (panel 39px),
-   inaczej zawijają się do 84px i wchodzą na rękę. */
-@media (max-width: 370px) {
+/* 360–430px: trzy przyciski muszą zmieścić się w jednym rzędzie (panel 39px),
+   inaczej zawijają się do 84px i wchodzą na rękę. Zakres obejmuje 375/390/430,
+   gdzie same szerokości przycisków są blisko limitu panelu. */
+@media (max-width: 430px) {
   .pan-actions {
     right: 6px;
     gap: 5px;
     max-width: calc(100% - 12px);
+    flex-wrap: nowrap;
   }
   .pan-actions .button {
     padding: 0 13px;

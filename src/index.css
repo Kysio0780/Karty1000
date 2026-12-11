@@ -4326,6 +4326,9 @@ button svg {
 .table-topbar-status .table-trump-item strong {
   font-size: 10px;
 }
+.table-topbar-status .trump-player-name {
+  display: inline;
+}
 @media (max-width: 430px) {
   .table-topbar-status {
     gap: 6px;
@@ -4339,6 +4342,12 @@ button svg {
   }
   .table-topbar-status .table-target-label {
     display: none;
+  }
+  .table-topbar-status .trump-player-name {
+    display: none;
+  }
+  .table-topbar-status .trump-suit-name::before {
+    content: "";
   }
 }
 

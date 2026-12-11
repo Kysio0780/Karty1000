@@ -97,27 +97,32 @@ export default function PanTable({
   const handCount = state.hands[humanSeat]?.length ?? 0;
 
   // Nakładanie kart liczone od liczby kart i szerokości stołu: każda karta
-  // zachowuje widoczny pasek min. 14px i cały rząd mieści się w stole.
+  // zachowuje widoczny pasek min. 24px i cały rząd mieści się w stole (max 100% - 24px).
   useLayoutEffect(() => {
     const hand = handRef.current;
     if (!hand) return;
     const table = hand.closest<HTMLElement>(".game-table");
     if (!table) return;
     hand.style.removeProperty("--card-width");
+    hand.style.removeProperty("--hand-overlap");
     const firstCard = hand.querySelector<HTMLElement>(".playing-card");
     const baseWidth = firstCard
       ? firstCard.getBoundingClientRect().width
       : 65;
     const available = Math.max(120, table.clientWidth - 24);
-    const minVisible = 14;
-    const width =
-      handCount > 1
-        ? Math.min(baseWidth, Math.max(24, available - (handCount - 1) * minVisible))
-        : baseWidth;
-    const step =
-      handCount > 1 ? (available - width) / (handCount - 1) : width;
+    const minVisible = 24;
+    let width = baseWidth;
+    let overlap = -4;
+    if (handCount > 1) {
+      // Oblicz szerokość karty tak, by wszystkie zmieściły się z minVisible
+      const maxWidthForFit = (available - (handCount - 1) * minVisible);
+      width = Math.min(baseWidth, Math.max(minVisible, maxWidthForFit));
+      // Overlap = krok - szerokość (ujemny = nakładanie)
+      const step = (available - width) / (handCount - 1);
+      overlap = step - width;
+    }
     hand.style.setProperty("--card-width", `${width}px`);
-    hand.style.setProperty("--hand-overlap", `${Math.min(-4, step - width)}px`);
+    hand.style.setProperty("--hand-overlap", `${overlap}px`);
   }, [handCount, humanSeat]);
 
   useEffect(() => {
@@ -277,7 +282,7 @@ export default function PanTable({
           hand={
             <div
               ref={handRef}
-              className={`human-hand ${state.hands[humanSeat].length > 8 ? "hand-large" : ""}`}
+              className="human-hand"
               aria-label="Twoje karty"
             >
               {state.hands[humanSeat].map((card, index) => {

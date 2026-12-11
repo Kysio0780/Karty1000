@@ -2090,7 +2090,7 @@ export default function App() {
                           <span className="trump-suit-name">
                             {SUIT_NAMES[game.trump]}
                           </span>{" "}
-                          <strong>{MELD_POINTS[game.trump]} pkt</strong>
+                          <strong>{MELD_POINTS[game.trump]}</strong>
                         </span>
                       ) : (
                         <span>Brak atu</span>
@@ -2101,7 +2101,7 @@ export default function App() {
                       game.phase === "trickEnd") && (
                       <div className="table-round-target" aria-live="polite">
                         <span className="table-target-label">Do ugrania:</span>{" "}
-                        <strong>{game.bid} pkt</strong>
+                        <strong>{game.bid}</strong>
                       </div>
                     )}
                   </>

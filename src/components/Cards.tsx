@@ -98,7 +98,9 @@ export function PlayingCard({
     total > 1 ? (index - (total - 1) / 2) * Math.min(3.3, 19 / total) : 0;
   const offset =
     total > 1 ? Math.abs(index - (total - 1) / 2) ** 1.7 * 1.55 : 0;
-  const label = `${cardLabel(card)}${meld ? ", dostępny meldunek" : ""}${selected ? `, dla ${recipient}` : ""}`;
+  const label = `${cardLabel(card)}${meld ? ", dostępny meldunek" : ""}${
+    selected && recipient ? `, dla ${recipient}` : ""
+  };`;
   // Brak grafiki — czytelna karta rysowana w CSS/SVG.
   const [imageFailed, setImageFailed] = useState(false);
   return (
@@ -109,7 +111,7 @@ export function PlayingCard({
       initial={{ opacity: 0, y: 35, rotate: 0 }}
       animate={{
         opacity: 1,
-        y: selected ? -25 : offset,
+        y: selected ? -12 : offset,
         rotate: selected ? 0 : angle,
       }}
       whileHover={
@@ -153,7 +155,9 @@ export function PlayingCard({
           <SuitIcon suit={card.suit} size={10} />
         </span>
       )}
-      {selected && <span className="card-recipient">{recipient}</span>}
+      {selected && recipient && (
+        <span className="card-recipient">{recipient}</span>
+      )}
     </motion.button>
   );
 }

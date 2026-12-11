@@ -15,8 +15,10 @@ export function UnifiedHiddenHand({
   maxVisible = 8,
   size = "standard",
 }: UnifiedHiddenHandProps) {
-  const visibleCount = Math.min(count, maxVisible);
   const isCompact = size === "compact";
+  const visibleLimit = isCompact ? Math.min(maxVisible, 5) : maxVisible;
+  const visibleCount = Math.min(count, visibleLimit);
+  const hiddenCount = Math.max(0, count - visibleLimit);
 
   if (count === 0) return null;
 
@@ -44,6 +46,11 @@ export function UnifiedHiddenHand({
           <CardBack />
         </motion.div>
       ))}
+      {hiddenCount > 0 && (
+        <span className="hidden-more" aria-hidden="true">
+          +{hiddenCount}
+        </span>
+      )}
     </div>
   );
 }

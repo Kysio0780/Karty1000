@@ -1,9 +1,20 @@
-import { useEffect, useState, useRef, type KeyboardEvent } from "react";
-import { RotateCcw, SkipForward } from "lucide-react";
+import { useEffect, useState, useRef } from "react";
+import { RotateCcw, X } from "lucide-react";
 import { GAMES, getGame, type GameId } from "../games/registry";
+import type { Difficulty } from "../game";
 
-/**
- * Strona startowa: wybór gry z listy. Brak przycisków Kontynuuj/Nowa gra.
+export interface GameSeatConfig {
+  name: string;
+  mode: "human" | "ai";
+  difficulty: Difficulty;
+}
+
+export interface GameConfig {
+  playerCount: number;
+  seats: GameSeatConfig[];
+}
+
+/** Strona startowa: wybór gry z listy. Brak przycisków Kontynuuj/Nowa gra.
  * Renderuje się przy pierwszym uruchomieniu i po opuszczeniu stołu.
  */
 export default function StartPage({
@@ -11,6 +22,10 @@ export default function StartPage({
   notice,
   roundInProgress,
   switchBlocked,
+  playerName,
+  difficulty,
+  pendingGame,
+  onConfigureGame,
   onPickGame,
   onStay,
 }: {
@@ -20,23 +35,87 @@ export default function StartPage({
   notice: string;
   roundInProgress: boolean;
   switchBlocked: boolean;
-  onContinue: () => void;
-  onPickGame: (id: GameId) => void;
+  difficulty: Difficulty;
+  pendingGame: GameId | null;
+  onConfigureGame: (id: GameId) => void;
+  onPickGame: (id: GameId, config: GameConfig) => void;
   onStay: () => void;
 }) {
   const [confirmed, setConfirmed] = useState(false);
+  const [expandedGameId, setExpandedGameId] = useState<GameId | null>(null);
+  const [configDraft, setConfigDraft] = useState<GameConfig | null>(null);
 
-  // Nowe rozdanie w toku (np. gracz wrócił do stołu) — potwierdzenie od nowa.
   useEffect(() => {
     if (!roundInProgress) setConfirmed(false);
   }, [roundInProgress]);
 
-  // Komunikat „brak zapisu" prowadzi wzrok do listy gier.
+  useEffect(() => {
+    if (!pendingGame) return;
+    setExpandedGameId(pendingGame);
+    setConfigDraft(defaultConfig(pendingGame, playerName, difficulty));
+  }, [pendingGame, playerName, difficulty]);
+
   useEffect(() => {
     if (!notice) return;
     const grid = document.getElementById("start-games");
     grid?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [notice]);
+
+  function defaultConfig(
+    id: GameId,
+    name: string,
+    level: Difficulty,
+  ): GameConfig {
+    const seats: GameSeatConfig[] = [
+      { name: name || "Gracz", mode: "human", difficulty: level },
+      { name: "AI 2", mode: "ai", difficulty: level },
+      { name: "AI 3", mode: "ai", difficulty: level },
+    ];
+    return { playerCount: id === "pan" ? 3 : 3, seats };
+  }
+
+  function openConfig(id: GameId) {
+    onConfigureGame(id);
+    setExpandedGameId(id);
+    setConfigDraft(defaultConfig(id, playerName, difficulty));
+  }
+
+  function updateSeat(index: number, patch: Partial<GameSeatConfig>) {
+    setConfigDraft((current) => {
+      if (!current) return current;
+      const seats = current.seats.map((seat, seatIndex) =>
+        seatIndex === index ? { ...seat, ...patch } : seat,
+      );
+      return { ...current, seats };
+    });
+  }
+
+  function setPlayerCount(count: number) {
+    setConfigDraft((current) => {
+      if (!current) return current;
+      const seats = current.seats.slice(0, count);
+      while (seats.length < count) {
+        seats.push({
+          name: `AI ${seats.length + 2}`,
+          mode: "ai",
+          difficulty: current.seats[0]?.difficulty ?? difficulty,
+        });
+      }
+      return { ...current, playerCount: count, seats };
+    });
+  }
+
+  const activeGame = expandedGameId ? getGame(expandedGameId) : null;
+  const config = configDraft;
+  const canStart =
+    !!config &&
+    config.seats.length === config.playerCount &&
+    config.seats.every(
+      (seat) =>
+        seat.name.trim().length > 0 &&
+        (seat.mode === "human" || seat.difficulty),
+    ) &&
+    (activeGame?.id !== "tysiac" || config.playerCount === 3);
 
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;
@@ -107,7 +186,7 @@ export default function StartPage({
                           ? `${entry.name} — wkrótce`
                           : `Nowa partia: ${entry.name}`
                       }
-                      onClick={() => onPickGame(entry.id)}
+                      onClick={() => openConfig(entry.id)}
                     >
                       <span className="game-tile-top">
                         <strong>{entry.name}</strong>
@@ -122,7 +201,130 @@ export default function StartPage({
                   );
                 })}
               </div>
-              {switchBlocked && (
+                            {activeGame && config && (
+                              <section
+                                className="game-config-panel"
+                                role="group"
+                                aria-label={`Konfiguracja ${activeGame.name}`}
+                              >
+                                <div className="config-head">
+                                  <div>
+                                    <span className="config-eyebrow">Konfiguracja</span>
+                                    <h2>{activeGame.name}</h2>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="icon-button"
+                                    aria-label="Zamknij konfigurację"
+                                    onClick={() => {
+                                      setExpandedGameId(null);
+                                      setConfigDraft(null);
+                                    }}
+                                  >
+                                    <X size={18} />
+                                  </button>
+                                </div>
+
+                                <div className="config-field">
+                                  <span className="config-label">Liczba graczy</span>
+                                  <div className="config-options">
+                                    {(activeGame.id === "pan" ? [2, 3, 4] : [3]).map((count) => (
+                                      <button
+                                        key={count}
+                                        type="button"
+                                        className={`config-option ${config.playerCount === count ? "is-active" : ""}`}
+                                        onClick={() => setPlayerCount(count)}
+                                        disabled={activeGame.id === "tysiac" && count !== 3}
+                                      >
+                                        {count}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  {activeGame.id === "tysiac" && (
+                                    <p className="config-note">Tysiąc gra się na 3 osoby.</p>
+                                  )}
+                                </div>
+
+                                <div className="config-seats">
+                                  {config.seats.map((seat, index) => (
+                                    <div className="config-seat" key={index}>
+                                      <span className="config-seat-index">
+                                        {String(index + 1).padStart(2, "0")}
+                                      </span>
+                                      <label className="config-seat-name">
+                                        <span className="sr-only">Imię miejsca {index + 1}</span>
+                                        <input
+                                          type="text"
+                                          value={seat.name}
+                                          maxLength={24}
+                                          disabled={index > 0}
+                                          onChange={(event) =>
+                                            updateSeat(index, { name: event.target.value })
+                                          }
+                                        />
+                                      </label>
+                                      <div
+                                        className="config-seat-modes"
+                                        role="group"
+                                        aria-label={`Miejsce ${index + 1}: człowiek lub AI`}
+                                      >
+                                        <button
+                                          type="button"
+                                          className={`config-mode ${seat.mode === "human" ? "is-active" : ""}`}
+                                          onClick={() => updateSeat(index, { mode: "human" })}
+                                          disabled={index > 0}
+                                        >
+                                          Człowiek
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className={`config-mode ${seat.mode === "ai" ? "is-active" : ""}`}
+                                          onClick={() => updateSeat(index, { mode: "ai" })}
+                                          disabled={index === 0}
+                                        >
+                                          AI
+                                        </button>
+                                      </div>
+                                      {seat.mode === "ai" && (
+                                        <select
+                                          className="config-difficulty"
+                                          value={seat.difficulty}
+                                          onChange={(event) =>
+                                            updateSeat(index, {
+                                              difficulty: event.target.value as Difficulty,
+                                            })
+                                          }
+                                          aria-label={`Poziom AI miejsca ${index + 1}`}
+                                        >
+                                          <option value="easy">Łatwy</option>
+                                          <option value="medium">Średni</option>
+                                          <option value="hard">Trudny</option>
+                                          <option value="master">Mistrz</option>
+                                        </select>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+
+                                <p className="config-note">
+                                  {activeGame.id === "tysiac"
+                                    ? "Tysiąc: trzy miejsca, jedno Twoje i dwa przeciwniki AI. Przeciwnik człowiek wymaga zmiany silnika."
+                                    : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnicy człowiek wymagają trybu wieloosobowego (Wi-Fi/hotseat)."}
+                                </p>
+
+                                <button
+                                  type="button"
+                                  className="button button-green config-start"
+                                  disabled={!canStart}
+                                  onClick={() => {
+                                    if (config) onPickGame(activeGame.id, config);
+                                  }}
+                                >
+                                  Rozpocznij grę
+                                </button>
+                              </section>
+                            )}
+                            {switchBlocked && (
                 <p className="settings-note" role="status">
                   Trwa sesja gry przez WiFi — wybór gry wróci po zakończeniu
                   połączenia.
@@ -138,14 +340,13 @@ export default function StartPage({
 
 /**
  * Wideo przejścia przed planszą gry.
- * Autoodtwarzanie (muted), 3 s timeout, skip klik/Esc/Space, prefers-reduced-motion.
- * play() wywoływane w onCanPlay — gwarantuje, że wideo jest gotowe.
+ * Pełny ekran (100vw × 100dvh, cover), bez skipu; koniec po onEnded,
+ * błędzie albo 3 s fallback. prefers-reduced-motion: natychmiast.
  */
 export function TransitionVideo({ onDone }: { onDone: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const timerRef = useRef<number | undefined>(undefined);
   const doneRef = useRef(false);
-  const prefersReducedMotion = useRef(false);
 
   const finish = () => {
     if (doneRef.current) return;
@@ -156,10 +357,9 @@ export function TransitionVideo({ onDone }: { onDone: () => void }) {
   };
 
   useEffect(() => {
-    prefersReducedMotion.current = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    if (prefersReducedMotion.current) {
+    if (
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
       finish();
       return;
     }
@@ -181,38 +381,16 @@ export function TransitionVideo({ onDone }: { onDone: () => void }) {
     };
   }, []);
 
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape" || e.key === " " || e.key === "Enter") {
-      e.preventDefault();
-      finish();
-    }
-  };
-
   return (
-    <div
-      className="transition-video"
-      role="presentation"
-      aria-hidden="true"
-      onClick={finish}
-      onKeyDown={onKeyDown}
-      tabIndex={0}
-    >
-      <div className="transition-frame">
-        <video
-          ref={videoRef}
-          src={`${import.meta.env.BASE_URL}przejscie-karty-pion.mp4`}
-          playsInline
-          muted
-        />
-        <button
-          className="transition-skip"
-          type="button"
-          aria-label="Pomiń wideo"
-          onClick={finish}
-        >
-          <SkipForward size={20} />
-        </button>
-      </div>
+    <div className="transition-video" role="presentation" aria-hidden="true">
+      <video
+        ref={videoRef}
+        src={`${import.meta.env.BASE_URL}przejscie-karty-pion.mp4`}
+        playsInline
+        muted
+        onEnded={finish}
+        onError={finish}
+      />
     </div>
   );
 }

@@ -83,6 +83,8 @@ export default function PanTable({
   onSnapshot,
   onRoundChange,
   link,
+  initialState,
+  initialHumanSeats,
 }: {
   playerName: string;
   difficulty: Difficulty;
@@ -98,13 +100,18 @@ export default function PanTable({
     connected: boolean;
     send: (action: PanAction) => void;
   };
+  /** Nowa partia z panelu: gotowy stan zamiast wczytywania zapisu. */
+  initialState?: PanGameState;
+  initialHumanSeats?: number[];
 }) {
   const [localState, localDispatch] = useReducer(
     (previous: PanGameState, action: PanAction) => panReducer(previous, action),
     undefined,
-    () => loadPanGame(playerName, difficulty),
-  );
-  const state = link ? link.state : localState;
+    () => initialState ?? loadPanGame(playerName, difficulty)
+      );
+      const state = link ? link.state : localState;
+  const humanSeats = link ? link.humanSeats : initialHumanSeats ?? [0];
+  const humanSeat = humanSeats[0];
   const dispatch = useCallback(
     (action: PanAction) => {
       if (link) link.send(action);
@@ -112,7 +119,6 @@ export default function PanTable({
     },
     [link],
   );
-  const humanSeat = link ? link.localSeat : 0;
   const handRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [saved, setSaved] = useState(true);
@@ -131,15 +137,20 @@ export default function PanTable({
     const baseWidth = firstCard
       ? firstCard.getBoundingClientRect().width
       : 65;
-    const available = Math.max(120, table.clientWidth - 24);
-    const minVisible = 24;
+    // Jedna formuła: rząd zajmuje table.clientWidth - 40, karta nie wchodzi
+    // w marginesy 12 px, widoczny pasek min. 22 px. Base zależy od viewportu
+    // (15.5vw, clamp 52-64, cap 72) na ≤430, na szerokościach 64.
+    const available = Math.max(120, table.clientWidth - 40);
+    const minVisible = 22;
+    const vwBase = window.innerWidth * 0.155;
+    const base =
+      table.clientWidth <= 430
+        ? Math.min(72, Math.max(52, Math.min(64, vwBase)))
+        : 64;
     let width = baseWidth;
     let overlap = -4;
     if (handCount > 1) {
-      // Oblicz szerokość karty tak, by wszystkie zmieściły się z minVisible
-      const maxWidthForFit = (available - (handCount - 1) * minVisible);
-      width = Math.min(baseWidth, Math.max(minVisible, maxWidthForFit));
-      // Overlap = krok - szerokość (ujemny = nakładanie)
+      width = Math.min(base, Math.max(40, available - (handCount - 1) * minVisible));
       const step = (available - width) / (handCount - 1);
       overlap = step - width;
     }
@@ -288,7 +299,7 @@ export default function PanTable({
           humanSeat={0}
           opponents={opponents}
           center={
-            <div className="table-center pan-stack-center">
+            <div className="pan-stack-center">
               <span className="table-eyebrow">WIERZCH STOSU</span>
               <div className="pan-stack" aria-label="Stos kart">
                 {state.stack.slice(-6).map((card, index, shown) => {

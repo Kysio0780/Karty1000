@@ -73,7 +73,10 @@ import { hasSavedGame, resolveBoot } from "./games/boot";
 import { CardBack, PlayingCard } from "./components/Cards";
 import Dialogs, { type DialogKind } from "./components/Dialogs";
 import { InfoSheet } from "./components/InfoSheet";
-import StartPage, { TransitionVideo } from "./components/StartPage";
+import StartPage, {
+  TransitionVideo,
+  type GameConfig,
+} from "./components/StartPage";
 import SuitIcon from "./components/SuitIcon";
 import { TableLayout } from "./components/TableLayout";
 import {
@@ -176,6 +179,11 @@ export default function App() {
   }>({ gameId: null, active: false });
   const [currentGame, setCurrentGame] = useState<GameId>(boot.game);
   const [panKey, setPanKey] = useState(0);
+  const [pendingGame, setPendingGame] = useState<GameId | null>(null);
+  const [panConfig, setPanConfig] = useState<{
+    initialState: PanGameState;
+    humanSeats: number[];
+  } | null>(null);
   const [panInProgress, setPanInProgress] = useState(false);
   const [panMode, setPanMode] = useState<{
     role: "host" | "guest";
@@ -522,7 +530,9 @@ export default function App() {
   const pairSuits = marriages(game.hands[humanPlayerId]);
   const roundOver = game.phase === "roundEnd" || game.phase === "gameOver";
   const roundInProgress =
-    currentGame === "pan" ? panInProgress : gameStarted && !roundOver;
+      currentGame === "pan"
+        ? panInProgress || (gameStarted && !startPageOpen)
+        : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? "Bierzesz lewę"
@@ -623,9 +633,9 @@ export default function App() {
     playSound();
     transportRef.current?.send(action);
   }
-  function newGame(nextPlayerName?: string) {
-    const name = (nextPlayerName ?? playerName).trim().slice(0, 24);
-    if (!name) return;
+  function newGame(nextPlayerName?: string, difficulty: Difficulty = settings.difficulty) {
+      const name = (nextPlayerName ?? playerName).trim().slice(0, 24);
+      if (!name) return;
     // Reset MP state so WebRTC transport is cleaned up (new game = offline)
     setIsMultiplayer(false);
     setIsHost(false);
@@ -653,15 +663,15 @@ export default function App() {
       setTransition({ gameId: currentGame, active: true });
     }
     if (currentGame === "pan") {
-      setPanKey((key) => key + 1);
-      setDialog(null);
-      return;
-    }
-    dispatch({
-      type: "RESET",
-      playerName: name,
-      difficulty: settings.difficulty,
-    });
+          setPanKey((key) => key + 1);
+          setDialog(null);
+          return;
+        }
+        dispatch({
+          type: "RESET",
+          playerName: name,
+          difficulty,
+        });
     setBidValue(110);
     setSelectedCards([]);
     setDialog(null);
@@ -687,25 +697,58 @@ export default function App() {
     setStartPageOpen(true);
     setDialog(null);
   }
-  /** „Kontynuuj": zawsze pokazuje wybór trybu nowej gry (nie wczytuje zapisu). */
-  function continueSavedGame() {
-    // Always show new game modes – don't auto-load saved game.
-    setStartNotice("");
-    setStartPageOpen(false);
-    setDialog("newGame");
-  }
-  /** Kafelek gry ze strony startowej: wybór gry, potem wideo przejścia, potem dialog nowej gry. */
-  function pickGameForNewGame(id: GameId) {
-    if (isMultiplayer) return;
-    if (getGame(id).status !== "gotowa") return;
-    // `lastGame` ustawia dopiero start partii — zamknięcie dialogu nie zmienia
-    // gry, do której wraca „Kontynuuj".
-    setCurrentGame(id);
-    setSelectedCards([]);
-    setStartNotice("");
-    // Wybór gry otwiera od razu dialog nowej gry; animacja startuje po starcie.
-    setDialog("newGame");
-  }
+  /** Kafelek gry ze strony startowej: otwiera panel konfiguracji, nie dialog. */
+    function pickGameForNewGame(id: GameId) {
+      if (isMultiplayer) return;
+      if (getGame(id).status !== "gotowa") return;
+      setCurrentGame(id);
+      setSelectedCards([]);
+      setStartNotice("");
+      setStartPageOpen(true);
+      setDialog(null);
+      setPendingGame(id);
+    }
+
+    /** Start z panelu: tworzy partię z wybranych miejsc i rozgrywa wideo. */
+    function startWithConfig(id: GameId, config: GameConfig) {
+      if (id === "pan") {
+        const human = config.seats[0];
+        const ai = config.seats.slice(1);
+        const level = ai[0]?.difficulty ?? settings.difficulty;
+        const initial = createPanGame(
+          Math.random,
+          human.name,
+          level,
+          config.playerCount,
+        );
+        initial.playerNames = [
+          human.name,
+          ...ai.map((_, index) => `AI ${index + 2}`),
+        ];
+        setPanConfig({ initialState: initial, humanSeats: [0] });
+        setSettings((previous) => ({
+          ...previous,
+          difficulty: level,
+          lastGame: "pan",
+        }));
+        setGameStarted(true);
+        setStartPageOpen(false);
+        setStartNotice("");
+        clearSavedPanGame();
+        setTransition({ gameId: "pan", active: true });
+        setPanKey((key) => key + 1);
+        setDialog(null);
+        return;
+      }
+      const human = config.seats[0];
+      const level = config.seats[1]?.difficulty ?? settings.difficulty;
+      setSettings((previous) => ({
+        ...previous,
+        difficulty: level,
+        lastGame: "tysiac",
+      }));
+      newGame(human.name, level);
+    }
 
   /** Callback po zakończeniu animacji przejścia. */
   function onTransitionDone() {
@@ -1360,12 +1403,14 @@ export default function App() {
             notice={startNotice}
             roundInProgress={roundInProgress}
             switchBlocked={
-              isMultiplayer || panMode !== null
-            }
-            onContinue={continueSavedGame}
-            onPickGame={pickGameForNewGame}
-            onStay={() => setStartPageOpen(false)}
-          />
+                          isMultiplayer || panMode !== null
+                        }
+                        difficulty={settings.difficulty}
+                        pendingGame={pendingGame}
+                        onConfigureGame={pickGameForNewGame}
+                        onPickGame={startWithConfig}
+                        onStay={() => setStartPageOpen(false)}
+                      />
         ) : (
         <>
                 <header className="topbar">
@@ -1564,8 +1609,10 @@ export default function App() {
               difficulty={settings.difficulty}
               speed={settings.speed}
               onNewGame={openStartPage}
-              onProgressChange={setPanInProgress}
-              link={
+                            onProgressChange={setPanInProgress}
+                            initialState={panConfig?.initialState}
+                            initialHumanSeats={panConfig?.humanSeats}
+                            link={
                               panMode && panState
                                 ? {
                                     state: panState,
@@ -1875,12 +1922,12 @@ export default function App() {
                           selected={selected}
                           meld={meld}
                           recipient={
-                            selected
-                              ? selectedCardId === card.id
-                                ? game.playerNames[selectedCards.indexOf(card.id) + 1]
-                                : "wybrano kartę"
-                              : undefined
-                          }
+                                                      game.phase === "exchange" && selected
+                                                        ? selectedCardId === card.id
+                                                          ? game.playerNames[selectedCards.indexOf(card.id) + 1]
+                                                          : "wybrano kartę"
+                                                        : undefined
+                                                    }
                           onClick={() => onCardClick(card.id)}
                         />
                       );
@@ -2307,12 +2354,12 @@ export default function App() {
           <Dialogs
             key={dialog ?? "closed"}
             kind={
-              currentGame === "pan" &&
-              dialog !== null &&
-              !["gameSelect", "newGame", "settings", "panWifi"].includes(dialog)
-                ? null
-                : dialog
-            }
+                          currentGame === "pan" &&
+                          dialog !== null &&
+                          ["gameSelect", "newGame", "settings", "panWifi"].includes(dialog)
+                            ? null
+                            : dialog
+                        }
             game={game}
             stats={stats}
             settings={settings}

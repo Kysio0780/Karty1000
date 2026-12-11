@@ -26,12 +26,12 @@ export default function StartPage({
 }) {
   const [confirmed, setConfirmed] = useState(false);
 
-  // Nowe rozdanie w toku (np. gracz wrócił do stołu) — potwierdzenie od nowa.
+  // Nowe rozdanie w toku (np. gracz wrócił do stołu) - potwierdzenie od nowa.
   useEffect(() => {
     if (!roundInProgress) setConfirmed(false);
   }, [roundInProgress]);
 
-  // Komunikat „brak zapisu" prowadzi wzrok do listy gier.
+  // Komunikat "brak zapisu" prowadzi wzrok do listy gier.
   useEffect(() => {
     if (!notice) return;
     const grid = document.getElementById("start-games");
@@ -104,7 +104,7 @@ export default function StartPage({
                       disabled={soon || switchBlocked}
                       aria-label={
                         soon
-                          ? `${entry.name} — wkrótce`
+                          ? `${entry.name} - wkrótce`
                           : `Nowa partia: ${entry.name}`
                       }
                       onClick={() => onPickGame(entry.id)}
@@ -124,7 +124,7 @@ export default function StartPage({
               </div>
               {switchBlocked && (
                 <p className="settings-note" role="status">
-                  Trwa sesja gry przez WiFi — wybór gry wróci po zakończeniu
+                  Trwa sesja gry przez WiFi - wybór gry wróci po zakończeniu
                   połączenia.
                 </p>
               )}
@@ -139,7 +139,7 @@ export default function StartPage({
 /**
  * Wideo przejścia przed planszą gry.
  * Autoodtwarzanie (muted), 3 s timeout, skip klik/Esc/Space, prefers-reduced-motion.
- * play() wywoływane w onCanPlay — gwarantuje, że wideo jest gotowe.
+ * play() wywoływane w onCanPlay - gwarantuje, że wideo jest gotowe.
  */
 export function TransitionVideo({ onDone }: { onDone: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -200,7 +200,7 @@ export function TransitionVideo({ onDone }: { onDone: () => void }) {
       <div className="transition-frame">
         <video
           ref={videoRef}
-          src={`${import.meta.env.BASE_URL}przejscie-karty.mp4`}
+          src={`${import.meta.env.BASE_URL}przejscie-karty-pion.mp4`}
           playsInline
           muted
         />

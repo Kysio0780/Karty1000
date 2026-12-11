@@ -5086,4 +5086,256 @@ button svg {
               }
             }
 
+            /* ── Panel konfiguracji nowej gry (bottom sheet) ─────────────────────── */
+            .config-backdrop {
+              position: fixed;
+              inset: 0;
+              z-index: 1200;
+              background: rgba(10, 20, 15, 0.45);
+            }
+
+            .game-config-panel {
+              position: fixed;
+              left: 0;
+              right: 0;
+              bottom: 0;
+              z-index: 1210;
+              margin: 0 auto;
+              max-width: 430px;
+              max-height: 88dvh;
+              overflow-y: auto;
+              border-radius: 16px 16px 0 0;
+              background: #fbfbf6;
+              padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+              box-shadow: 0 -12px 40px rgba(9, 25, 18, 0.25);
+              display: flex;
+              flex-direction: column;
+            }
+
+            .config-head {
+              display: flex;
+              align-items: flex-start;
+              justify-content: space-between;
+              gap: 12px;
+              padding: 4px 0 12px;
+            }
+
+            .config-head > div {
+              display: flex;
+              flex-direction: column;
+              gap: 2px;
+              min-width: 0;
+            }
+
+            .config-eyebrow {
+              font-size: 10px;
+              font-weight: 600;
+              letter-spacing: 0.12em;
+              text-transform: uppercase;
+              color: #889184;
+            }
+
+            .config-head h2 {
+              margin: 0;
+              font-family: var(--serif);
+              font-size: 24px;
+              font-weight: 400;
+              line-height: 1.15;
+              color: var(--green);
+            }
+
+            .config-head .icon-button {
+              width: 44px;
+              height: 44px;
+              flex-shrink: 0;
+              margin: -4px -4px 0 0;
+            }
+
+            .config-field {
+              display: flex;
+              flex-direction: column;
+              gap: 6px;
+              margin-bottom: 14px;
+            }
+
+            .config-label {
+              font-size: 11px;
+              font-weight: 600;
+              letter-spacing: 0.6px;
+              text-transform: uppercase;
+              color: #6f8062;
+            }
+
+            .config-options {
+              display: flex;
+              gap: 8px;
+              flex-wrap: wrap;
+            }
+
+            .config-option {
+              height: 40px;
+              min-width: 56px;
+              padding: 0 14px;
+              border: 1px solid #d6ddca;
+              border-radius: 8px;
+              background: #fbfbf6;
+              color: #3f4a3a;
+              font: inherit;
+              font-size: 14px;
+              font-weight: 600;
+              cursor: pointer;
+            }
+
+            .config-option.is-active {
+              border-color: #244c3e;
+              background: #244c3e;
+              color: #f6efdc;
+            }
+
+            .config-option:disabled {
+              opacity: 0.4;
+              cursor: not-allowed;
+            }
+
+            .config-seats {
+              display: flex;
+              flex-direction: column;
+              gap: 10px;
+            }
+
+            .config-seat {
+              display: grid;
+              grid-template-columns: 28px 1fr auto;
+              grid-template-areas:
+                "idx name modes"
+                "idx diff diff";
+              gap: 8px;
+              align-items: center;
+              padding: 10px;
+              border: 1px solid #eceee3;
+              border-radius: 10px;
+              background: #f8f8f1;
+            }
+
+            .config-seat-index {
+              grid-row: 1 / span 2;
+              width: 28px;
+              font-family: var(--serif);
+              font-size: 18px;
+              color: #b39762;
+              text-align: center;
+            }
+
+            .config-seat-name {
+              grid-area: name;
+              display: block;
+              min-width: 0;
+            }
+
+            .config-seat-name input {
+              width: 100%;
+              height: 36px;
+              box-sizing: border-box;
+              border: 1px solid #d6ddca;
+              border-radius: 8px;
+              padding: 0 10px;
+              background: #fff;
+              color: #2b3a2c;
+              font: inherit;
+              font-size: 13px;
+            }
+
+            .config-seat-name input:disabled {
+              background: #f1f2ea;
+              color: #8f968a;
+            }
+
+            .config-seat-modes {
+              grid-area: modes;
+              display: flex;
+              gap: 6px;
+              min-width: 0;
+            }
+
+            .config-mode {
+              height: 32px;
+              min-width: 64px;
+              padding: 0 8px;
+              border: 1px solid #d6ddca;
+              border-radius: 8px;
+              background: #fbfbf6;
+              color: #4b5745;
+              font: inherit;
+              font-size: 11px;
+              font-weight: 600;
+              cursor: pointer;
+            }
+
+            .config-mode.is-active {
+              border-color: #244c3e;
+              background: #244c3e;
+              color: #f6efdc;
+            }
+
+            .config-mode:disabled {
+              opacity: 0.4;
+              cursor: not-allowed;
+            }
+
+            .config-difficulty {
+              grid-area: diff;
+              justify-self: start;
+              width: 100%;
+              max-width: 180px;
+              height: 36px;
+              border: 1px solid #d6ddca;
+              border-radius: 8px;
+              background: #fff;
+              color: #2b3a2c;
+              font: inherit;
+              font-size: 13px;
+              padding: 0 8px;
+            }
+
+            .config-note {
+              margin: 10px 0 0;
+              font-size: 11px;
+              line-height: 1.5;
+              color: #8f968a;
+            }
+
+            .config-start {
+              position: sticky;
+              bottom: 0;
+              z-index: 1;
+              width: 100%;
+              height: 48px;
+              margin-top: 14px;
+              padding: 0 16px;
+              border: 0;
+              border-radius: 10px;
+              background: #244c3e;
+              color: #f6efdc;
+              font: inherit;
+              font-size: 15px;
+              font-weight: 600;
+              cursor: pointer;
+              box-shadow: 0 -8px 16px rgba(251, 251, 246, 0.95);
+            }
+
+            .config-start:disabled {
+              opacity: 0.5;
+              cursor: not-allowed;
+            }
+
+            /* Stała wysokość nagłówka plakietki: „Licytuje…" nie rozjeżdża wysokości. */
+            .opponent-badge-head {
+              min-height: 98px;
+            }
+
+            /* Pan, gdy w ręce jest 13+ kart: ręka wyżej, żeby skrajne karty nie wchodziły pod akcje. */
+            .human-hand.hand-large.pan-hand {
+              bottom: 140px;
+            }
+
 

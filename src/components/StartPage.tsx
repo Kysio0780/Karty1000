@@ -56,29 +56,34 @@ export default function StartPage({
   }, [pendingGame, playerName, difficulty]);
 
   useEffect(() => {
-    if (!notice) return;
-    const grid = document.getElementById("start-games");
-    grid?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [notice]);
+      if (!notice) return;
+      const grid = document.getElementById("start-games");
+      grid?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, [notice]);
 
-  function defaultConfig(
-    id: GameId,
-    name: string,
-    level: Difficulty,
-  ): GameConfig {
-    const seats: GameSeatConfig[] = [
-      { name: name || "Gracz", mode: "human", difficulty: level },
-      { name: "AI 2", mode: "ai", difficulty: level },
-      { name: "AI 3", mode: "ai", difficulty: level },
-    ];
-    return { playerCount: id === "pan" ? 3 : 3, seats };
-  }
+    function defaultConfig(
+        id: GameId,
+        name: string,
+        level: Difficulty,
+      ): GameConfig {
+        const seats: GameSeatConfig[] = [
+          { name: name || "Gracz", mode: "human", difficulty: level },
+          { name: "AI 2", mode: "ai", difficulty: level },
+          { name: "AI 3", mode: "ai", difficulty: level },
+        ];
+        return { playerCount: id === "pan" ? 3 : 3, seats };
+      }
 
-  function openConfig(id: GameId) {
-    onConfigureGame(id);
-    setExpandedGameId(id);
-    setConfigDraft(defaultConfig(id, playerName, difficulty));
-  }
+      function openConfig(id: GameId) {
+        onConfigureGame(id);
+        setExpandedGameId(id);
+        setConfigDraft(defaultConfig(id, playerName, difficulty));
+      }
+
+      function closeConfig() {
+        setExpandedGameId(null);
+        setConfigDraft(null);
+      }
 
   function updateSeat(index: number, patch: Partial<GameSeatConfig>) {
     setConfigDraft((current) => {
@@ -106,7 +111,16 @@ export default function StartPage({
   }
 
   const activeGame = expandedGameId ? getGame(expandedGameId) : null;
-  const config = configDraft;
+    const config = configDraft;
+
+    useEffect(() => {
+      if (!activeGame || !config) return;
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key === "Escape") closeConfig();
+      };
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    }, [activeGame, config]);
   const canStart =
     !!config &&
     config.seats.length === config.playerCount &&
@@ -202,27 +216,30 @@ export default function StartPage({
                 })}
               </div>
                             {activeGame && config && (
-                              <section
-                                className="game-config-panel"
-                                role="group"
-                                aria-label={`Konfiguracja ${activeGame.name}`}
-                              >
+                                                          <>
+                                                            <div
+                                                              className="config-backdrop"
+                                                              onClick={closeConfig}
+                                                              aria-hidden="true"
+                                                            />
+                                                            <section
+                                                              className="game-config-panel"
+                                                              role="group"
+                                                              aria-label={`Konfiguracja ${activeGame.name}`}
+                                                            >
                                 <div className="config-head">
                                   <div>
                                     <span className="config-eyebrow">Konfiguracja</span>
                                     <h2>{activeGame.name}</h2>
                                   </div>
                                   <button
-                                    type="button"
-                                    className="icon-button"
-                                    aria-label="Zamknij konfigurację"
-                                    onClick={() => {
-                                      setExpandedGameId(null);
-                                      setConfigDraft(null);
-                                    }}
-                                  >
-                                    <X size={18} />
-                                  </button>
+                                                                      type="button"
+                                                                      className="icon-button"
+                                                                      aria-label="Zamknij konfigurację"
+                                                                      onClick={closeConfig}
+                                                                    >
+                                                                      <X size={18} />
+                                                                    </button>
                                 </div>
 
                                 <div className="config-field">
@@ -308,8 +325,8 @@ export default function StartPage({
 
                                 <p className="config-note">
                                   {activeGame.id === "tysiac"
-                                    ? "Tysiąc: trzy miejsca, jedno Twoje i dwa przeciwniki AI. Przeciwnik człowiek wymaga zmiany silnika."
-                                    : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnicy człowiek wymagają trybu wieloosobowego (Wi-Fi/hotseat)."}
+                                    ? "Tysiąc: trzy miejsca, jedno Twoje i dwaj przeciwnicy AI. Przeciwnik człowiek wymaga zmiany silnika."
+                                                                        : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
                                 </p>
 
                                 <button
@@ -323,8 +340,9 @@ export default function StartPage({
                                   Rozpocznij grę
                                 </button>
                               </section>
-                            )}
-                            {switchBlocked && (
+                                                            </>
+                                                          )}
+                                                          {switchBlocked && (
                 <p className="settings-note" role="status">
                   Trwa sesja gry przez WiFi — wybór gry wróci po zakończeniu
                   połączenia.

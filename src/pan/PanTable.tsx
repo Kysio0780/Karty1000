@@ -332,7 +332,7 @@ export default function PanTable({
           hand={
             <div
               ref={handRef}
-              className="human-hand pan-hand"
+              className={`human-hand pan-hand ${handCount > 12 ? "hand-large" : ""}`}
               aria-label="Twoje karty"
             >
               {state.hands[humanSeat].map((card, index) => {

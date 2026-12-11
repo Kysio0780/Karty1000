@@ -16,6 +16,8 @@ interface TableLayoutProps {
   hand: ReactNode;
   /** Plakietka gracza (dolna) */
   humanSeatNode: ReactNode;
+  /** Opcjonalny panel akcji pozycjonowany względem stołu */
+  actions?: ReactNode;
   /** CSS klasa dla .game-table (np. "unified makao-table") */
   tableClassName?: string;
 }
@@ -27,6 +29,7 @@ export function TableLayout({
   center,
   hand,
   humanSeatNode,
+  actions,
   tableClassName = "",
 }: TableLayoutProps) {
   const opponentCount = opponents.length as 1 | 2 | 3;
@@ -65,7 +68,7 @@ export function TableLayout({
                 transform: pos.transform,
               } as React.CSSProperties}
             >
-              <OpponentBadge {...opponent} />
+              <OpponentBadge {...opponent} variant={pos.variant} />
             </div>
           );
         })}
@@ -88,6 +91,9 @@ export function TableLayout({
       {/* Plakietka gracza (dolna) — neutralny wrapper, kliki przechodzą do .human-seat wewnątrz */}
       <div className="table-seat">{humanSeatNode}</div>
 
+      {/* Opcjonalny panel akcji — pozycjonowany względem stołu */}
+      {actions}
+
       {/* Etykiety dolne */}
       <div className="table-bottom-left">TWOJE KARTY</div>
       <div className="table-bottom-right">
@@ -101,10 +107,10 @@ export function TableLayout({
   );
 }
 
-/** Zwraca pozycje (top, left, transform) dla 1–3 przeciwników wg SPEC v1.1 */
+/** Zwraca pozycje (top, left, transform, variant) dla 1–3 przeciwników wg SPEC v1.1 */
 function getOpponentPositions(
   count: 1 | 2 | 3,
-): Array<{ top: string; left: string; transform?: string }> {
+): Array<{ top: string; left: string; transform?: string; variant?: "standard" | "compact" }> {
   switch (count) {
     case 1:
       // 2 gracze: 1 przeciwnik na środku u góry
@@ -112,15 +118,15 @@ function getOpponentPositions(
     case 2:
       // 3 gracze: 2 przeciwnicy po bokach górnego pierścienia
       return [
-        { top: "8.5%", left: "22%", transform: "translateX(-50%)" },
-        { top: "8.5%", left: "78%", transform: "translateX(-50%)" },
+        { top: "8.5%", left: "25%", transform: "translateX(-50%)" },
+        { top: "8.5%", left: "75%", transform: "translateX(-50%)" },
       ];
     case 3:
-      // 4 gracze: trójkąt — góra + boki niżej
+      // 4 gracze: trójkąt — góra + boki niżej (z compact variant dla mniejszych plakietek)
       return [
-        { top: "8.5%", left: "50%", transform: "translateX(-50%)" },
-        { top: "22%", left: "22%", transform: "translateX(-50%)" },
-        { top: "22%", left: "78%", transform: "translateX(-50%)" },
+        { top: "8.5%", left: "50%", transform: "translateX(-50%)", variant: "compact" },
+        { top: "26%", left: "22%", transform: "translateX(-50%)", variant: "compact" },
+        { top: "26%", left: "78%", transform: "translateX(-50%)", variant: "compact" },
       ];
   }
 }

@@ -283,47 +283,48 @@ export default function PanTable({
               </span>
             </div>
           }
+          actions={
+            <div className="action-buttons pan-actions">
+              {selected.length > 0 && (
+                <span className="selection-count">
+                  {selected.length}
+                  <span>/ 4</span>
+                </span>
+              )}
+              <button
+                className="button button-outline"
+                disabled={!myTurn}
+                onClick={() => dispatch({ type: "TAKE", player: humanSeat })}
+                title={
+                  takeCount === 0
+                    ? "Stos ma tylko 9♥ — bierzesz na czysto"
+                    : `Bierzesz ${takeCount} wierzchnie karty`
+                }
+              >
+                <RotateCcw size={15} />
+                Weź {takeCount}
+              </button>
+              <button
+                className="button button-gold"
+                disabled={!myTurn || !canPlayGroup}
+                onClick={() => playSelected("group")}
+                title="Wyłóż czwórkę (albo trzy 9 na gołej 9♥)"
+              >
+                Wyłóż {selected.length > 1 ? selected.length : 4}
+                <Layers size={15} />
+              </button>
+              <button
+                className="button button-gold"
+                disabled={!myTurn || !canPlayCard}
+                onClick={() => playSelected("single")}
+              >
+                Zagraj kartę
+                <ArrowRight size={15} />
+              </button>
+            </div>
+          }
           tableClassName="pan-table"
         />
-
-        <div className="action-buttons pan-actions">
-          {selected.length > 0 && (
-            <span className="selection-count">
-              {selected.length}
-              <span>/ 4</span>
-            </span>
-          )}
-          <button
-            className="button button-outline"
-            disabled={!myTurn}
-            onClick={() => dispatch({ type: "TAKE", player: humanSeat })}
-            title={
-              takeCount === 0
-                ? "Stos ma tylko 9♥ — bierzesz na czysto"
-                : `Bierzesz ${takeCount} wierzchnie karty`
-            }
-          >
-            <RotateCcw size={15} />
-            Weź {takeCount}
-          </button>
-          <button
-            className="button button-gold"
-            disabled={!myTurn || !canPlayGroup}
-            onClick={() => playSelected("group")}
-            title="Wyłóż czwórkę (albo trzy 9 na gołej 9♥)"
-          >
-            Wyłóż {selected.length > 1 ? selected.length : 4}
-            <Layers size={15} />
-          </button>
-          <button
-            className="button button-gold"
-            disabled={!myTurn || !canPlayCard}
-            onClick={() => playSelected("single")}
-          >
-            Zagraj kartę
-            <ArrowRight size={15} />
-          </button>
-        </div>
 
         <div
           className={`action-dock ${myTurn ? "dock-active" : ""} ${roundOver ? "dock-round-over" : ""}`}

@@ -1,7 +1,25 @@
 import { useId, useState } from "react";
 import { motion } from "motion/react";
-import { cardImage, cardLabel, type Card } from "../game";
+import { cardImage, cardLabel, type Card, type Rank } from "../game";
 import SuitIcon from "./SuitIcon";
+
+// Rangi, które mają pliki graficzne w public/cards (9, 10, J, Q, K, A + Joker ma swój plik ale też 404)
+const HAS_CARD_IMAGE: Record<Rank, boolean> = {
+  A: true,
+  K: true,
+  Q: true,
+  J: true,
+  "10": true,
+  "9": true,
+  "8": false,
+  "7": false,
+  "6": false,
+  "5": false,
+  "4": false,
+  "3": false,
+  "2": false,
+  Joker: false,
+};
 
 export function CardBack({ className = "" }: { className?: string }) {
   const id = useId().replace(/:/g, "");
@@ -111,7 +129,14 @@ export function PlayingCard({
       aria-pressed={interactive ? selected : undefined}
       title={label}
     >
-      {imageFailed ? (
+      {HAS_CARD_IMAGE[card.rank] && !imageFailed ? (
+        <img
+          src={cardImage(card)}
+          alt={cardLabel(card)}
+          draggable="false"
+          onError={() => setImageFailed(true)}
+        />
+      ) : (
         <span className={`card-fallback suit-${card.suit}`} aria-hidden="true">
           {card.rank === "Joker" ? (
             <strong className="card-fallback-joker">JOKER</strong>
@@ -122,13 +147,6 @@ export function PlayingCard({
             </>
           )}
         </span>
-      ) : (
-        <img
-          src={cardImage(card)}
-          alt={cardLabel(card)}
-          draggable="false"
-          onError={() => setImageFailed(true)}
-        />
       )}
       {meld && (
         <span className="meld-dot" title="Możliwy meldunek">

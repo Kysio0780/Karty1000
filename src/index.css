@@ -3932,6 +3932,22 @@ button svg {
   text-align: center;
   max-width: 300px;
 }
+.pan-actions {
+  /* Pan: panel akcji między ręką (160px) a plakietką gracza (96px) */
+  bottom: 100px;
+}
+/* 360px: trzy przyciski muszą zmieścić się w jednym rzędzie (panel 39px),
+   inaczej zawijają się do 84px i wchodzą na rękę. */
+@media (max-width: 370px) {
+  .pan-actions {
+    right: 6px;
+    gap: 5px;
+    max-width: calc(100% - 12px);
+  }
+  .pan-actions .button {
+    padding: 0 13px;
+  }
+}
 .pan-actions .button-outline {
   color: #d6dfcb;
   border-color: #b2c0a355;
@@ -4055,11 +4071,10 @@ button svg {
   gap: 4px;
   color: #cfbc8b;
   font-size: 11px;
-  height: 89px; /* wysokość karty (card-back 62×89) */
 }
 .makao-draw .card-back {
   width: 62px;
-  height: 89px;
+  aspect-ratio: 62 / 89;
 }
 .makao-draw-count {
   position: absolute;
@@ -4205,6 +4220,7 @@ button svg {
 @media (max-width: 640px) {
   .makao-draw .card-back {
     width: 55px;
+    height: 79px;
   }
   .makao-stack,
   .makao-top-card {
@@ -4215,6 +4231,7 @@ button svg {
 @media (max-width: 430px) {
   .makao-draw .card-back {
     width: 48px;
+    height: 69px;
   }
   .makao-stack,
   .makao-top-card {
@@ -4284,9 +4301,32 @@ button svg {
   max-width: none;
 }
 
-/* Wariant compact (3+ przeciwników na węższym ekranie) */
+/* Wariant compact (dla 3+ przeciwników / Makao 4 miejsca) — mniejszy hidden hand, ok. 99px wysokości */
+.opponent-badge.compact {
+  min-width: 130px;
+  max-width: 30vw;
+  padding: 6px 8px;
+  font-size: 11px;
+  min-height: 99px; /* compact hidden hand (48px) + head (~40px) + gap */
+}
+.opponent-badge.compact .avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+.opponent-badge.compact .player-seat-copy strong {
+  font-size: 11px;
+}
+.opponent-badge.compact .player-seat-copy small {
+  font-size: 9px;
+}
+.opponent-badge.compact .seat-score {
+  font-size: 13px;
+}
+
+/* Wariant compact (3+ przeciwników na węższym ekranie) — media query fallback */
 @media (max-width: 370px) {
-  .opponent-badge {
+  .opponent-badge:not(.compact):not(.solo) {
     min-width: 130px;
     max-width: 30vw;
     padding: 6px 8px;

@@ -20,7 +20,9 @@ interface TableLayoutProps {
   actions?: ReactNode;
   /** Opcjonalny status (atut, cel rozdania) w górnym pasku stołu */
   status?: ReactNode;
-  /** CSS klasa dla .game-table (np. "unified makao-table") */
+  /** Zawartość renderowana wewnątrz stołu (np. rząd akcji przy plakietce) */
+  children?: ReactNode;
+  /** CSS klasa dla .game-table (np. "unified tysiac-table") */
   tableClassName?: string;
 }
 
@@ -33,6 +35,7 @@ export function TableLayout({
   humanSeatNode,
   actions,
   status,
+  children,
   tableClassName = "",
 }: TableLayoutProps) {
   const opponentCount = opponents.length as 1 | 2 | 3;
@@ -50,12 +53,12 @@ export function TableLayout({
       <div className="table-texture" />
       <div className="table-ring" />
       <div className="table-ring inner-ring" />
-      <div className="table-topbar">
+      <div className="table-hud">
         <span>
           <UsersRound size={13} />
           STÓŁ
         </span>
-        {status && <div className="table-topbar-status">{status}</div>}
+        {status && <div className="table-hud-status">{status}</div>}
       </div>
 
       {/* Opponent Zone — pozycjonowane absolutnie wg SPEC */}
@@ -83,7 +86,6 @@ export function TableLayout({
 
       {/* Watermark nazwy gry */}
       <div className="table-watermark" aria-hidden="true">
-        {tableClassName.includes("makao") && <>makao<span>.</span></>}
         {tableClassName.includes("pan") && <>pan<span>.</span></>}
         {tableClassName.includes("tysiac") && <>tysiąc<span>.</span></>}
         <small>KARTY 1000</small>
@@ -95,17 +97,16 @@ export function TableLayout({
       {/* Plakietka gracza (dolna) — neutralny wrapper, kliki przechodzą do .human-seat wewnątrz */}
       <div className="table-seat">{humanSeatNode}</div>
 
+      {/* Zawartość stołu, np. rząd akcji zakotwiczony nad plakietką */}
+      {children}
+
       {/* Opcjonalny panel akcji — pozycjonowany względem stołu */}
       {actions}
 
       {/* Etykiety dolne */}
       <div className="table-bottom-left">TWOJE KARTY</div>
       <div className="table-bottom-right">
-        {tableClassName.includes("pan")
-          ? "PAN"
-          : tableClassName.includes("makao")
-          ? "MAKAO"
-          : "TYSIĄC"}
+        {tableClassName.includes("pan") ? "PAN" : "TYSIĄC"}
       </div>
     </motion.div>
   );
@@ -118,19 +119,19 @@ function getOpponentPositions(
   switch (count) {
     case 1:
       // 2 gracze: 1 przeciwnik na środku u góry
-      return [{ top: "8.5%", left: "50%", transform: "translateX(-50%)" }];
+      return [{ top: "42px", left: "50%", transform: "translateX(-50%)" }];
     case 2:
       // 3 gracze: 2 przeciwnicy po bokach górnego pierścienia
       return [
-        { top: "8.5%", left: "25%", transform: "translateX(-50%)" },
-        { top: "8.5%", left: "75%", transform: "translateX(-50%)" },
+        { top: "42px", left: "25%", transform: "translateX(-50%)" },
+        { top: "42px", left: "75%", transform: "translateX(-50%)" },
       ];
     case 3:
       // 4 gracze: trójkąt — góra + boki niżej (z compact variant dla mniejszych plakietek)
       return [
-        { top: "8.5%", left: "50%", transform: "translateX(-50%)", variant: "compact" },
-        { top: "26%", left: "22%", transform: "translateX(-50%)", variant: "compact" },
-        { top: "26%", left: "78%", transform: "translateX(-50%)", variant: "compact" },
+        { top: "42px", left: "50%", transform: "translateX(-50%)", variant: "compact" },
+        { top: "25%", left: "22%", transform: "translateX(-50%)", variant: "compact" },
+        { top: "25%", left: "78%", transform: "translateX(-50%)", variant: "compact" },
       ];
   }
 }

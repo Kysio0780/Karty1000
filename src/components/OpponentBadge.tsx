@@ -16,7 +16,7 @@ export interface OpponentBadgeProps {
   difficulty?: AIDifficulty;
   /** Czy to tura tego gracza */
   active?: boolean;
-  /** Czy gracz zadeklarował "Makao!" / "Pan!" / licytuje */
+  /** Czy gracz zadeklarował "Pan!" / licytuje */
   status?: "playing" | "thinking" | "declared" | "pass" | "bid" | null;
   /** Awatar (opcjonalny, generowany z nazwy) */
   avatar?: ReactNode;
@@ -86,7 +86,7 @@ export function OpponentBadge({
       <UnifiedHiddenHand count={cards} size="compact" />
       {status === "declared" && (
         <span className="declaration-badge">
-          {type === "remote" ? "MAKAO!" : "MAKAO!"}
+          PAN!
         </span>
       )}
       {extra && <div className="opponent-extra">{extra}</div>}

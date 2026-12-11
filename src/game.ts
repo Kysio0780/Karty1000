@@ -227,36 +227,6 @@ export function createDeck(): Card[] {
   );
 }
 
-/** Rangi zwykłych kart w talii Makao (2–10 + J,Q,K,A = 13). */
-export const MAKAO_RANKS: Rank[] = [
-  "2",
-  "3",
-  "4",
-  "5",
-  "6",
-  "7",
-  "8",
-  "9",
-  "J",
-  "Q",
-  "K",
-  "10",
-  "A",
-];
-
-/** Talia Makao: 52 zwykłe + 2 Jokery = 54 karty. */
-export function createMakaoDeck(): Card[] {
-  const deck: Card[] = [];
-  for (const suit of SUITS) {
-    for (const rank of MAKAO_RANKS) {
-      deck.push({ id: `${suit}-${rank}`, suit, rank });
-    }
-  }
-  deck.push({ id: "joker-0", suit: "spades", rank: "Joker" });
-  deck.push({ id: "joker-1", suit: "spades", rank: "Joker" });
-  return deck;
-}
-
 export function sortHand(cards: Card[]): Card[] {
   return [...cards].sort(
     (a, b) =>

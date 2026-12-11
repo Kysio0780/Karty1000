@@ -39,6 +39,24 @@ import { loadPanGame, savePanGame } from "./storage";
 
 const speedDelay = { slow: 1500, normal: 900, fast: 350 };
 
+export interface PanSnapshotPlayer {
+  name: string;
+  cards: number;
+  letters: number;
+  isHuman: boolean;
+}
+
+export interface PanSnapshotEvent {
+  text: string;
+  kind: string;
+}
+
+export interface PanSnapshot {
+  round: number;
+  players: PanSnapshotPlayer[];
+  events: PanSnapshotEvent[];
+}
+
 function PanLetters({ letters }: { letters: number }) {
   return (
     <span className={`pan-letters ${letters > 0 ? "has-letters" : ""}`}>
@@ -62,6 +80,8 @@ export default function PanTable({
   speed = "normal",
   onNewGame,
   onProgressChange,
+  onSnapshot,
+  onRoundChange,
   link,
 }: {
   playerName: string;
@@ -69,6 +89,8 @@ export default function PanTable({
   speed?: "slow" | "normal" | "fast";
   onNewGame: () => void;
   onProgressChange?: (inProgress: boolean) => void;
+  onSnapshot?: (snapshot: PanSnapshot) => void;
+  onRoundChange?: (round: number) => void;
   link?: {
     state: PanGameState;
     localSeat: number;
@@ -133,6 +155,23 @@ export default function PanTable({
   useEffect(() => {
     onProgressChange?.(state.phase === "playing");
   }, [state.phase, onProgressChange]);
+
+  useEffect(() => {
+    onRoundChange?.(state.round);
+    onSnapshot?.({
+      round: state.round,
+      players: state.playerNames.map((name, player) => ({
+        name,
+        cards: state.hands[player].length,
+        letters: state.letters[player],
+        isHuman: player === humanSeat,
+      })),
+      events: state.log.slice(-6).reverse().map((event) => ({
+        text: event.text,
+        kind: event.kind,
+      })),
+    });
+  }, [state, humanSeat, onSnapshot, onRoundChange]);
 
   useEffect(() => {
     if (link) return;
@@ -282,7 +321,7 @@ export default function PanTable({
           hand={
             <div
               ref={handRef}
-              className="human-hand"
+              className="human-hand pan-hand"
               aria-label="Twoje karty"
             >
               {state.hands[humanSeat].map((card, index) => {

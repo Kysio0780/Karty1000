@@ -52,12 +52,7 @@ const TYSIAC_LEVEL_COPY: Record<AIDifficulty, string> = {
   hard: "Wzorcowa gra stolika — bez taryfy ulgowej.",
   master: "Ostrzejsza licytacja, pamięć kart, chłodna decyzja o bombie.",
 };
-const MAKAO_LEVEL_COPY: Record<AIDifficulty, string> = {
-  easy: "Losowe legalne zagranie — czasem zapomni o karze doboru.",
-  medium: "Preferuje karty funkcyjne, ale bez planu na kilka ruchów.",
-  hard: "Najpierw kary i czwórki, potem dopasowanie koloru i rangi.",
-  master: "Ostra gra: kumuluje kary, żąda rangi i szybko wychodzi z kart.",
-};
+
 const PAN_LEVEL_COPY: Record<AIDifficulty, string> = {
   easy: "Losowe legalne wyłożenia — rywale często zostają z kartami.",
   medium: "Najniższa legalna karta z lekkim szumem decyzji.",
@@ -137,14 +132,7 @@ export default function Dialogs({
   onPanSignalResponse,
   onPanLeave,
   onPanCopy,
-  wifiGame = "pan",
-  makaoPlayerCount = 3,
-  onMakaoPlayerCount,
-  makaoSeatTypes = [],
-  onMakaoSeatType,
-  makaoSeatLevels = [],
-  onMakaoSeatLevel,
-}: {
+  }: {
   kind: DialogKind;
   game: GameState;
   stats: Stats;
@@ -190,16 +178,7 @@ export default function Dialogs({
   onPanSignalResponse?: (answerCode: string) => void;
   onPanLeave?: () => void;
   onPanCopy?: (text: string) => void;
-  /** Która gra korzysta z dialogu „Przez Wi-Fi" (etykiety). */
-  wifiGame?: "pan" | "makao";
-  // Makao: liczba miejsc i typ każdego przeciwnika (AI / Wi-Fi).
-  makaoPlayerCount?: number;
-  onMakaoPlayerCount?: (count: number) => void;
-  makaoSeatTypes?: ("ai" | "remote")[];
-  onMakaoSeatType?: (seatIndex: number, type: "ai" | "remote") => void;
-  makaoSeatLevels?: (AIDifficulty | null)[];
-  onMakaoSeatLevel?: (seatIndex: number, level: AIDifficulty) => void;
-  // Multiplayer
+    // Multiplayer
   isMultiplayer?: boolean;
   isHost?: boolean;
   mpConnected?: boolean;
@@ -862,110 +841,6 @@ export default function Dialogs({
               Gra: <strong>{gameName}</strong>
             </p>
           )}
-          {currentGameId === "makao" && (
-            <div className="new-game-levels">
-              <span className="name-input-label" id="makao-seats-label">
-                Miejsca przy stole
-              </span>
-              <div
-                className="difficulty-options"
-                role="radiogroup"
-                aria-labelledby="makao-seats-label"
-              >
-                {[2, 3, 4].map((count) => (
-                  <button
-                    key={count}
-                    type="button"
-                    role="radio"
-                    aria-checked={makaoPlayerCount === count}
-                    className={`difficulty-option ${
-                      makaoPlayerCount === count ? "selected" : ""
-                    }`}
-                    onClick={() => onMakaoPlayerCount?.(count)}
-                  >
-                    <span className="difficulty-option-copy">
-                      <strong>{count} miejsca</strong>
-                      <small>
-                        {count === 2
-                          ? "Ty i jeden przeciwnik"
-                          : count === 3
-                            ? "Ty i dwóch przeciwników"
-                            : "Ty i trzech przeciwników"}
-                      </small>
-                    </span>
-                    {makaoPlayerCount === count && <Check size={16} />}
-                  </button>
-                ))}
-              </div>
-              <span className="name-input-label">Przeciwnicy</span>
-              <div className="makao-seat-config">
-                {Array.from(
-                  { length: Math.max(1, makaoPlayerCount - 1) },
-                  (_, index) => makaoSeatTypes[index] ?? "ai",
-                ).map((type, index) => (
-                  <div className="makao-seat-row" key={index}>
-                    <span>Miejsce {index + 2}</span>
-                    {type === "ai" && (
-                      <select
-                        className="makao-level-select"
-                        aria-label={`Poziom AI na miejscu ${index + 2}`}
-                        value={
-                          makaoSeatLevels[index] ??
-                          (settings.difficulty === "random"
-                            ? "hard"
-                            : settings.difficulty)
-                        }
-                        onChange={(event) =>
-                          onMakaoSeatLevel?.(
-                            index,
-                            event.target.value as AIDifficulty,
-                          )
-                        }
-                      >
-                        {AI_DIFFICULTY_LEVELS.map((level) => (
-                          <option key={level} value={level}>
-                            {AI_DIFFICULTY_LABELS[level]}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    <div
-                      className="makao-seat-toggle-group"
-                      role="radiogroup"
-                      aria-label={`Typ gracza na miejscu ${index + 2}`}
-                    >
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={type === "ai"}
-                        className={`makao-seat-toggle ${
-                          type === "ai" ? "selected" : ""
-                        }`}
-                        onClick={() => onMakaoSeatType?.(index, "ai")}
-                      >
-                        AI
-                      </button>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={type === "remote"}
-                        className={`makao-seat-toggle ${
-                          type === "remote" ? "selected" : ""
-                        }`}
-                        onClick={() => onMakaoSeatType?.(index, "remote")}
-                      >
-                        <Wifi size={13} /> Wi-Fi
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <p className="settings-note">
-                Dokładnie jedno miejsce zajmujesz Ty; reszta to AI albo gracz
-                Wi-Fi (jeden pokój). Poziom AI wybierasz poniżej.
-              </p>
-            </div>
-          )}
           <div className="new-game-levels" hidden={newGameMode === "wifi"}>
             <span className="name-input-label" id="new-game-levels-label">
               Poziom przeciwników
@@ -977,11 +852,9 @@ export default function Dialogs({
             >
               {AI_DIFFICULTY_LEVELS.map((level) => {
                 const copy =
-                  currentGameId === "makao"
-                    ? MAKAO_LEVEL_COPY
-                    : currentGameId === "pan"
-                      ? PAN_LEVEL_COPY
-                      : TYSIAC_LEVEL_COPY;
+                  currentGameId === "pan"
+                    ? PAN_LEVEL_COPY
+                    : TYSIAC_LEVEL_COPY;
                 const selected = settings.difficulty === level;
                 return (
                   <button
@@ -1016,7 +889,7 @@ export default function Dialogs({
               </p>
             )}
           </div>
-          {currentGameId !== "makao" && (
+          {(
             <div className="new-game-mode-compact">
               <span className="name-input-label" id="new-game-mode-label">
                 Przeciwnicy
@@ -1110,9 +983,7 @@ export default function Dialogs({
         title="Gra przez Wi-Fi"
         subtitle={
           panConnected
-            ? `Połączono — stolik gry ${
-                wifiGame === "makao" ? "Makao" : "Pan"
-              }: gospodarz, gość i AI.`
+            ? `Połączono — stolik gry Pan: gospodarz, gość i AI.`
             : "Krótki kod pokoju łączy Was automatycznie. Bez konta i bez serwera gier."
         }
         onClose={onClose}

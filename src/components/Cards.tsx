@@ -99,7 +99,7 @@ export function PlayingCard({
   const offset =
     total > 1 ? Math.abs(index - (total - 1) / 2) ** 1.7 * 1.55 : 0;
   const label = `${cardLabel(card)}${meld ? ", dostępny meldunek" : ""}${selected ? `, dla ${recipient}` : ""}`;
-  // Brak grafiki (np. 2–8 w Makao) → czytelna karta rysowana w CSS/SVG.
+  // Brak grafiki — czytelna karta rysowana w CSS/SVG.
   const [imageFailed, setImageFailed] = useState(false);
   return (
     <motion.button

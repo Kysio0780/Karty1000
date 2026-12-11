@@ -1,5 +1,5 @@
 /**
- * Wspólne awatary dla Tysiąc i Makao — uniknięcie importu cyklicznego.
+ * Wspólne awatary dla Tysiąc i Pan — uniknięcie importu cyklicznego.
  * Mapa nazwa → plik w public/avatars/ + fallback losowy.
  */
 import { AI_NAMES } from "../game";
@@ -31,8 +31,8 @@ export function getAvatarForPlayer(name: string): string {
 }
 
 /**
- * Komponent Avatar — uproszczona wersja dla Makao (tylko img dla AI/remote).
- * W Tysiącu (App.tsx) ma wariant z UserRound dla gracza 0.
+ * Komponent Avatar — wersja wspólna dla Tysiąc i Pan: img dla AI/remote,
+ * UserRound dla gracza 0.
  */
 import { UserRound } from "lucide-react";
 

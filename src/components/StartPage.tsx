@@ -101,7 +101,7 @@ export default function StartPage({
       const seats = current.seats.slice(0, count);
       while (seats.length < count) {
         seats.push({
-          name: `AI ${seats.length + 2}`,
+          name: `AI ${seats.length + 1}`,
           mode: "ai",
           difficulty: current.seats[0]?.difficulty ?? difficulty,
         });

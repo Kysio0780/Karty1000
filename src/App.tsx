@@ -1447,7 +1447,7 @@ export default function App() {
                     </button>
                   </div>
                 </header>
-                <aside className="sidebar">
+                <aside className="sidebar" aria-hidden="true">
           <button
             className="brand"
             aria-label={`${activeGame.name}, Twój stolik`}

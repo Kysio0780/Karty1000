@@ -221,9 +221,10 @@ export default function PanTable({
   const topValue = panRankValue(topCard.rank);
   const recentEvents = [...state.log].slice(-6).reverse();
   const roundOver = state.phase !== "playing";
-  const opponentSeats = [0, 1, 2].filter(
-    (seat) => seat !== humanSeat && seat < state.playerCount,
-  );
+  const opponentSeats = Array.from(
+    { length: state.playerCount },
+    (_, seat) => seat,
+  ).filter((seat) => seat !== humanSeat);
 
   function onCardClick(cardId: string) {
     if (!myTurn) return;

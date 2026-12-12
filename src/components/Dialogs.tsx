@@ -19,6 +19,9 @@ import {
   Loader2,
   Camera,
   Scan,
+  Eye,
+  Layers,
+  Palette,
 } from "lucide-react";
 import {
   AI_DIFFICULTY_LABELS,
@@ -43,7 +46,14 @@ import { type NewGameMode } from "../games/boot";
 import { isValidRoomCode, normalizeRoomCode } from "../network/roomCode";
 import Modal from "./Modal";
 import SuitIcon from "./SuitIcon";
-import { PlayingCard } from "./Cards";
+import { CardBack, PlayingCard } from "./Cards";
+import {
+  CARD_BACK_THEMES,
+  DEFAULT_CARD_BACK_THEME_ID,
+  DEFAULT_TABLE_THEME_ID,
+  getTableTheme,
+  TABLE_THEMES,
+} from "../themes";
 
 // Opisy stopni AI w dialogu nowej gry — osobne dla Pana (heurystyka inna niŜ w Tysiącu).
 const TYSIAC_LEVEL_COPY: Record<AIDifficulty, string> = {
@@ -73,6 +83,7 @@ export type DialogKind =
   | "bomb"
   | "multiplayer"
   | "panWifi"
+  | "wifiJoinConfirm"
   | "exitConfirm"
   | null;
 
@@ -118,6 +129,10 @@ export default function Dialogs({
   onHostCreatePeer,
   onJoinPeer,
   onCopyRoomCode,
+  mpJoinPrefill = "",
+  wifiJoinName = null,
+  onWifiJoinConfirm,
+  onWifiJoinReject,
   panLinkKind = "peer",
   onPanHostCreateManual,
   onPanJoinManual,
@@ -162,6 +177,10 @@ export default function Dialogs({
   onHostCreatePeer?: (playerName: string) => void;
   onJoinPeer?: (playerName: string, code: string) => void;
   onCopyRoomCode?: (code: string) => void;
+  mpJoinPrefill?: string;
+  wifiJoinName?: string | null;
+  onWifiJoinConfirm?: () => void;
+  onWifiJoinReject?: () => void;
   // Pan: kod pokoju albo ręczne kody SDP
   panLinkKind?: "peer" | "manual";
   onPanHostCreateManual?: (playerName: string) => void;
@@ -280,10 +299,10 @@ export default function Dialogs({
   const [panAnswerInput, setPanAnswerInput] = useState("");
   // Multiplayer hooks (must be unconditional per React hooks rules)
   const [mpMode, setMpMode] = useState<"host" | "join" | "connected">(
-    isMultiplayer ? "connected" : "host"
+    isMultiplayer ? "connected" : mpJoinPrefill ? "join" : "host"
   );
   const [mpPlayerName, setMpPlayerName] = useState("");
-  const [mpJoinCode, setMpJoinCode] = useState("");
+  const [mpJoinCode, setMpJoinCode] = useState(mpJoinPrefill);
   const [mpAnswerCode, setMpAnswerCode] = useState("");
   // QR codes for offer/answer
   const [mpOfferQr, setMpOfferQr] = useState<string | null>(null);
@@ -422,6 +441,40 @@ export default function Dialogs({
           >
             Wyjdź
           </button>
+        </div>
+      </Modal>
+    );
+  }
+  if (kind === "wifiJoinConfirm") {
+    return (
+      <Modal
+        title="Dołącz do stołu"
+        subtitle="Gospodarz prosi o potwierdzenie wejścia gościa."
+        onClose={onClose}
+      >
+        <div className="mp-section">
+          <p>
+            Gość podał imię: <strong>{wifiJoinName ?? "gościa"}</strong>
+          </p>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="button button-green"
+              onClick={onWifiJoinConfirm}
+            >
+              Wpuść
+            </button>
+            <button
+              type="button"
+              className="button button-outline"
+              onClick={onWifiJoinReject}
+            >
+              Odrzuć
+            </button>
+          </div>
+          <p className="mp-hint">
+            Odrzucenie = gość nie trafia do stołu i widzi komunikat o odmowie.
+          </p>
         </div>
       </Modal>
     );
@@ -721,6 +774,95 @@ export default function Dialogs({
               })
             }
           />
+        </div>
+        <div className="setting-row vertical">
+          <div className="setting-label">
+            <Palette size={20} />
+            <div>
+              <h3>Kolor stołu</h3>
+              <p>Wybierz wygląd stołu (5 kolorów)</p>
+            </div>
+          </div>
+          <div className="theme-options">
+            {TABLE_THEMES.map((theme) => (
+              <button
+                key={theme.id}
+                type="button"
+                className={settings.tableTheme === theme.id ? "selected" : ""}
+                onClick={() => onSettings({ ...settings, tableTheme: theme.id })}
+              >
+                {theme.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="setting-row vertical">
+          <div className="setting-label">
+            <Layers size={20} />
+            <div>
+              <h3>Wygląd rewersu kart</h3>
+              <p>Wybierz kolor rewersów (5 kolorów)</p>
+            </div>
+          </div>
+          <div className="theme-options">
+            {CARD_BACK_THEMES.map((theme) => (
+              <button
+                key={theme.id}
+                type="button"
+                className={settings.cardBackTheme === theme.id ? "selected" : ""}
+                onClick={() => onSettings({ ...settings, cardBackTheme: theme.id })}
+              >
+                {theme.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="setting-row vertical">
+          <div className="setting-label">
+            <Eye size={20} />
+            <div>
+              <h3>Podgląd</h3>
+              <p>Live: stoł z kartami i zdjęcia rewersów</p>
+            </div>
+          </div>
+          <div className="settings-theme-preview">
+            <div
+              className="settings-preview-table"
+              style={{ background: getTableTheme(settings.tableTheme).gradient }}
+            >
+              {[0, 1, 2].map((index) => (
+                <CardBack key={`t${index}`} theme={settings.cardBackTheme} />
+              ))}
+            </div>
+            <div className="settings-preview-cardbacks">
+              {[0, 1, 2, 3, 4].map((index) => (
+                <CardBack key={`c${index}`} theme={settings.cardBackTheme} />
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="setting-row vertical">
+          <div className="setting-label">
+            <RotateCcw size={20} />
+            <div>
+              <h3>Przywróć domyślne</h3>
+              <p>Powrót do zielonych kolorów stołu i rewersów</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="button button-outline"
+            onClick={() =>
+              onSettings({
+                ...settings,
+                tableTheme: DEFAULT_TABLE_THEME_ID,
+                cardBackTheme: DEFAULT_CARD_BACK_THEME_ID,
+              })
+            }
+          >
+            <RotateCcw size={16} />
+            <span>Przywróć domyślne</span>
+          </button>
         </div>
         <p className="settings-note">
           Ustawienia i stan stolika zapisujemy tylko w Twojej przeglądarce.

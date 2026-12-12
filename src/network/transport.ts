@@ -121,6 +121,15 @@ export interface Transport {
   /** Clean up resources. */
   destroy(): void;
 
+  /**
+   * Host: potwierdź dołączenie gościa (wywołane po hello, zanim partia startuje).
+   * Opzionalne — transporty bez hello (SDP fallback) ich nie mają.
+   */
+  confirmGuestJoin?(): void;
+
+  /** Host: odrzuć dołączenie gościa (gość dostaje „join-declined"). */
+  rejectGuestJoin?(): void;
+
   /** Internal signaling handlers for WebRTC (Phase 2). */
   _signaling?: {
     createOffer: () => Promise<void>;

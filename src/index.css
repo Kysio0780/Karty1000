@@ -475,12 +475,8 @@ button svg {
   position: relative;
   overflow: hidden;
   border-radius: 12px;
-  background: radial-gradient(
-    ellipse at 50% 45%,
-    #20523f 0,
-    #184734 55%,
-    #123d2e 100%
-  );
+  /* Kolor stołu pochodzi z motywu (--table-gradient), domyślnie zieleń. */
+  background: var(--table-gradient, radial-gradient(ellipse at 50% 45%, #20523f 0, #184734 55%, #123d2e 100%));
   box-shadow:
     0 8px 18px -11px #14352770,
     inset 0 0 0 1px #092b2030;
@@ -5361,4 +5357,56 @@ button svg {
               bottom: 140px;
             }
 
+
+
+/* ── Personalizacja wyglądu (SPEC 09) ─────────────────────────────── */
+.theme-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.theme-options > button {
+  border: 1px solid #dce2cf;
+  border-radius: 5px;
+  background: none;
+  font-size: 11px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.theme-options > button.selected {
+  background: #e9efdf;
+  border-color: #a3b88c;
+  color: #4c6b3d;
+}
+.settings-theme-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+.settings-preview-table {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #e1e6d5;
+  border-radius: 8px;
+  min-height: 96px;
+  align-items: center;
+}
+.settings-preview-table .card-back {
+  width: 34px;
+  height: 49px;
+  flex-shrink: 0;
+}
+.settings-preview-cardbacks {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.settings-preview-cardbacks .card-back {
+  width: 34px;
+  height: 49px;
+  flex-shrink: 0;
+}
 

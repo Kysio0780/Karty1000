@@ -1117,6 +1117,8 @@ export function filterStateForClient(
       }));
     }
   }
+  // Talon jest prywatny dla gościa do fazy ujawnienia (SPEC 09, F1-6).
+  filtered.talon = [];
   return filtered;
 }
 

@@ -17,7 +17,8 @@ type Message =
   | { type: "player-assign"; playerId: PlayerId; playerNames: string[] }
   | { type: "game-start"; state: GameState }
   | { type: "action"; action: GameAction; fromPlayer: PlayerId }
-  | { type: "state-update"; state: GameState };
+  | { type: "state-update"; state: GameState }
+  | { type: "join-declined" };
 
 export interface PeerTransportConfig {
   isHost: boolean;
@@ -36,6 +37,8 @@ export interface PeerTransportConfig {
   onRoomReady?: (code: string) => void;
   /** Gość podał imię po połączeniu (host wpisuje je do stanu gry). */
   onClientName?: (name: string) => void;
+  /** Host dostaje prośbę o wpuszczenie gościa (po hello) — trzeba potwierdzić. */
+  onGuestJoinRequest?: (name: string) => void;
   onError: (message: string) => void;
 }
 
@@ -57,6 +60,8 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
   let stateCallback: ((state: GameState) => void) | null = null;
   let actionCallback: ((action: GameAction) => void) | null = null;
   let destroyed = false;
+  /** Imię gościa z prośby o wpuszczenie (do momentu potwierdzenia przez hosta). */
+  let pendingHelloName: string | null = null;
   let assignedPlayerId: PlayerId = localPlayerId;
   const humanPlayerIds = new Set<PlayerId>();
   if (isHost) humanPlayerIds.add(0);
@@ -114,17 +119,17 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
         return;
       }
       if (!message || typeof message.type !== "string") return;
+      if (message.type === "join-declined") {
+        // Host odmówił wpuszczenia gościa.
+        config.onError("Gospodarz nie wpuścił Cię do stołu");
+        return;
+      }
 
       if (message.type === "hello" && isHost) {
+        // Gość zaproponował wejście — host musi potwierdzić („Wpuść / Odrzuć").
         const clientName = sanitizeName(message.playerName, "Gość");
-        config.onClientName?.(clientName);
-        const state = getState();
-        send({
-          type: "player-assign",
-          playerId: 1,
-          playerNames: [state.playerNames[0], clientName, state.playerNames[2]],
-        });
-        send({ type: "game-start", state: filterStateForClient(state, 1) });
+        pendingHelloName = clientName;
+        config.onGuestJoinRequest?.(clientName);
         return;
       }
       if (message.type === "player-assign") {
@@ -179,13 +184,7 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
         onReady: (code) => config.onRoomReady?.(code),
         onOpen: () => {
           config.onConnectionChange?.(true);
-          const state = getState();
-          send({
-            type: "player-assign",
-            playerId: 1,
-            playerNames: [state.playerNames[0], sanitizeName(playerName, "Gospodarz"), state.playerNames[2]],
-          });
-          send({ type: "game-start", state: filterStateForClient(state, 1) });
+          // Początek partii czeka na potwierdzenie gościa (hello → Wpuść/Odrzuć).
         },
         onData: handleMessage,
         onClose: () => config.onConnectionChange?.(false),
@@ -235,6 +234,25 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
       return () => {
         actionCallback = null;
       };
+    },
+    confirmGuestJoin() {
+      if (pendingHelloName === null || destroyed) return;
+      const clientName = pendingHelloName;
+      pendingHelloName = null;
+      config.onClientName?.(clientName);
+      const state = getState();
+      send({
+        type: "player-assign",
+        playerId: 1,
+        playerNames: [state.playerNames[0], clientName, state.playerNames[2]],
+      });
+      send({ type: "game-start", state: filterStateForClient(state, 1) });
+    },
+    rejectGuestJoin() {
+      if (pendingHelloName === null || destroyed) return;
+      pendingHelloName = null;
+      send({ type: "join-declined" });
+      room.destroy();
     },
     destroy() {
       destroyed = true;

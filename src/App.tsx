@@ -95,6 +95,7 @@ import {
   type Stats,
 } from "./storage";
 import { Avatar, getAvatarForPlayer } from "./utils/avatars";
+import { CardBackThemeContext, getTableTheme } from "./themes";
 
 function BidStepper({
   value,
@@ -169,6 +170,25 @@ export default function App() {
   );
   const [playerName, setPlayerName] = useState(readPlayerName);
   const [settings, setSettings] = useState<Settings>(readSettings);
+  // Personalizacja wyglądu (SPEC 09): motyw stołu (CSS var) + rewersu kart (CardBack).
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--table-gradient",
+      getTableTheme(settings.tableTheme).gradient,
+    );
+  }, [settings.tableTheme, settings.cardBackTheme]);
+  // ?pokoj=ABC123 — link QR otwiera dołączenie z kodem wstawionym.
+  useEffect(() => {
+    try {
+      const code = new URLSearchParams(window.location.search).get("pokoj");
+      if (code && isValidRoomCode(normalizeRoomCode(code))) {
+        setJoinCodePrefill(normalizeRoomCode(code));
+        setDialog((d) => (d === null ? "multiplayer" : d));
+      }
+    } catch {
+      /* bez parametru — nic nie robimy */
+    }
+  }, []);
   const [gameStarted, setGameStarted] = useState(boot.screen === "table");
   const [startPageOpen, setStartPageOpen] = useState(boot.screen === "start");
   const [startNotice, setStartNotice] = useState("");
@@ -221,6 +241,10 @@ export default function App() {
     playerName: string;
   } | null>(null);
   const [mpHumanCount, setMpHumanCount] = useState(2);
+  // Potwierdzenie wejścia gościa przez hosta (hello → Wpuść/Odrzuć).
+  const [pendingJoinName, setPendingJoinName] = useState<string | null>(null);
+  // Link QR: ?pokoj=ABC123 — kod wstawiony do pola „Kod pokoju".
+  const [joinCodePrefill, setJoinCodePrefill] = useState("");
   // Tysiąc: kod pokoju (PeerJS) albo ręczne kody SDP (fallback).
   const [mpLinkMode, setMpLinkMode] = useState<"manual" | "peer">("manual");
   const [mpRoomCode, setMpRoomCode] = useState("");
@@ -370,6 +394,11 @@ export default function App() {
             };
             gameRef.current = renamed;
             dispatch({ type: "HYDRATE", state: renamed });
+          },
+          onGuestJoinRequest: (name) => {
+            // Host dostaje „gość chce wejść" — pyka o potwierdzenie.
+            setPendingJoinName(name);
+            setDialog("wifiJoinConfirm");
           },
           onError: (message) => {
             setMpPeerError(message);
@@ -857,6 +886,10 @@ export default function App() {
         };
         panStateRef.current = renamed;
         setPanState(renamed);
+      },
+      onGuestJoinRequest: (name) => {
+        setPendingJoinName(name);
+        setDialog("wifiJoinConfirm");
       },
       onRoomReady: (code) => setPanHostCode(code),
       onError: (message) => setPanError(message),
@@ -1386,6 +1419,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <CardBackThemeContext.Provider value={settings.cardBackTheme}>
       <div className="app-shell">
         <div className="portrait-lock" role="alertdialog" aria-label="Obróć telefon">
           <Smartphone size={54} strokeWidth={1.2} />
@@ -2422,9 +2456,42 @@ export default function App() {
             onCopyAnswer={handleCopyAnswer}
             onSignalResponse={handleSignalResponse}
             onLeaveMultiplayer={leaveMultiplayer}
+            mpJoinPrefill={joinCodePrefill}
+            wifiJoinName={pendingJoinName}
+            onWifiJoinConfirm={() => {
+              if (currentGame === "pan") {
+                panLinkRef.current?.confirmGuestJoin?.();
+              } else {
+                transportRef.current?.confirmGuestJoin?.();
+              }
+              setPendingJoinName(null);
+              setDialog((d) =>
+                d === "wifiJoinConfirm"
+                  ? currentGame === "pan"
+                    ? "panWifi"
+                    : "multiplayer"
+                  : d,
+              );
+            }}
+            onWifiJoinReject={() => {
+              if (currentGame === "pan") {
+                panLinkRef.current?.rejectGuestJoin?.();
+              } else {
+                transportRef.current?.rejectGuestJoin?.();
+              }
+              setPendingJoinName(null);
+              setDialog((d) =>
+                d === "wifiJoinConfirm"
+                  ? currentGame === "pan"
+                    ? "panWifi"
+                    : "multiplayer"
+                  : d,
+              );
+            }}
           />
         </AnimatePresence>
       </div>
+      </CardBackThemeContext.Provider>
     </MotionConfig>
   );
 }

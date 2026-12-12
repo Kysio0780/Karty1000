@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { motion } from "motion/react";
 import { cardImage, cardLabel, type Card, type Rank } from "../game";
 import SuitIcon from "./SuitIcon";
+import { getCardBackTheme, useCardBackThemeId } from "../themes";
 
 // Rangi, które mają pliki graficzne w public/cards (9, 10, J, Q, K, A + Joker ma swój plik ale też 404)
 const HAS_CARD_IMAGE: Record<Rank, boolean> = {
@@ -21,8 +22,22 @@ const HAS_CARD_IMAGE: Record<Rank, boolean> = {
   Joker: false,
 };
 
-export function CardBack({ className = "" }: { className?: string }) {
+export function CardBack({
+  className = "",
+  theme,
+}: {
+  className?: string;
+  /** Opcjonalny motyw (np. w podglądzie ustawień). */
+  theme?: string;
+}) {
   const id = useId().replace(/:/g, "");
+  const currentThemeId = useCardBackThemeId();
+  const resolved = theme
+    ? getCardBackTheme(theme)
+    : getCardBackTheme(currentThemeId);
+  const back = resolved.back;
+  const border = resolved.border;
+  const pattern = resolved.pattern;
   return (
     <div className={`card-back ${className}`} aria-hidden="true">
       <svg viewBox="0 0 100 144" fill="none">
@@ -30,11 +45,11 @@ export function CardBack({ className = "" }: { className?: string }) {
           <pattern id={id} width="12" height="12" patternUnits="userSpaceOnUse">
             <path
               d="m6 0 6 6-6 6L0 6 6 0Z"
-              stroke="#C3B285"
+              stroke={pattern}
               strokeWidth=".55"
               opacity=".5"
             />
-            <circle cx="6" cy="6" r="1" fill="#C3B285" opacity=".5" />
+            <circle cx="6" cy="6" r="1" fill={pattern} opacity=".5" />
           </pattern>
         </defs>
         <rect
@@ -43,7 +58,7 @@ export function CardBack({ className = "" }: { className?: string }) {
           width="90"
           height="134"
           rx="4"
-          stroke="#CFBC8B"
+          stroke={border}
           strokeWidth=".8"
         />
         <rect
@@ -53,21 +68,21 @@ export function CardBack({ className = "" }: { className?: string }) {
           height="126"
           rx="2"
           fill={`url(#${id})`}
-          stroke="#CFBC8B"
+          stroke={border}
           strokeWidth=".4"
         />
         <path
           d="m50 40 24 32-24 32-24-32 24-32Z"
-          fill="#16483D"
-          stroke="#CFBC8B"
+          fill={back}
+          stroke={border}
           strokeWidth="1"
         />
         <path
           d="m50 47 18 25-18 25-18-25 18-25Z"
-          stroke="#CFBC8B"
+          stroke={border}
           strokeWidth=".5"
         />
-        <path d="m50 61 8 11-8 11-8-11 8-11Z" fill="#CFBC8B" />
+        <path d="m50 61 8 11-8 11-8-11 8-11Z" fill={border} />
       </svg>
     </div>
   );

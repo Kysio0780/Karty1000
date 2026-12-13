@@ -176,7 +176,7 @@ export function InfoSheet({
             <span className="info-icon">
               <BookOpen size={18} />
             </span>
-            <span className="info-label">Zasady i meldunki</span>
+            <span className="info-label">Zasady gry</span>
             <ChevronRight size={16} />
           </button>
           <button type="button" className="info-row" onClick={onSettings}>

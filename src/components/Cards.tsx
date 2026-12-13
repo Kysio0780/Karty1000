@@ -2,7 +2,15 @@ import { useId, useState } from "react";
 import { motion } from "motion/react";
 import { cardImage, cardLabel, type Card, type Rank } from "../game";
 import SuitIcon from "./SuitIcon";
-import { getCardBackTheme, getCardBackPattern, normalizeCardBackPattern, useCardBackStyle } from "../themes";
+import {
+  CUSTOM_ID,
+  getCardBackColor,
+  getCardBackPattern,
+  getCardBackTheme,
+  getPatternColor,
+  normalizeCardBackPattern,
+  useCardBackStyle,
+} from "../themes";
 
 // Rangi, które mają pliki graficzne w public/cards (9, 10, J, Q, K, A + Joker ma swój plik ale też 404)
 const HAS_CARD_IMAGE: Record<Rank, boolean> = {
@@ -73,22 +81,26 @@ export function CardBack({
   className = "",
   theme,
   pattern,
+  customColor,
 }: {
   className?: string;
   /** Opcjonalny motyw (np. w podglądzie ustawień). */
   theme?: string;
   /** Opcjonalny wzór (np. w podglądzie ustawień). */
   pattern?: string;
+  /** Kolor własnego rewersu, gdy motyw = „custom". */
+  customColor?: string;
 }) {
   const id = useId().replace(/:/g, "");
   const style = useCardBackStyle();
-  const resolved = getCardBackTheme(theme ?? style.theme);
+  const themeId = theme ?? style.theme;
   const resolvedPattern = getCardBackPattern(
     normalizeCardBackPattern(pattern ?? style.pattern),
   );
-  const back = resolved.back;
-  const border = resolved.border;
-  const lineColor = resolved.pattern;
+  const back = getCardBackColor(themeId, customColor ?? style.customColor ?? "");
+  const border = getCardBackTheme(themeId).border;
+  const lineColor =
+    themeId === CUSTOM_ID ? getPatternColor(back, true) : getCardBackTheme(themeId).pattern;
   return (
     <div className={`card-back ${className}`} aria-hidden="true">
       <svg viewBox="0 0 100 144" fill="none">

@@ -98,7 +98,7 @@ import {
   type Stats,
 } from "./storage";
 import { Avatar, getAvatarForPlayer } from "./utils/avatars";
-import { CardBackStyleContext, getTableTheme } from "./themes";
+import { CardBackStyleContext, getTableGradient } from "./themes";
 
 function BidStepper({
   value,
@@ -173,17 +173,22 @@ export default function App() {
   );
   const [playerName, setPlayerName] = useState(readPlayerName);
   const [settings, setSettings] = useState<Settings>(readSettings);
-  // Personalizacja wyglądu (SPEC 09): motyw stołu (CSS var) + rewersu kart (CardBack).
+  // Personalizacja wyglądu (SPEC 09, 12): motyw interfejsu, stół (CSS var) i rewers.
   useEffect(() => {
     document.documentElement.style.setProperty(
       "--table-gradient",
-      getTableTheme(settings.tableTheme).gradient,
+      getTableGradient(settings),
     );
-  }, [settings.tableTheme, settings.cardBackTheme]);
-  // Rewers: kolor + wzór w jednym kontekście (SPEC 11).
+    document.documentElement.dataset.theme = settings.uiTheme;
+  }, [settings.tableTheme, settings.cardBackTheme, settings.uiTheme, settings.tableCustomColor]);
+  // Rewers: kolor + wzór w jednym kontekście (SPEC 11/12).
   const cardBackStyle = useMemo(
-    () => ({ theme: settings.cardBackTheme, pattern: settings.cardBackPattern }),
-    [settings.cardBackTheme, settings.cardBackPattern],
+    () => ({
+      theme: settings.cardBackTheme,
+      pattern: settings.cardBackPattern,
+      customColor: settings.cardBackCustomColor,
+    }),
+    [settings.cardBackTheme, settings.cardBackPattern, settings.cardBackCustomColor],
   );
   // ?pokoj=ABC123 — wejście z linku QR: panel Wi-Fi w menu z grą i kodem.
   // ?pokoj=KOD&gra=pan wybiera Pana; bez parametru gra = Tysiąc.

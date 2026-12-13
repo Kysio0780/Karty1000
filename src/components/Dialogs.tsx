@@ -448,8 +448,8 @@ export default function Dialogs({
   if (kind === "appearance")
     return (
       <Modal
-        title="Wygląd stołu i kart."
-        subtitle="Zmiany są od razu widoczne. Zapis zostaje na tym urządzeniu."
+        title="Wygląd"
+        subtitle="Zapis zostaje na tym urządzeniu. Stół zobaczysz w grze."
         onClose={onClose}
       >
         <AppearancePicker settings={settings} onSettings={onSettings} />

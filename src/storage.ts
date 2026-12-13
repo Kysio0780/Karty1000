@@ -12,12 +12,19 @@ import {
 } from "./games/registry";
 import { sanitizeName } from "./utils/names";
 import {
+  CUSTOM_ID,
   DEFAULT_CARD_BACK_PATTERN_ID,
   DEFAULT_CARD_BACK_THEME_ID,
   DEFAULT_TABLE_THEME_ID,
+  DEFAULT_UI_THEME,
+  LEGACY_CARD_BACK_THEME_IDS,
+  LEGACY_TABLE_THEME_IDS,
   isCardBackPatternId,
   isCardBackThemeId,
+  isHexColor,
   isTableThemeId,
+  normalizeUiTheme,
+  type UiTheme,
 } from "./themes";
 
 const GAME_KEY = "tysiac.table.v1";
@@ -36,6 +43,12 @@ export interface Settings {
   cardBackTheme: string;
   /** Wzór rewersu (SPEC 11): romb, pasy, krata, kola, szewron. */
   cardBackPattern: string;
+  /** Motyw interfejsu (SPEC 12): jasny albo ciemny. */
+  uiTheme: UiTheme;
+  /** Kolor własnego stołu (#rrggbb) — używany, gdy tableTheme = "custom". */
+  tableCustomColor: string;
+  /** Kolor własnego rewersu (#rrggbb) — używany, gdy cardBackTheme = "custom". */
+  cardBackCustomColor: string;
 }
 
 export const DIFFICULTIES: Difficulty[] = [
@@ -68,6 +81,9 @@ export const DEFAULT_SETTINGS: Settings = {
   tableTheme: DEFAULT_TABLE_THEME_ID,
   cardBackTheme: DEFAULT_CARD_BACK_THEME_ID,
   cardBackPattern: DEFAULT_CARD_BACK_PATTERN_ID,
+  uiTheme: DEFAULT_UI_THEME,
+  tableCustomColor: "#184734",
+  cardBackCustomColor: "#7fae9b",
 };
 export const DEFAULT_STATS: Stats = {
   games: 0,
@@ -113,6 +129,32 @@ export function savePlayerName(name: string): boolean {
 
 export function readSettings(): Settings {
   const stored = readStored(SETTINGS_KEY, DEFAULT_SETTINGS);
+  const tableCustomColor = isHexColor(stored.tableCustomColor)
+    ? stored.tableCustomColor
+    : DEFAULT_SETTINGS.tableCustomColor;
+  const cardBackCustomColor = isHexColor(stored.cardBackCustomColor)
+    ? stored.cardBackCustomColor
+    : DEFAULT_SETTINGS.cardBackCustomColor;
+  const mappedTable =
+    LEGACY_TABLE_THEME_IDS[stored.tableTheme] ?? stored.tableTheme;
+  const mappedBack =
+    LEGACY_CARD_BACK_THEME_IDS[stored.cardBackTheme] ?? stored.cardBackTheme;
+  const tableTheme =
+    mappedTable === CUSTOM_ID
+      ? isHexColor(stored.tableCustomColor)
+        ? CUSTOM_ID
+        : DEFAULT_TABLE_THEME_ID
+      : isTableThemeId(mappedTable)
+        ? mappedTable
+        : DEFAULT_SETTINGS.tableTheme;
+  const cardBackTheme =
+    mappedBack === CUSTOM_ID
+      ? isHexColor(stored.cardBackCustomColor)
+        ? CUSTOM_ID
+        : DEFAULT_CARD_BACK_THEME_ID
+      : isCardBackThemeId(mappedBack)
+        ? mappedBack
+        : DEFAULT_SETTINGS.cardBackTheme;
   return {
     ...DEFAULT_SETTINGS,
     ...stored,
@@ -122,15 +164,14 @@ export function readSettings(): Settings {
     lastGame: isGameId(stored.lastGame)
       ? stored.lastGame
       : DEFAULT_SETTINGS.lastGame,
-    tableTheme: isTableThemeId(stored.tableTheme)
-      ? stored.tableTheme
-      : DEFAULT_SETTINGS.tableTheme,
-    cardBackTheme: isCardBackThemeId(stored.cardBackTheme)
-      ? stored.cardBackTheme
-      : DEFAULT_SETTINGS.cardBackTheme,
+    tableTheme,
+    cardBackTheme,
     cardBackPattern: isCardBackPatternId(stored.cardBackPattern)
       ? stored.cardBackPattern
       : DEFAULT_SETTINGS.cardBackPattern,
+    uiTheme: normalizeUiTheme(stored.uiTheme),
+    tableCustomColor,
+    cardBackCustomColor,
   };
 }
 

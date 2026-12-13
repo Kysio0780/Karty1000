@@ -1,19 +1,77 @@
-import { Check } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { CardBack } from "./Cards";
 import {
   CARD_BACK_PATTERNS,
   CARD_BACK_THEMES,
+  CUSTOM_ID,
   DEFAULT_CARD_BACK_PATTERN_ID,
   DEFAULT_CARD_BACK_THEME_ID,
   DEFAULT_TABLE_THEME_ID,
+  DEFAULT_UI_THEME,
   TABLE_THEMES,
-  getTableTheme,
+  checkPairContrast,
+  getCardBackColor,
+  getCustomTableStops,
+  getTableStops,
+  normalizeUiTheme,
+  type UiTheme,
 } from "../themes";
 import type { Settings } from "../storage";
 
+const CONTRAST_MESSAGE =
+  "Ten kolor za słabo odróżnia się od rewersu (stołu). Wybierz inny.";
+
 /**
- * Wygląd stołu i rewersów kart (SPEC 10): edytowany tylko w menu głównym,
- * zapisywany globalnie w `tysiac.settings.v1` (bez nowych kluczy).
+ * Przycisk „Własny": ukryte `<input type=color>` zapisuje wybór dopiero na
+ * natywnym zdarzeniu `change` (SPEC 12), nie przy każdym ruchu w palecie.
+ */
+function CustomColorOption({
+  value,
+  label,
+  active,
+  onPick,
+}: {
+  value: string;
+  label: string;
+  active: boolean;
+  onPick: (color: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const pickRef = useRef(onPick);
+  pickRef.current = onPick;
+
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.value = value;
+  }, [value]);
+
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    const handleChange = () => pickRef.current(input.value);
+    input.addEventListener("change", handleChange);
+    return () => input.removeEventListener("change", handleChange);
+  }, []);
+
+  return (
+    <label
+      className={`appearance-option appearance-custom ${active ? "is-active" : ""}`}
+    >
+      <input ref={inputRef} type="color" defaultValue={value} aria-label={label} />
+      <span
+        className="appearance-dot"
+        style={{ background: value }}
+        aria-hidden="true"
+      />
+      <span className="appearance-label">Własny</span>
+    </label>
+  );
+}
+
+/**
+ * Wygląd (SPEC 11/12): motyw interfejsu, stół, rewers i wzór. Edytowany tylko
+ * w menu głównym, zapisywany globalnie w `tysiac.settings.v1`.
  */
 export default function AppearancePicker({
   settings,
@@ -22,10 +80,100 @@ export default function AppearancePicker({
   settings: Settings;
   onSettings: (settings: Settings) => void;
 }) {
-  const table = getTableTheme(settings.tableTheme);
+  const [error, setError] = useState<{
+    group: "table" | "back";
+    text: string;
+  } | null>(null);
+
+  const backColor = getCardBackColor(
+    settings.cardBackTheme,
+    settings.cardBackCustomColor,
+  );
+  const tableStops = getTableStops(settings);
+
+  function chooseTheme(theme: UiTheme) {
+    onSettings({ ...settings, uiTheme: normalizeUiTheme(theme) });
+  }
+
+  function chooseTablePreset(id: string) {
+    const stops = getTableStops({
+      tableTheme: id,
+      tableCustomColor: settings.tableCustomColor,
+    });
+    if (!checkPairContrast(stops, backColor)) {
+      setError({ group: "table", text: CONTRAST_MESSAGE });
+      return;
+    }
+    setError(null);
+    onSettings({ ...settings, tableTheme: id });
+  }
+
+  function chooseTableCustom(color: string) {
+    const stops = getCustomTableStops(color);
+    if (!checkPairContrast(stops, backColor)) {
+      setError({ group: "table", text: CONTRAST_MESSAGE });
+      return;
+    }
+    setError(null);
+    onSettings({ ...settings, tableTheme: CUSTOM_ID, tableCustomColor: color });
+  }
+
+  function chooseBackPreset(id: string) {
+    const back = getCardBackColor(id, settings.cardBackCustomColor);
+    if (!checkPairContrast(tableStops, back)) {
+      setError({ group: "back", text: CONTRAST_MESSAGE });
+      return;
+    }
+    setError(null);
+    onSettings({ ...settings, cardBackTheme: id });
+  }
+
+  function chooseBackCustom(color: string) {
+    if (!checkPairContrast(tableStops, color)) {
+      setError({ group: "back", text: CONTRAST_MESSAGE });
+      return;
+    }
+    setError(null);
+    onSettings({
+      ...settings,
+      cardBackTheme: CUSTOM_ID,
+      cardBackCustomColor: color,
+    });
+  }
 
   return (
     <div className="appearance-picker">
+      <div className="appearance-field">
+        <span className="config-label" id="appearance-theme-label">
+          Motyw
+        </span>
+        <div
+          className="appearance-options"
+          role="group"
+          aria-labelledby="appearance-theme-label"
+        >
+          {(
+            [
+              ["light", "Jasny"],
+              ["dark", "Ciemny"],
+            ] as const
+          ).map(([id, label]) => {
+            const active = settings.uiTheme === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`appearance-option appearance-theme-option ${active ? "is-active" : ""}`}
+                aria-pressed={active}
+                onClick={() => chooseTheme(id)}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="appearance-field">
         <span className="config-label" id="appearance-table-label">
           Kolor stołu
@@ -43,9 +191,7 @@ export default function AppearancePicker({
                 type="button"
                 className={`appearance-option ${active ? "is-active" : ""}`}
                 aria-pressed={active}
-                onClick={() =>
-                  onSettings({ ...settings, tableTheme: theme.id })
-                }
+                onClick={() => chooseTablePreset(theme.id)}
               >
                 <span
                   className="appearance-dot"
@@ -53,16 +199,26 @@ export default function AppearancePicker({
                   aria-hidden="true"
                 />
                 <span className="appearance-label">{theme.label}</span>
-                {active && <Check size={12} aria-hidden="true" />}
               </button>
             );
           })}
+          <CustomColorOption
+            value={settings.tableCustomColor}
+            label="Własny kolor stołu"
+            active={settings.tableTheme === CUSTOM_ID}
+            onPick={chooseTableCustom}
+          />
         </div>
+        {error?.group === "table" && (
+          <p className="appearance-error" role="alert">
+            {error.text}
+          </p>
+        )}
       </div>
 
       <div className="appearance-field">
         <span className="config-label" id="appearance-back-label">
-          Rewers kart
+          Kolor rewersu
         </span>
         <div
           className="appearance-options"
@@ -77,9 +233,7 @@ export default function AppearancePicker({
                 type="button"
                 className={`appearance-option ${active ? "is-active" : ""}`}
                 aria-pressed={active}
-                onClick={() =>
-                  onSettings({ ...settings, cardBackTheme: theme.id })
-                }
+                onClick={() => chooseBackPreset(theme.id)}
               >
                 <span
                   className="appearance-dot"
@@ -87,11 +241,21 @@ export default function AppearancePicker({
                   aria-hidden="true"
                 />
                 <span className="appearance-label">{theme.label}</span>
-                {active && <Check size={12} aria-hidden="true" />}
               </button>
             );
           })}
+          <CustomColorOption
+            value={settings.cardBackCustomColor}
+            label="Własny kolor rewersu"
+            active={settings.cardBackTheme === CUSTOM_ID}
+            onPick={chooseBackCustom}
+          />
         </div>
+        {error?.group === "back" && (
+          <p className="appearance-error" role="alert">
+            {error.text}
+          </p>
+        )}
       </div>
 
       <div className="appearance-field">
@@ -120,39 +284,12 @@ export default function AppearancePicker({
                   className="pattern-option-back"
                   theme={settings.cardBackTheme}
                   pattern={pattern.id}
+                  customColor={settings.cardBackCustomColor}
                 />
                 <span className="appearance-label">{pattern.label}</span>
-                {active && <Check size={12} aria-hidden="true" />}
               </button>
             );
           })}
-        </div>
-      </div>
-
-      <div className="appearance-field">
-        <span className="config-label">Podgląd</span>
-        <div className="appearance-preview" aria-hidden="true">
-          <div
-            className="settings-preview-table"
-            style={{ background: table.gradient }}
-          >
-            {[0, 1, 2].map((index) => (
-              <CardBack
-                key={`table-${index}`}
-                theme={settings.cardBackTheme}
-                pattern={settings.cardBackPattern}
-              />
-            ))}
-          </div>
-          <div className="settings-preview-cardbacks">
-            {CARD_BACK_THEMES.map((theme) => (
-              <CardBack
-                key={`back-${theme.id}`}
-                theme={theme.id}
-                pattern={settings.cardBackPattern}
-              />
-            ))}
-          </div>
         </div>
       </div>
 
@@ -162,9 +299,12 @@ export default function AppearancePicker({
         onClick={() =>
           onSettings({
             ...settings,
+            uiTheme: DEFAULT_UI_THEME,
             tableTheme: DEFAULT_TABLE_THEME_ID,
             cardBackTheme: DEFAULT_CARD_BACK_THEME_ID,
             cardBackPattern: DEFAULT_CARD_BACK_PATTERN_ID,
+            tableCustomColor: "#184734",
+            cardBackCustomColor: "#7fae9b",
           })
         }
       >

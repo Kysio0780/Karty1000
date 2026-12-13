@@ -1,7 +1,15 @@
 import { useEffect, useState, useRef } from "react";
-import { RotateCcw, X } from "lucide-react";
+import { ArrowRight, RotateCcw, Wifi, X } from "lucide-react";
 import { GAMES, getGame, type GameId } from "../games/registry";
 import type { Difficulty } from "../game";
+import type { Settings } from "../storage";
+import AppearancePicker from "./AppearancePicker";
+
+/** Wejście z linku ?pokoj=KOD: otwórz panel Wi-Fi z wybraną grą. */
+export interface WifiEntry {
+  game: GameId;
+  code: string;
+}
 
 export interface GameSeatConfig {
   name: string;
@@ -24,9 +32,13 @@ export default function StartPage({
   switchBlocked,
   playerName,
   difficulty,
+  settings,
   pendingGame,
+  wifiEntry,
+  onSettings,
   onConfigureGame,
   onPickGame,
+  onOpenWifi,
   onStay,
 }: {
   playerName: string;
@@ -36,18 +48,30 @@ export default function StartPage({
   roundInProgress: boolean;
   switchBlocked: boolean;
   difficulty: Difficulty;
+  settings: Settings;
   pendingGame: GameId | null;
+  wifiEntry?: WifiEntry | null;
+  onSettings: (settings: Settings) => void;
   onConfigureGame: (id: GameId) => void;
   onPickGame: (id: GameId, config: GameConfig) => void;
+  onOpenWifi: (id: GameId, role: "host" | "join") => void;
   onStay: () => void;
 }) {
   const [confirmed, setConfirmed] = useState(false);
   const [expandedGameId, setExpandedGameId] = useState<GameId | null>(null);
   const [configDraft, setConfigDraft] = useState<GameConfig | null>(null);
+  const [wifiOpen, setWifiOpen] = useState(false);
+  const [wifiGame, setWifiGame] = useState<GameId | null>(null);
 
   useEffect(() => {
     if (!roundInProgress) setConfirmed(false);
   }, [roundInProgress]);
+
+  useEffect(() => {
+    if (!wifiEntry) return;
+    setWifiOpen(true);
+    setWifiGame(wifiEntry.game);
+  }, [wifiEntry]);
 
   useEffect(() => {
     if (!pendingGame) return;
@@ -133,6 +157,26 @@ export default function StartPage({
 
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;
+
+  const wifiCandidates = GAMES.filter((entry) => entry.status === "gotowa");
+  const preferredWifiGame: GameId =
+    getGame(lastGameId).status === "gotowa" ? lastGameId : "tysiac";
+
+  function openWifi() {
+    setWifiOpen(true);
+    setWifiGame((current) => current ?? preferredWifiGame);
+  }
+
+  function closeWifi() {
+    setWifiOpen(false);
+  }
+
+  function pickWifiRole(role: "host" | "join") {
+    if (!wifiGame) return;
+    const game = wifiGame;
+    closeWifi();
+    onOpenWifi(game, role);
+  }
 
   return (
     <main className="start-page" aria-label="Strona startowa">
@@ -348,6 +392,90 @@ export default function StartPage({
                   połączenia.
                 </p>
               )}
+            </section>
+
+            <section className="start-wifi" aria-label="Gra przez Wi-Fi">
+              <h2>Gra przez Wi-Fi</h2>
+              <button
+                type="button"
+                className="start-wifi-tile"
+                disabled={switchBlocked}
+                aria-expanded={wifiOpen}
+                onClick={() => (wifiOpen ? closeWifi() : openWifi())}
+              >
+                <span className="start-wifi-icon" aria-hidden="true">
+                  <Wifi size={20} strokeWidth={1.7} />
+                </span>
+                <span className="start-wifi-copy">
+                  <strong>Z drugim graczem</strong>
+                  <small>
+                    Ta sama sieć albo internet — kodem pokoju
+                  </small>
+                </span>
+                <ArrowRight size={17} aria-hidden="true" />
+              </button>
+
+              {wifiOpen && (
+                <div className="start-wifi-panel">
+                  <div className="start-wifi-head">
+                    <span className="config-label">Krok 1 · Gra</span>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Zamknij panel Wi-Fi"
+                      onClick={closeWifi}
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                  <div
+                    className="config-options"
+                    role="group"
+                    aria-label="Gra przez Wi-Fi: wybierz grę"
+                  >
+                    {wifiCandidates.map((entry) => (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        className={`config-option ${wifiGame === entry.id ? "is-active" : ""}`}
+                        aria-pressed={wifiGame === entry.id}
+                        onClick={() => setWifiGame(entry.id)}
+                      >
+                        {entry.name}
+                      </button>
+                    ))}
+                  </div>
+
+                  {wifiGame && (
+                    <>
+                      <span className="config-label">Krok 2 · Rola</span>
+                      <div className="start-wifi-roles">
+                        <button
+                          type="button"
+                          className="button button-green"
+                          disabled={switchBlocked}
+                          onClick={() => pickWifiRole("host")}
+                        >
+                          Utwórz stół (jestem gospodarzem)
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-outline"
+                          disabled={switchBlocked}
+                          onClick={() => pickWifiRole("join")}
+                        >
+                          Dołącz kodem
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+
+            <section className="start-appearance" aria-label="Wygląd">
+              <h2>Wygląd</h2>
+              <AppearancePicker settings={settings} onSettings={onSettings} />
             </section>
           </>
         )}

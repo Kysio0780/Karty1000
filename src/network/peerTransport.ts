@@ -13,12 +13,12 @@ import { ownsTysiacAction } from "./transport";
 import { createHostRoom, joinHostRoom, type PeerRoom } from "./peerRoom";
 
 type Message =
-  | { type: "hello"; playerName: string }
+  | { type: "hello"; playerName: string; gameId?: string }
   | { type: "player-assign"; playerId: PlayerId; playerNames: string[] }
   | { type: "game-start"; state: GameState }
   | { type: "action"; action: GameAction; fromPlayer: PlayerId }
   | { type: "state-update"; state: GameState }
-  | { type: "join-declined" };
+  | { type: "join-declined"; reason?: string };
 
 export interface PeerTransportConfig {
   isHost: boolean;
@@ -39,6 +39,8 @@ export interface PeerTransportConfig {
   onClientName?: (name: string) => void;
   /** Host dostaje prośbę o wpuszczenie gościa (po hello) — trzeba potwierdzić. */
   onGuestJoinRequest?: (name: string) => void;
+  /** Gość odrzucony przez hosta (odmowa albo inna gra) — trwały komunikat. */
+  onJoinDeclined?: (reason: string) => void;
   onError: (message: string) => void;
 }
 
@@ -64,6 +66,8 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
   let connectionEnded = false;
   /** Imię gościa z prośby o wpuszczenie (do momentu potwierdzenia przez hosta). */
   let pendingHelloName: string | null = null;
+  /** Host: gość potwierdzony przy stole (rozłączenie obcego gościa go nie rusza). */
+  let guestConfirmed = false;
   let assignedPlayerId: PlayerId = localPlayerId;
   const humanPlayerIds = new Set<PlayerId>();
   if (isHost) humanPlayerIds.add(0);
@@ -79,6 +83,13 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
 
   function notifyAction(action: GameAction) {
     if (actionCallback && !destroyed) actionCallback(action);
+  }
+
+  /** Host: odmowa gościa (host nie wpuszcza albo gość wybrał inną grę). */
+  function rejectGuest(reason: string, showToHost: boolean) {
+    pendingHelloName = null;
+    if (showToHost) config.onError(reason);
+    send({ type: "join-declined", reason });
   }
 
   function broadcastState(state: GameState) {
@@ -124,13 +135,31 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
       if (message.type === "join-declined") {
         // Host odmówił wpuszczenia gościa — koniec sesji, bez game-start.
         connectionEnded = true;
-        config.onError("Gospodarz nie wpuścił Cię do stołu");
+        const reason =
+          typeof message.reason === "string" && message.reason
+            ? message.reason
+            : "Gospodarz nie wpuścił Cię do stołu";
+        config.onJoinDeclined?.(reason);
+        config.onError(reason);
+        // Gość sam wraca do menu (host nie zrywa pokoju przy niezgodności gier).
+        config.onConnectionChange?.(false);
         return;
       }
 
       if (message.type === "hello" && isHost) {
-        // Gość zaproponował wejście — host musi potwierdzić („Wpuść / Odrzuć").
+        // Gość zaproponował wejście — najpierw zgadza się gra, potem host
+        // potwierdza („Wpuść / Odrzuć").
         const clientName = sanitizeName(message.playerName, "Gość");
+        if (message.gameId === undefined) {
+          // Stara wersja u gościa (cache): lepiej odrzucić niż zgadywać grę.
+          const reason = "Druga osoba ma starą wersję. Odśwież stronę.";
+          rejectGuest(reason, true);
+          return;
+        }
+        if (message.gameId !== "tysiac") {
+          rejectGuest("Ten stół gra w Tysiąc, nie w Pan", false);
+          return;
+        }
         pendingHelloName = clientName;
         config.onGuestJoinRequest?.(clientName);
         return;
@@ -191,6 +220,9 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
         },
         onData: handleMessage,
         onClose: () => {
+          // Obcy gość (np. z innej gry) rozłączył się przed wejściem —
+          // gospodarz zostaje przy swoim stole.
+          if (!guestConfirmed) return;
           connectionEnded = true;
           config.onConnectionChange?.(false);
         },
@@ -203,7 +235,7 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
     : joinHostRoom(roomCode, {
         onOpen: () => {
           config.onConnectionChange?.(true);
-          send({ type: "hello", playerName });
+          send({ type: "hello", playerName, gameId: "tysiac" });
         },
         onData: handleMessage,
         onClose: () => {
@@ -249,6 +281,7 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
       const clientName = pendingHelloName;
       pendingHelloName = null;
       // Gość jest człowiekiem — AI nigdy nie przejmuje jego miejsca (także po rozłączeniu).
+      guestConfirmed = true;
       humanPlayerIds.add(1);
       config.onClientName?.(clientName);
       const state = getState();

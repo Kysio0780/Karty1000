@@ -19,13 +19,9 @@ import {
   Loader2,
   Camera,
   Scan,
-  Eye,
-  Layers,
-  Palette,
 } from "lucide-react";
 import {
   AI_DIFFICULTY_LABELS,
-  AI_DIFFICULTY_LEVELS,
   aiDifficultyStars,
   CARD_POINTS,
   MELD_POINTS,
@@ -42,33 +38,10 @@ import {
   GAMES,
   type GameId,
 } from "../games/registry";
-import { type NewGameMode } from "../games/boot";
 import { isValidRoomCode, normalizeRoomCode } from "../network/roomCode";
 import Modal from "./Modal";
 import SuitIcon from "./SuitIcon";
-import { CardBack, PlayingCard } from "./Cards";
-import {
-  CARD_BACK_THEMES,
-  DEFAULT_CARD_BACK_THEME_ID,
-  DEFAULT_TABLE_THEME_ID,
-  getTableTheme,
-  TABLE_THEMES,
-} from "../themes";
-
-// Opisy stopni AI w dialogu nowej gry — osobne dla Pana (heurystyka inna niŜ w Tysiącu).
-const TYSIAC_LEVEL_COPY: Record<AIDifficulty, string> = {
-  easy: "Częste pomyłki: szum w licytacji, karta w ciemno, bomba prawie nigdy.",
-  medium: "Ta sama heurystyka z lekkim szumem decyzji. Bez pamięci kart.",
-  hard: "Wzorcowa gra stolika — bez taryfy ulgowej.",
-  master: "Ostrzejsza licytacja, pamięć kart, chłodna decyzja o bombie.",
-};
-
-const PAN_LEVEL_COPY: Record<AIDifficulty, string> = {
-  easy: "Losowe legalne wyłożenia — rywale często zostają z kartami.",
-  medium: "Najniższa legalna karta z lekkim szumem decyzji.",
-  hard: "Czwórki i trzy 9, świadome branie, gdy wierzch to K lub A.",
-  master: "Najostrzejsza gra: wychodzi z kart bez litery.",
-};
+import { PlayingCard } from "./Cards";
 
 export type DialogKind =
   | "rules"
@@ -76,7 +49,6 @@ export type DialogKind =
   | "settings"
   | "difficulty"
   | "gameSelect"
-  | "newGame"
   | "history"
   | "round"
   | "lastTrick"
@@ -94,12 +66,10 @@ export default function Dialogs({
   settings,
   onClose,
   onSettings,
-  onNewGame,
   onRequestNewGame,
   onExitGame,
   onNextRound,
   onBomb,
-  playerName = "",
   gameDifficulty,
   gameLevels,
   // Multiplayer
@@ -122,14 +92,13 @@ export default function Dialogs({
   onSelectGame,
   gameInProgress = false,
   switchBlocked = false,
-  gameName,
-  onRequestMultiplayer,
   mpRoomCode = "",
   mpPeerError = "",
   onHostCreatePeer,
   onJoinPeer,
   onCopyRoomCode,
   mpJoinPrefill = "",
+  wifiRole = null,
   wifiJoinName = null,
   onWifiJoinConfirm,
   onWifiJoinReject,
@@ -142,6 +111,7 @@ export default function Dialogs({
   panHostCode = "",
   panGuestAnswer = "",
   panPlayerNames = [],
+  panJoinPrefill = "",
   onPanHostCreate,
   onPanJoin,
   onPanSignalResponse,
@@ -154,13 +124,11 @@ export default function Dialogs({
   settings: Settings;
   onClose: () => void;
   onSettings: (settings: Settings) => void;
-  onNewGame: (playerName?: string) => void;
   onRequestNewGame: () => void;
   /** Potwierdzone wyjście z partii: koniec partii + powrót na stronę startową. */
   onExitGame: () => void;
   onNextRound: () => void;
   onBomb: () => void;
-  playerName?: string;
   gameDifficulty?: Difficulty;
   gameLevels?: AIDifficulty[];
   // Wybór gry (menu startowe)
@@ -168,9 +136,6 @@ export default function Dialogs({
   onSelectGame?: (id: GameId) => void;
   gameInProgress?: boolean;
   switchBlocked?: boolean;
-  gameName?: string;
-  // Nowa gra: tryb AI / Przez Wi-Fi
-  onRequestMultiplayer?: () => void;
   // Tysiąc przez kod pokoju (PeerJS)
   mpRoomCode?: string;
   mpPeerError?: string;
@@ -178,6 +143,8 @@ export default function Dialogs({
   onJoinPeer?: (playerName: string, code: string) => void;
   onCopyRoomCode?: (code: string) => void;
   mpJoinPrefill?: string;
+  /** Rola wybrana w menu (Gra przez Wi-Fi): ustawia początkowy krok dialogu. */
+  wifiRole?: "host" | "join" | null;
   wifiJoinName?: string | null;
   onWifiJoinConfirm?: () => void;
   onWifiJoinReject?: () => void;
@@ -192,6 +159,8 @@ export default function Dialogs({
   panHostCode?: string;
   panGuestAnswer?: string;
   panPlayerNames?: string[];
+  /** Kod pokoju z ?pokoj= (Pan) wstawiony do pola „Dołącz kodem". */
+  panJoinPrefill?: string;
   onPanHostCreate?: (playerName: string) => void;
   onPanJoin?: (playerName: string, code: string) => void;
   onPanSignalResponse?: (answerCode: string) => void;
@@ -219,12 +188,8 @@ export default function Dialogs({
   setMpHumanCount?: (count: number) => void;
 }) {
   const [rulesTab, setRulesTab] = useState<"game" | "points">("game");
-  const [nameInput, setNameInput] = useState(playerName);
-  const [nameError, setNameError] = useState(false);
   // Wybór gry: kafelek czeka na potwierdzenie porzucenia rozdania.
   const [pendingGame, setPendingGame] = useState<GameId | null>(null);
-  // Tryb nowej gry: AI (stopnie) albo „Przez Wi-Fi” (salonik kodami).
-  const [newGameMode, setNewGameMode] = useState<NewGameMode>("ai");
   // „Ręczne połączenie (zaawansowane)" — fallback na kody SDP.
   const [mpAdvanced, setMpAdvanced] = useState(false);
   const [panAdvanced, setPanAdvanced] = useState(false);
@@ -293,13 +258,19 @@ export default function Dialogs({
     reader.readAsDataURL(file);
   };
   // Pan „Przez Wi-Fi”: wybór rola host/gość + wklejany kod.
-  const [panMode, setPanMode] = useState<"host" | "join">("host");
+  const [panMode, setPanMode] = useState<"host" | "join">(
+    wifiRole === "join" ? "join" : "host",
+  );
   const [panNameInput, setPanNameInput] = useState("");
-  const [panJoinInput, setPanJoinInput] = useState("");
+  const [panJoinInput, setPanJoinInput] = useState(panJoinPrefill);
   const [panAnswerInput, setPanAnswerInput] = useState("");
   // Multiplayer hooks (must be unconditional per React hooks rules)
   const [mpMode, setMpMode] = useState<"host" | "join" | "connected">(
-    isMultiplayer ? "connected" : mpJoinPrefill ? "join" : "host"
+    isMultiplayer
+      ? "connected"
+      : wifiRole === "join" || mpJoinPrefill
+        ? "join"
+        : "host"
   );
   const [mpPlayerName, setMpPlayerName] = useState("");
   const [mpJoinCode, setMpJoinCode] = useState(mpJoinPrefill);
@@ -405,15 +376,6 @@ export default function Dialogs({
     }
     return () => setMpAnswerQr(null);
   }, [isHost, mpPendingSignal]);
-
-  function startNewGame() {
-    const name = nameInput.trim();
-    if (!name) {
-      setNameError(true);
-      return;
-    }
-    onNewGame(name);
-  }
 
   if (kind === "exitConfirm") {
     return (
@@ -775,95 +737,6 @@ export default function Dialogs({
             }
           />
         </div>
-        <div className="setting-row vertical">
-          <div className="setting-label">
-            <Palette size={20} />
-            <div>
-              <h3>Kolor stołu</h3>
-              <p>Wybierz wygląd stołu (5 kolorów)</p>
-            </div>
-          </div>
-          <div className="theme-options">
-            {TABLE_THEMES.map((theme) => (
-              <button
-                key={theme.id}
-                type="button"
-                className={settings.tableTheme === theme.id ? "selected" : ""}
-                onClick={() => onSettings({ ...settings, tableTheme: theme.id })}
-              >
-                {theme.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="setting-row vertical">
-          <div className="setting-label">
-            <Layers size={20} />
-            <div>
-              <h3>Wygląd rewersu kart</h3>
-              <p>Wybierz kolor rewersów (5 kolorów)</p>
-            </div>
-          </div>
-          <div className="theme-options">
-            {CARD_BACK_THEMES.map((theme) => (
-              <button
-                key={theme.id}
-                type="button"
-                className={settings.cardBackTheme === theme.id ? "selected" : ""}
-                onClick={() => onSettings({ ...settings, cardBackTheme: theme.id })}
-              >
-                {theme.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="setting-row vertical">
-          <div className="setting-label">
-            <Eye size={20} />
-            <div>
-              <h3>Podgląd</h3>
-              <p>Live: stoł z kartami i zdjęcia rewersów</p>
-            </div>
-          </div>
-          <div className="settings-theme-preview">
-            <div
-              className="settings-preview-table"
-              style={{ background: getTableTheme(settings.tableTheme).gradient }}
-            >
-              {[0, 1, 2].map((index) => (
-                <CardBack key={`t${index}`} theme={settings.cardBackTheme} />
-              ))}
-            </div>
-            <div className="settings-preview-cardbacks">
-              {[0, 1, 2, 3, 4].map((index) => (
-                <CardBack key={`c${index}`} theme={settings.cardBackTheme} />
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="setting-row vertical">
-          <div className="setting-label">
-            <RotateCcw size={20} />
-            <div>
-              <h3>Przywróć domyślne</h3>
-              <p>Powrót do zielonych kolorów stołu i rewersów</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="button button-outline"
-            onClick={() =>
-              onSettings({
-                ...settings,
-                tableTheme: DEFAULT_TABLE_THEME_ID,
-                cardBackTheme: DEFAULT_CARD_BACK_THEME_ID,
-              })
-            }
-          >
-            <RotateCcw size={16} />
-            <span>Przywróć domyślne</span>
-          </button>
-        </div>
         <p className="settings-note">
           Ustawienia i stan stolika zapisujemy tylko w Twojej przeglądarce.
           Otwarte okno wstrzymuje ruchy przeciwników.
@@ -954,169 +827,6 @@ export default function Dialogs({
       </Modal>
     );
   }
-  if (kind === "newGame")
-    return (
-      <Modal
-        title="Nowe karty, nowa historia."
-        subtitle="Rozpocząć nową grę? Bieżący stolik i wyniki zostaną wyzerowane. Twoje statystyki pozostaną zapisane."
-        onClose={onClose}
-      >
-        <form
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (newGameMode === "wifi") {
-              onRequestMultiplayer?.();
-              return;
-            }
-            startNewGame();
-          }}
-        >
-          <div className="new-game-art">
-            <SuitIcon suit="spades" size={34} />
-            <SuitIcon suit="hearts" size={34} />
-            <SuitIcon suit="clubs" size={34} />
-            <SuitIcon suit="diamonds" size={34} />
-          </div>
-          {gameName && (
-            <p className="settings-note">
-              Gra: <strong>{gameName}</strong>
-            </p>
-          )}
-          <div className="new-game-levels" hidden={newGameMode === "wifi"}>
-            <span className="name-input-label" id="new-game-levels-label">
-              Poziom przeciwników
-            </span>
-            <div
-              className="difficulty-options"
-              role="radiogroup"
-              aria-labelledby="new-game-levels-label"
-            >
-              {AI_DIFFICULTY_LEVELS.map((level) => {
-                const copy =
-                  currentGameId === "pan"
-                    ? PAN_LEVEL_COPY
-                    : TYSIAC_LEVEL_COPY;
-                const selected = settings.difficulty === level;
-                return (
-                  <button
-                    key={level}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    className={`difficulty-option ${selected ? "selected" : ""}`}
-                    onClick={() =>
-                      onSettings({ ...settings, difficulty: level })
-                    }
-                  >
-                    <span
-                      className="difficulty-option-stars"
-                      aria-hidden="true"
-                    >
-                      {aiDifficultyStars(level)}
-                    </span>
-                    <span className="difficulty-option-copy">
-                      <strong>{AI_DIFFICULTY_LABELS[level]}</strong>
-                      <small>{copy[level]}</small>
-                    </span>
-                    {selected && <Check size={16} />}
-                  </button>
-                );
-              })}
-            </div>
-            {settings.difficulty === "random" && (
-              <p className="settings-note">
-                Teraz grasz z losowym poziomem — wybierz stopień powyżej, aby
-                nowa partia miała stały poziom.
-              </p>
-            )}
-          </div>
-          {(
-            <div className="new-game-mode-compact">
-              <span className="name-input-label" id="new-game-mode-label">
-                Przeciwnicy
-              </span>
-              <div
-                className="mode-toggle-group"
-                role="radiogroup"
-                aria-labelledby="new-game-mode-label"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={newGameMode === "ai"}
-                  className={`mode-toggle ${newGameMode === "ai" ? "selected" : ""}`}
-                  onClick={() => setNewGameMode("ai")}
-                >
-                  AI
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={newGameMode === "wifi"}
-                  className={`mode-toggle ${newGameMode === "wifi" ? "selected" : ""}`}
-                  onClick={() => setNewGameMode("wifi")}
-                >
-                  <Wifi size={13} /> Przez Wi-Fi
-                </button>
-              </div>
-              {newGameMode === "wifi" && (
-                <p className="settings-note new-game-mode-note">
-                  {currentGameId === "pan"
-                    ? "Utworzysz stół albo dołączysz kodem pokoju. Drugie miejsce zajmie AI."
-                    : "Utworzysz stół albo dołączysz kodem pokoju. Drugie miejsce zajmie gracz z połączenia."}
-                </p>
-              )}
-            </div>
-          )}
-          <div className="name-input-row">
-            <label htmlFor="player-name" className="name-input-label">
-              Twoje imię
-            </label>
-            <input
-              id="player-name"
-              type="text"
-              maxLength={24}
-              value={nameInput}
-              onChange={(event) => {
-                setNameInput(event.target.value);
-                setNameError(false);
-              }}
-              className="name-input"
-              placeholder="np. Jan"
-              required
-              aria-invalid={nameError}
-              aria-describedby={nameError ? "player-name-error" : undefined}
-            />
-            {nameError && (
-              <p id="player-name-error" className="name-input-error" role="alert">
-                Wpisz swoje imię, aby rozpocząć grę.
-              </p>
-            )}
-          </div>
-          <div className="modal-actions">
-            <button
-              type="button"
-              className="button button-outline"
-              onClick={onClose}
-            >
-              Wróć do Lobby
-            </button>
-            <button type="submit" className="button button-green">
-              {newGameMode === "wifi" ? (
-                <>
-                  Przejdź do Wi-Fi <Wifi size={16} />
-                </>
-              ) : (
-                <>
-                  Nowa gra <RotateCcw size={16} />
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </Modal>
-    );
   if (kind === "panWifi") {
     const joined = panRole !== null;
     const manual = panAdvanced;

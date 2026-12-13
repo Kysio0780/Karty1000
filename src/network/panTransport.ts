@@ -28,12 +28,12 @@ export type PanSignal =
 
 /** Komunikaty przez DataChannel po połączeniu. */
 export type PanChannelMessage =
-  | { type: "hello"; playerName: string }
+  | { type: "hello"; playerName: string; gameId?: string }
   | { type: "player-assign"; playerId: PanSeat; playerNames: string[] }
   | { type: "game-start"; state: PanGameState }
   | { type: "action"; action: PanAction; fromPlayer: PanSeat }
   | { type: "state-update"; state: PanGameState }
-  | { type: "join-declined" };
+  | { type: "join-declined"; reason?: string };
 
 /** Kompresja kodu fallbacku (deflate + base64) — jak w sygnalizacji Tysiąca. */
 export function compressPanSignal(message: PanSignal): string {
@@ -112,6 +112,8 @@ export interface PanLinkConfig {
   onClientName?: (name: string) => void;
   /** Host dostaje prośbę o wpuszczenie gościa (po hello) — trzeba potwierdzić. */
   onGuestJoinRequest?: (name: string) => void;
+  /** Gość odrzucony przez hosta (odmowa albo inna gra) — trwały komunikat. */
+  onJoinDeclined?: (reason: string) => void;
   /** Komunikat dla gościa (np. po odrzuceniu wejścia). */
   onError?: (message: string) => void;
   /** Tryb peer: czekamy na hello od gościa zanim host wyśle player-assign. */
@@ -160,6 +162,8 @@ export function createPanProtocol(
   let assignedSeat: PanSeat = config.localSeat;
   /** Imię gościa z prośby o wpuszczenie (do momentu potwierdzenia przez hosta). */
   let pendingHelloName: string | null = null;
+  /** Host: gość potwierdzony przy stole (rozłączenie obcego gościa go nie rusza). */
+  let guestConfirmed = false;
 
   function isAiSeat(seat: number): boolean {
     return aiSeats.includes(seat as PanSeat);
@@ -218,8 +222,8 @@ export function createPanProtocol(
       if (destroyed) return;
       onConnected(true);
       if (!isHost) {
-        // Gość podaje imię — host wpisze je do stanu i roześle ponownie.
-        send({ type: "hello", playerName: config.playerName });
+        // Gość podaje imię i grę — host porówna, zanim wpuści do stołu.
+        send({ type: "hello", playerName: config.playerName, gameId: "pan" });
         return;
       }
       const clientName = getClientName?.() ?? "";
@@ -236,6 +240,7 @@ export function createPanProtocol(
           ]
         : [];
       send({ type: "player-assign", playerId: 1, playerNames: names });
+      guestConfirmed = true;
       if (state) {
         // Pierwszy ruch może należeć do AI — bez tego stół by czekał.
         send({ type: "game-start", state });
@@ -258,14 +263,37 @@ export function createPanProtocol(
         }
         if (!message || typeof message.type !== "string") return;
         if (message.type === "join-declined") {
-          // Host odmówił wpuszczenia gościa.
-          config.onError?.("Gospodarz nie wpuścił Cię do stołu");
+          // Host odmówił wpuszczenia gościa (albo to inna gra).
+          const reason =
+            typeof message.reason === "string" && message.reason
+              ? message.reason
+              : "Gospodarz nie wpuścił Cię do stołu";
+          config.onJoinDeclined?.(reason);
+          config.onError?.(reason);
+          // Gość sam wraca do menu; host nie zrywa pokoju.
+          onConnected(false);
           return;
         }
 
         if (message.type === "hello" && isHost) {
-          // Gość zaproponował wejście — host musi potwierdzić („Wpuść / Odrzuć").
+          // Gość zaproponował wejście — najpierw zgadza się gra,
+          // potem host potwierdza („Wpuść / Odrzuć").
           const clientName = sanitizeName(message.playerName, "Gość");
+          if (message.gameId === undefined) {
+            const reason = "Druga osoba ma starą wersję. Odśwież stronę.";
+            pendingHelloName = null;
+            config.onError?.(reason);
+            send({ type: "join-declined", reason });
+            return;
+          }
+          if (message.gameId !== "pan") {
+            pendingHelloName = null;
+            send({
+              type: "join-declined",
+              reason: "Ten stół gra w Pan, nie w Tysiąc",
+            });
+            return;
+          }
           pendingHelloName = clientName;
           config.onGuestJoinRequest?.(clientName);
           return;
@@ -296,6 +324,8 @@ export function createPanProtocol(
     close() {
       if (destroyed) return;
       clearAiTimer();
+      // Obcy/odrzucony gość nie wywraca gospodarza z jego stołu.
+      if (isHost && !guestConfirmed) return;
       onConnected(false);
     },
     send(action: PanAction) {
@@ -310,6 +340,7 @@ export function createPanProtocol(
       if (pendingHelloName === null) return;
       const clientName = pendingHelloName;
       pendingHelloName = null;
+      guestConfirmed = true;
       config.onClientName?.(clientName);
       const state = getState();
       const names = state

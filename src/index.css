@@ -5440,3 +5440,199 @@ button svg {
   flex-shrink: 0;
 }
 
+
+/* ── Menu główne: Gra przez Wi-Fi i Wygląd (SPEC 10) ─────────────── */
+.start-wifi h2,
+.start-appearance h2 {
+  margin: 0 0 12px;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 22px;
+  color: #244331;
+}
+
+.start-wifi-tile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 64px;
+  padding: 14px 17px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fbfbf6;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+
+.start-wifi-tile:hover:not(:disabled) {
+  border-color: #b9c4a9;
+  background: #f3f6ec;
+}
+
+.start-wifi-tile:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.start-wifi-icon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid #d7ddcd;
+  border-radius: 50%;
+  background: #eff2e8;
+  color: #4d6350;
+}
+
+.start-wifi-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.start-wifi-copy strong {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 21px;
+  line-height: 1.05;
+  color: var(--green);
+}
+
+.start-wifi-copy small {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #7d8a72;
+}
+
+.start-wifi-tile > svg:last-child {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: #8b9781;
+}
+
+.start-wifi-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 14px 16px 16px;
+  border: 1px solid #dde4d2;
+  border-radius: 10px;
+  background: #f8f8f1;
+}
+
+.start-wifi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.start-wifi-head .icon-button {
+  width: 44px;
+  height: 44px;
+  margin: -8px -8px -8px 0;
+}
+
+.start-wifi-roles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.start-wifi-roles .button {
+  justify-content: center;
+  min-height: 44px;
+}
+
+.appearance-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.appearance-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.appearance-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.appearance-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 6px 11px;
+  border: 1px solid #d6ddca;
+  border-radius: 8px;
+  background: #fbfbf6;
+  color: #3f4a3a;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.appearance-option.is-active {
+  border-color: #244c3e;
+  background: #eef2e5;
+  color: #244331;
+}
+
+.appearance-dot {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+}
+
+.appearance-option svg {
+  color: #244c3e;
+}
+
+.appearance-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.appearance-reset {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+@media (max-width: 620px) {
+  .appearance-options {
+    gap: 6px;
+  }
+
+  .appearance-option {
+    padding: 6px 9px;
+    font-size: 11.5px;
+  }
+}
+.nav-status {
+  cursor: default;
+}
+.sidebar-nav .nav-status:hover {
+  background: none;
+  color: #798477;
+}
+.sidebar-nav .nav-status.mp-active {
+  color: #365742;
+}

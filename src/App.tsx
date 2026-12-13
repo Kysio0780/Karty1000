@@ -76,6 +76,7 @@ import { InfoSheet } from "./components/InfoSheet";
 import StartPage, {
   TransitionVideo,
   type GameConfig,
+  type WifiEntry,
 } from "./components/StartPage";
 import SuitIcon from "./components/SuitIcon";
 import { TableLayout } from "./components/TableLayout";
@@ -177,13 +178,29 @@ export default function App() {
       getTableTheme(settings.tableTheme).gradient,
     );
   }, [settings.tableTheme, settings.cardBackTheme]);
-  // ?pokoj=ABC123 — link QR otwiera dołączenie z kodem wstawionym.
+  // ?pokoj=ABC123 — wejście z linku QR: panel Wi-Fi w menu z grą i kodem.
+  // ?pokoj=KOD&gra=pan wybiera Pana; bez parametru gra = Tysiąc.
   useEffect(() => {
     try {
-      const code = new URLSearchParams(window.location.search).get("pokoj");
-      if (code && isValidRoomCode(normalizeRoomCode(code))) {
-        setJoinCodePrefill(normalizeRoomCode(code));
-        setDialog((d) => (d === null ? "multiplayer" : d));
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get("pokoj");
+      if (!code) return;
+      const normalized = normalizeRoomCode(code);
+      if (!isValidRoomCode(normalized)) {
+        setStartNotice("To nie jest kod pokoju.");
+        return;
+      }
+      const wantedGame: GameId = params.get("gra") === "pan" ? "pan" : "tysiac";
+      setJoinCodePrefill(normalized);
+      setPanJoinPrefill(normalized);
+      setWifiRole("join");
+      if (boot.screen === "start") {
+        setWifiEntry({ game: wantedGame, code: normalized });
+      } else {
+        // W grze: bez przełączania stołu, tylko dialog dołączenia (jak dotąd).
+        setDialog((d) =>
+          d === null ? (boot.game === "pan" ? "panWifi" : "multiplayer") : d,
+        );
       }
     } catch {
       /* bez parametru — nic nie robimy */
@@ -245,6 +262,13 @@ export default function App() {
   const [pendingJoinName, setPendingJoinName] = useState<string | null>(null);
   // Link QR: ?pokoj=ABC123 — kod wstawiony do pola „Kod pokoju".
   const [joinCodePrefill, setJoinCodePrefill] = useState("");
+  // ?pokoj=KOD&gra=pan — kod wstawiony do pola Pana.
+  const [panJoinPrefill, setPanJoinPrefill] = useState("");
+  // Gra przez Wi-Fi z menu: rola z kroku 2 i wejście z linku (?pokoj=).
+  const [wifiRole, setWifiRole] = useState<"host" | "join" | null>(null);
+  const [wifiEntry, setWifiEntry] = useState<WifiEntry | null>(null);
+  /** Komunikat „gospodarz nie wpuścił / zła gra" dla gościa Pana. */
+  const panDeclineRef = useRef<string | null>(null);
   // Tysiąc: kod pokoju (PeerJS) albo ręczne kody SDP (fallback).
   const [mpLinkMode, setMpLinkMode] = useState<"manual" | "peer">("manual");
   const [mpRoomCode, setMpRoomCode] = useState("");
@@ -357,6 +381,9 @@ export default function App() {
         onGameStart: (state: GameState) => {
           dispatch({ type: "HYDRATE", state });
         },
+        onJoinDeclined: (reason: string) => {
+          mpDeclineRef.current = reason;
+        },
       };
 
       if (mpLinkMode === "peer") {
@@ -402,6 +429,12 @@ export default function App() {
             if (message.includes("nie wpuścił")) mpDeclineRef.current = message;
             setMpPeerError(message);
             setMpError(message);
+            // Komunikat (np. stara wersja gościa) musi być widoczny, nawet gdy
+            // dialog zamknął się po otwarciu połączenia.
+            if (isHost) {
+              setMpConnected(false);
+              setDialog("multiplayer");
+            }
           },
           ...mpCallbacks,
         });
@@ -725,6 +758,18 @@ export default function App() {
     setStartPageOpen(true);
     setDialog(null);
   }
+  /**
+   * Gra przez Wi-Fi z menu głównego: ustawia grę i rolę, potem otwiera
+   * istniejący dialog (Tysiąc: multiplayer, Pan: panWifi).
+   */
+  function openWifiFromMenu(id: GameId, role: "host" | "join") {
+    setCurrentGame(id);
+    setWifiRole(role);
+    setWifiEntry(null);
+    setStartNotice("");
+    setDialog(id === "pan" ? "panWifi" : "multiplayer");
+  }
+
   /** Kafelek gry ze strony startowej: otwiera panel konfiguracji, nie dialog. */
     function pickGameForNewGame(id: GameId) {
       if (isMultiplayer) return;
@@ -824,12 +869,15 @@ export default function App() {
   /** Rozłączenie w trakcie partii: powrót na stronę startową (jak w Tysiącu). */
   function handlePanDisconnect() {
     if (panLeavingRef.current) return;
+    const notice =
+      panDeclineRef.current ?? "Połączenie utracone — wracasz do menu.";
+    panDeclineRef.current = null;
     resetPanLink();
     setGameStarted(false);
     setPanInProgress(false);
     openStartPage();
     // Komunikat na stronie startowej (toast żyje w widoku stołu).
-    setStartNotice("Połączenie utracone — wracasz do menu.");
+    setStartNotice(notice);
   }
 
   function panSendAction(action: PanAction) {
@@ -891,6 +939,9 @@ export default function App() {
         setDialog("wifiJoinConfirm");
       },
       onRoomReady: (code) => setPanHostCode(code),
+      onJoinDeclined: (reason) => {
+        panDeclineRef.current = reason;
+      },
       onError: (message) => setPanError(message),
     });
     panLinkRef.current = link;
@@ -951,6 +1002,9 @@ export default function App() {
         if (!connected) handlePanDisconnect();
       },
       getClientName: () => panClientNameRef.current,
+      onJoinDeclined: (reason) => {
+        panDeclineRef.current = reason;
+      },
     });
     panLinkRef.current = link;
     const pendingOffer = link.createOffer?.();
@@ -1002,6 +1056,9 @@ export default function App() {
         setGameStarted(true);
         setStartPageOpen(false);
       },
+      onJoinDeclined: (reason) => {
+        panDeclineRef.current = reason;
+      },
       onError: (message) => setPanError(message),
     });
     panLinkRef.current = link;
@@ -1045,6 +1102,9 @@ export default function App() {
         setPanState(state);
         setGameStarted(true);
         setStartPageOpen(false);
+      },
+      onJoinDeclined: (reason) => {
+        panDeclineRef.current = reason;
       },
     });
     panLinkRef.current = link;
@@ -1439,9 +1499,13 @@ export default function App() {
                           isMultiplayer || panMode !== null
                         }
                         difficulty={settings.difficulty}
+                        settings={settings}
                         pendingGame={pendingGame}
+                        wifiEntry={wifiEntry}
+                        onSettings={setSettings}
                         onConfigureGame={pickGameForNewGame}
                         onPickGame={startWithConfig}
+                        onOpenWifi={openWifiFromMenu}
                         onStay={() => setStartPageOpen(false)}
                       />
         ) : (
@@ -1532,23 +1596,20 @@ export default function App() {
               </span>
               <span>Gra z komputerem</span>
             </button>
-            <button
-              className={`nav-item ${isMultiplayer ? "mp-active" : ""}`}
-              onClick={() => setDialog("multiplayer")}
-              title={isMultiplayer ? (mpConnected ? "Połączono — gra przez WiFi" : "Łączenie...") : "Gra przez WiFi"}
-            >
-              {isMultiplayer ? (
-                mpConnected ? (
+            {isMultiplayer && (
+              <div
+                className={`nav-item nav-status ${mpConnected ? "mp-active" : ""}`}
+                aria-live="polite"
+              >
+                {mpConnected ? (
                   <Wifi size={19} strokeWidth={1.7} />
                 ) : (
                   <Loader2 size={19} strokeWidth={1.7} className="spin" />
-                )
-              ) : (
-                <UsersRound size={19} strokeWidth={1.7} />
-              )}
-              <span>Gra przez WiFi</span>
-              {isMultiplayer && <span className="nav-active-dot" />}
-            </button>
+                )}
+                <span>{mpConnected ? "Połączono przez Wi-Fi" : "Łączenie…"}</span>
+                {mpConnected && <span className="nav-active-dot" />}
+              </div>
+            )}
             <button
               className="nav-item"
               onClick={() => setDialog("rules")}
@@ -2363,12 +2424,6 @@ export default function App() {
                       setInfoOpen(false);
                       setDialog("settings");
                     }}
-                    onMultiplayer={() => {
-                      setInfoOpen(false);
-                      setDialog(
-                        currentGame === "tysiac" ? "multiplayer" : "panWifi",
-                      );
-                    }}
                     onNewGame={() => {
                       setInfoOpen(false);
                       if (roundInProgress) openExitConfirm();
@@ -2389,7 +2444,7 @@ export default function App() {
             kind={
                           currentGame === "pan" &&
                           dialog !== null &&
-                          ["gameSelect", "newGame", "settings", "panWifi"].includes(dialog)
+                          ["gameSelect"].includes(dialog)
                             ? null
                             : dialog
                         }
@@ -2398,14 +2453,8 @@ export default function App() {
             settings={settings}
             onClose={closeDialog}
             onSettings={setSettings}
-            onNewGame={newGame}
             onRequestNewGame={openStartPage}
             onExitGame={exitToLobby}
-            onRequestMultiplayer={() =>
-              setDialog(
-                currentGame === "tysiac" ? "multiplayer" : "panWifi",
-              )
-            }
             mpRoomCode={mpRoomCode}
             mpPeerError={mpPeerError}
             onHostCreatePeer={handleHostCreatePeer}
@@ -2422,6 +2471,7 @@ export default function App() {
             panHostCode={panHostCode}
             panGuestAnswer={panGuestAnswer}
             panPlayerNames={panState?.playerNames ?? []}
+            panJoinPrefill={panJoinPrefill}
             onPanHostCreate={panHostCreate}
             onPanJoin={panJoin}
             onPanSignalResponse={panSignalResponse}
@@ -2429,7 +2479,6 @@ export default function App() {
             onPanCopy={panCopy}
                         onNextRound={nextRound}
             onBomb={bomb}
-            playerName={playerName}
             gameDifficulty={game.aiDifficulty ?? "hard"}
             gameLevels={game.aiLevels}
             currentGameId={currentGame}
@@ -2438,7 +2487,6 @@ export default function App() {
             switchBlocked={
               isMultiplayer || panMode !== null
             }
-            gameName={activeGame.name}
             // Multiplayer
             isMultiplayer={isMultiplayer}
             isHost={isHost}
@@ -2456,6 +2504,7 @@ export default function App() {
             onSignalResponse={handleSignalResponse}
             onLeaveMultiplayer={leaveMultiplayer}
             mpJoinPrefill={joinCodePrefill}
+            wifiRole={wifiRole}
             wifiJoinName={pendingJoinName}
             onWifiJoinConfirm={() => {
               if (currentGame === "pan") {

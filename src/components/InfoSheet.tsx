@@ -11,7 +11,6 @@ import {
   Play,
   Settings2,
   Trophy,
-  Wifi,
   X,
 } from "lucide-react";
 
@@ -35,7 +34,6 @@ interface InfoSheetProps {
   events: InfoEvent[];
   onRules: () => void;
   onSettings: () => void;
-  onMultiplayer: () => void;
   onNewGame: () => void;
   onExit: () => void;
 }
@@ -48,7 +46,6 @@ export function InfoSheet({
   events,
   onRules,
   onSettings,
-  onMultiplayer,
   onNewGame,
   onExit,
 }: InfoSheetProps) {
@@ -187,13 +184,6 @@ export function InfoSheet({
               <Settings2 size={18} />
             </span>
             <span className="info-label">Ustawienia</span>
-            <ChevronRight size={16} />
-          </button>
-          <button type="button" className="info-row" onClick={onMultiplayer}>
-            <span className="info-icon">
-              <Wifi size={18} />
-            </span>
-            <span className="info-label">Gra przez Wi-Fi</span>
             <ChevronRight size={16} />
           </button>
         </div>

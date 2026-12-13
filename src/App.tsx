@@ -250,6 +250,8 @@ export default function App() {
   const [mpRoomCode, setMpRoomCode] = useState("");
   const [mpPeerError, setMpPeerError] = useState("");
   const mpRoomRef = useRef(""); // 1, 2, or 3 humans including host
+  /** Komunikat „host odrzucił gościa" — przetrzymywany do powrotu na stronę startową. */
+  const mpDeclineRef = useRef<string | null>(null);
   // Disconnect toast notification
   const [mpDisconnectToast, setMpDisconnectToast] = useState<string | null>(null);
   const [selectedCards, setSelectedCards] = useState<string[]>([]);
@@ -326,28 +328,24 @@ export default function App() {
           if (connected) {
             setDialog((d) => (d === "multiplayer" ? null : d));
           } else if (isMultiplayer && gameStarted) {
+            // Rozłączenie = KONIEC partii sieciowej (bez AI-takeover): od razu zamykamy
+            // sesję i wracamy na stronę startową z trwałym komunikatem. Wcześniejszy
+            // 5 s zwłoki hosta dawał loopback/AI czas na przejęcie miejsca gościa.
             const toastMessage = isHost
               ? "Połączenie z graczem utracone. Powrót do menu..."
               : "Połączenie z gospodarzem utracone. Powrót do menu...";
+            const notice = mpDeclineRef.current ?? toastMessage;
+            mpDeclineRef.current = null;
             setMpDisconnectToast(toastMessage);
-            if (isHost) {
-              setTimeout(() => {
-                setMpDisconnectToast(null);
-                setIsMultiplayer(false);
-                setIsHost(false);
-                setGameStarted(false);
-                setMpError("Połączenie utracone");
-                clearSavedGame();
-                openStartPage();
-              }, 5000);
-            } else {
-              setIsMultiplayer(false);
-              setIsHost(false);
-              setGameStarted(false);
-              setMpError("Połączenie utracone");
-              clearSavedGame();
-              openStartPage();
-            }
+            setIsMultiplayer(false);
+            setIsHost(false);
+            setGameStarted(false);
+            setDialog(null);
+            setPendingJoinName(null);
+            setMpError(notice);
+            clearSavedGame();
+            openStartPage();
+            setStartNotice(notice);
           } else if (isMultiplayer) {
             setMpError("Połączenie utracone");
           }
@@ -401,6 +399,7 @@ export default function App() {
             setDialog("wifiJoinConfirm");
           },
           onError: (message) => {
+            if (message.includes("nie wpuścił")) mpDeclineRef.current = message;
             setMpPeerError(message);
             setMpError(message);
           },

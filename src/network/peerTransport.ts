@@ -60,6 +60,8 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
   let stateCallback: ((state: GameState) => void) | null = null;
   let actionCallback: ((action: GameAction) => void) | null = null;
   let destroyed = false;
+  /** Po rozłączeniu partia sieciowa jest zakończona — żadnych kolejnych akcji/AI. */
+  let connectionEnded = false;
   /** Imię gościa z prośby o wpuszczenie (do momentu potwierdzenia przez hosta). */
   let pendingHelloName: string | null = null;
   let assignedPlayerId: PlayerId = localPlayerId;
@@ -84,7 +86,7 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
   }
 
   function scheduleAITurn(state: GameState) {
-    if (destroyed || !isHost) return;
+    if (destroyed || connectionEnded || !isHost) return;
     const turn = state.turn as PlayerId;
     if (humanPlayerIds.has(turn)) return;
     const level = aiLevels[turn - 1];
@@ -120,7 +122,8 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
       }
       if (!message || typeof message.type !== "string") return;
       if (message.type === "join-declined") {
-        // Host odmówił wpuszczenia gościa.
+        // Host odmówił wpuszczenia gościa — koniec sesji, bez game-start.
+        connectionEnded = true;
         config.onError("Gospodarz nie wpuścił Cię do stołu");
         return;
       }
@@ -187,7 +190,10 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
           // Początek partii czeka na potwierdzenie gościa (hello → Wpuść/Odrzuć).
         },
         onData: handleMessage,
-        onClose: () => config.onConnectionChange?.(false),
+        onClose: () => {
+          connectionEnded = true;
+          config.onConnectionChange?.(false);
+        },
         onError: config.onError,
         isSessionBusy: () => {
           const state = getState();
@@ -200,7 +206,10 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
           send({ type: "hello", playerName });
         },
         onData: handleMessage,
-        onClose: () => config.onConnectionChange?.(false),
+        onClose: () => {
+          connectionEnded = true;
+          config.onConnectionChange?.(false);
+        },
         onError: config.onError,
       });
 
@@ -209,7 +218,7 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
       /* Połączenie ustawia kod pokoju — nic do zrobienia. */
     },
     send(action: GameAction) {
-      if (destroyed) return;
+      if (destroyed || connectionEnded) return;
       if (isHost) {
         const newState = applyAction(action);
         notifyAction(action);
@@ -239,6 +248,8 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
       if (pendingHelloName === null || destroyed) return;
       const clientName = pendingHelloName;
       pendingHelloName = null;
+      // Gość jest człowiekiem — AI nigdy nie przejmuje jego miejsca (także po rozłączeniu).
+      humanPlayerIds.add(1);
       config.onClientName?.(clientName);
       const state = getState();
       send({
@@ -251,8 +262,11 @@ export function createPeerTransport(config: PeerTransportConfig): Transport {
     rejectGuestJoin() {
       if (pendingHelloName === null || destroyed) return;
       pendingHelloName = null;
+      connectionEnded = true;
       send({ type: "join-declined" });
-      room.destroy();
+      // Daj DataChannelowi chwilę na wysłanie odmowy, zanim zamkniemy pokój —
+      // natychmiastowe destroy gubiło komunikat (QA F1-7).
+      window.setTimeout(() => room.destroy(), 700);
     },
     destroy() {
       destroyed = true;

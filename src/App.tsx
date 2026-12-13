@@ -72,6 +72,7 @@ import { getGame, type GameId } from "./games/registry";
 import { hasSavedGame, resolveBoot } from "./games/boot";
 import { CardBack, PlayingCard } from "./components/Cards";
 import Dialogs, { type DialogKind } from "./components/Dialogs";
+import { DEFAULT_MODAL_EYEBROW, ModalEyebrowContext } from "./components/Modal";
 import { InfoSheet } from "./components/InfoSheet";
 import StartPage, {
   TransitionVideo,
@@ -350,7 +351,11 @@ export default function App() {
         onConnectionChange: (connected: boolean) => {
           setMpConnected(connected);
           if (connected) {
-            setDialog((d) => (d === "multiplayer" ? null : d));
+            // Ręczne kody SDP: brak osobnego potwierdzenia wejścia — dialog
+            // chowamy od razu. Kod pokoju czeka na „Wpuść" i game-start.
+            if (mpLinkMode === "manual") {
+              setDialog((d) => (d === "multiplayer" ? null : d));
+            }
           } else if (isMultiplayer && gameStarted) {
             // Rozłączenie = KONIEC partii sieciowej (bez AI-takeover): od razu zamykamy
             // sesję i wracamy na stronę startową z trwałym komunikatem. Wcześniejszy
@@ -380,6 +385,8 @@ export default function App() {
         },
         onGameStart: (state: GameState) => {
           dispatch({ type: "HYDRATE", state });
+          // Partia wystartowała — okno Wi-Fi nie może zasłaniać stołu.
+          closeWifiDialogs();
         },
         onJoinDeclined: (reason: string) => {
           mpDeclineRef.current = reason;
@@ -419,6 +426,9 @@ export default function App() {
             };
             gameRef.current = renamed;
             dispatch({ type: "HYDRATE", state: renamed });
+            // Lista „Przy stoliku" w oknie Wi-Fi musi pokazywać to samo imię
+            // co plakietka gościa (nie zastępcze „Gracz 1").
+            setMpPlayerNames(renamed.playerNames);
           },
           onGuestJoinRequest: (name) => {
             // Host dostaje „gość chce wejść" — pyka o potwierdzenie.
@@ -866,9 +876,17 @@ export default function App() {
     }, 0);
   }
 
+  /** Zamyka okna Wi-Fi po wejściu do stołu (host po „Wpuść", gość po starcie partii). */
+  function closeWifiDialogs() {
+    setDialog((d) =>
+      d === "multiplayer" || d === "panWifi" || d === "wifiJoinConfirm"
+        ? null
+        : d,
+    );
+  }
+
   /** Rozłączenie w trakcie partii: powrót na stronę startową (jak w Tysiącu). */
-  function handlePanDisconnect() {
-    if (panLeavingRef.current) return;
+  function handlePanDisconnect() {    if (panLeavingRef.current) return;
     const notice =
       panDeclineRef.current ?? "Połączenie utracone — wracasz do menu.";
     panDeclineRef.current = null;
@@ -1000,6 +1018,8 @@ export default function App() {
       onConnected: (connected) => {
         setPanMode((mode) => (mode ? { ...mode, connected } : mode));
         if (!connected) handlePanDisconnect();
+        // Ręczne kody SDP nie mają osobnego „Wpuść" — stół startuje od razu.
+        else closeWifiDialogs();
       },
       getClientName: () => panClientNameRef.current,
       onJoinDeclined: (reason) => {
@@ -1055,6 +1075,7 @@ export default function App() {
         setPanState(state);
         setGameStarted(true);
         setStartPageOpen(false);
+        closeWifiDialogs();
       },
       onJoinDeclined: (reason) => {
         panDeclineRef.current = reason;
@@ -1102,6 +1123,7 @@ export default function App() {
         setPanState(state);
         setGameStarted(true);
         setStartPageOpen(false);
+        closeWifiDialogs();
       },
       onJoinDeclined: (reason) => {
         panDeclineRef.current = reason;
@@ -1479,6 +1501,13 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <CardBackThemeContext.Provider value={settings.cardBackTheme}>
+      <ModalEyebrowContext.Provider
+        value={
+          currentGame === "pan"
+            ? "PAN. KTO OSTATNI, TEN ZBIERA LITERY."
+            : DEFAULT_MODAL_EYEBROW
+        }
+      >
       <div className="app-shell">
         <div className="portrait-lock" role="alertdialog" aria-label="Obróć telefon">
           <Smartphone size={54} strokeWidth={1.2} />
@@ -2513,13 +2542,8 @@ export default function App() {
                 transportRef.current?.confirmGuestJoin?.();
               }
               setPendingJoinName(null);
-              setDialog((d) =>
-                d === "wifiJoinConfirm"
-                  ? currentGame === "pan"
-                    ? "panWifi"
-                    : "multiplayer"
-                  : d,
-              );
+              // Host wpuścił gościa — okno Wi-Fi znika, odsłania stół.
+              closeWifiDialogs();
             }}
             onWifiJoinReject={() => {
               if (currentGame === "pan") {
@@ -2539,6 +2563,7 @@ export default function App() {
           />
         </AnimatePresence>
       </div>
+      </ModalEyebrowContext.Provider>
       </CardBackThemeContext.Provider>
     </MotionConfig>
   );

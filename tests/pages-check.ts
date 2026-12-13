@@ -27,9 +27,10 @@ const tysiacTile = page.locator("#start-games .game-tile").first();
 await tysiacTile.waitFor({ state: "visible", timeout: 15000 });
 await tysiacTile.click();
 
-// Dialog "Nowa gra" - wybór poziomu trudności
-await page.getByRole("button", { name: "Zaczynamy", exact: true }).waitFor({ state: "visible", timeout: 10000 });
-await page.getByRole("button", { name: "Zaczynamy", exact: true }).click();
+// Panel konfiguracji nowej gry (SPEC 10): miejsca, tryb, przycisk startu
+await page.locator(".game-config-panel").waitFor({ state: "visible", timeout: 10000 });
+await page.getByRole("textbox", { name: "Imię miejsca 1" }).fill("Tester");
+await page.getByRole("button", { name: "Rozpocznij grę", exact: true }).click();
 
 // Czekamy na planszę gry - przycisk licytacji
 await page.getByRole("button", { name: "Licytuj 110", exact: true }).waitFor({ state: "visible", timeout: 15000 });

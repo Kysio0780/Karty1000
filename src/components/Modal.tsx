@@ -1,6 +1,18 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  type ReactNode,
+} from "react";
 import { motion } from "motion/react";
 import { X } from "lucide-react";
+
+/** Nagłówek okna zależny od gry — Tysiąc zostaje domyślnym brandem. */
+export const DEFAULT_MODAL_EYEBROW = "TYSIĄC. DOBRZE ROZEGRANY CZAS.";
+
+export const ModalEyebrowContext = createContext(DEFAULT_MODAL_EYEBROW);
 
 export default function Modal({
   title,
@@ -17,6 +29,7 @@ export default function Modal({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const eyebrow = useContext(ModalEyebrowContext);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     ref.current?.focus();
@@ -86,7 +99,7 @@ export default function Modal({
           <X size={20} />
         </button>
         <div className="modal-heading">
-          <span className="eyebrow">TYSIĄC. DOBRZE ROZEGRANY CZAS.</span>
+          <span className="eyebrow">{eyebrow}</span>
           <h2 id={titleId}>{title}</h2>
           {subtitle && <p>{subtitle}</p>}
         </div>

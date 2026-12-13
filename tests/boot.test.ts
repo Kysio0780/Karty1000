@@ -54,21 +54,21 @@ assert.deepEqual(
   { game: "tysiac", screen: "start" },
 );
 
-// ── Gracz z zapisem → przywrócenie ostatniej gry ─────────────────────────
+// Zapis nie wraca automatycznie do stołu: od SPEC 10 boot zawsze pokazuje menu.
 memory.set("tysiac.table.v1", JSON.stringify({ version: 1, round: 3 }));
 assert.equal(hasSavedGame("tysiac"), true);
 assert.deepEqual(
   resolveBoot({ playerName: "Ala", lastGame: "tysiac", hasSave }),
-  { game: "tysiac", screen: "table" },
+  { game: "tysiac", screen: "start" },
 );
-// Zapis Pana nie przywraca stolika Tysiąca — klucze są osobne.
+// Zapis Pana też nie omija menu — kontrakt resolveBoot jest stały.
 memory.delete("tysiac.table.v1");
 memory.set("pan.table.v1", JSON.stringify({ version: 1, round: 2 }));
 assert.equal(hasSavedGame("tysiac"), false);
 assert.equal(hasSavedGame("pan"), true);
 assert.deepEqual(
   resolveBoot({ playerName: "Ala", lastGame: "pan", hasSave }),
-  { game: "pan", screen: "table" },
+  { game: DEFAULT_GAME_ID, screen: "start" },
 );
 assert.deepEqual(
   resolveBoot({ playerName: "Ala", lastGame: "tysiac", hasSave }),

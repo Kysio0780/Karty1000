@@ -21,10 +21,9 @@ try {
   await page.evaluate(() => document.fonts.ready);
   await page.locator("#start-games").waitFor({ state: "visible", timeout: 30000 });
   await page.locator("#start-games .game-tile").first().click();
-  await page.getByRole("textbox", { name: "Twoje imię" }).waitFor({ state: "visible", timeout: 10000 });
-  await page.getByRole("textbox", { name: "Twoje imię" }).fill("Tester");
-  // Enter wysyła formularz (React controlled input wymaga eventu)
-  await page.getByRole("textbox", { name: "Twoje imię" }).press("Enter");
+  await page.locator(".game-config-panel").waitFor({ state: "visible", timeout: 10000 });
+  await page.getByRole("textbox", { name: "Imię miejsca 1" }).fill("Tester");
+  await page.getByRole("button", { name: "Rozpocznij grę", exact: true }).click();
 
   // Czekaj na zamknięcie dialogu i start gry
   await page.waitForTimeout(5000);

@@ -3757,6 +3757,8 @@ button svg {
   font-size: 9px;
   color: #a8ba9b;
   margin-top: 2px;
+  /* Slot statusu zawsze zarezerwowany (12 px) — pusty span, zero skoków wysokości. */
+  min-height: 12px;
 }
 
 /* Licznik kart (złoty chip) */
@@ -4516,7 +4518,8 @@ button svg {
       max-width: 130px;
       min-height: 0;
       max-height: none;
-      height: auto;
+      /* Projekt plakietek: stała wysokość 146 px (standard i solo). */
+      height: 146px;
       box-sizing: border-box;
       padding: 6px 8px;
       gap: 4px;
@@ -4535,6 +4538,7 @@ button svg {
     width: 180px;
     min-width: 180px;
     max-width: 180px;
+    height: 146px;
   }
 
   .opponent-badge .player-seat-copy strong {
@@ -4543,6 +4547,8 @@ button svg {
 
   .opponent-badge .player-seat-copy small {
     font-size: 9.5px;
+    /* Krótka etykieta typu AI/Wi-Fi w jednej linii — inaczej head rośnie do 51 px. */
+    white-space: nowrap;
   }
 
   .opponent-badge .seat-score {
@@ -4556,7 +4562,8 @@ button svg {
       max-width: 112px;
       min-height: 0;
       max-height: none;
-      height: auto;
+      /* Projekt plakietek: compact 140 px (litery P-A-N nadal w środku). */
+      height: 140px;
       box-sizing: border-box;
       padding: 5px 7px;
       overflow: visible;
@@ -4576,24 +4583,45 @@ button svg {
     font-size: 9px;
   }
 
+  /* Karty w plakietce wg projektu: standard 28×39, compact 24×33, solo 32×45.
+     Krok poziomy (--hh-step) liczy UnifiedHiddenHand; wysokość rzędu też inline. */
   .opponent-badge .hidden-hand.unified {
       height: auto;
+      padding: 0;
+      gap: 0;
+      align-items: flex-start;
     }
 
   .opponent-badge .hidden-hand.unified .hidden-card {
-    width: 22px;
-    height: 30px;
-    margin-left: -16px;
+    width: 28px;
+    height: 39px;
   }
 
-  .opponent-badge.compact .hidden-hand.unified {
-      height: auto;
-    }
+  .opponent-badge .hidden-hand.unified .hidden-card + .hidden-card {
+    margin-left: calc(var(--hh-step, 14px) - 28px);
+  }
+
+  .opponent-badge.solo .hidden-hand.unified .hidden-card {
+    width: 32px;
+    height: 45px;
+  }
+
+  .opponent-badge.solo .hidden-hand.unified .hidden-card + .hidden-card {
+    margin-left: calc(var(--hh-step, 14px) - 32px);
+  }
 
   .opponent-badge.compact .hidden-hand.unified .hidden-card {
-    width: 22px;
-    height: 30px;
-    margin-left: -16px;
+    width: 24px;
+    height: 33px;
+  }
+
+  .opponent-badge.compact .hidden-hand.unified .hidden-card + .hidden-card {
+    margin-left: calc(var(--hh-step, 12px) - 24px);
+  }
+
+  /* Compact 140 px: litery P-A-N bliżej kart, żeby zmieścić się w wysokości. */
+  .opponent-badge.compact .opponent-extra {
+    margin-top: 2px;
   }
 
   /* ── Środek stołu i ręka ─────────────────────────────────────────────── */
@@ -4883,7 +4911,7 @@ button svg {
     display: flex;
     flex-direction: column;
     /* Sticky stopka (2 x 48px + gap + padding) + 8px, zeby ostatni wiersz jej nie dotykal. */
-    padding-bottom: 132px;
+    padding-bottom: 148px;
   }
 
   .info-section {
@@ -5347,9 +5375,11 @@ button svg {
               cursor: not-allowed;
             }
 
-            /* Stała wysokość nagłówka plakietki: „Licytuje…" nie rozjeżdża wysokości. */
+            /* Projekt plakietek: nagłówek 44 px od góry (status ma własny slot 12 px
+               w .player-seat-copy), zero pustki i zero skoków wysokości plakietki. */
             .opponent-badge-head {
-              min-height: 98px;
+              min-height: 44px;
+              align-items: flex-start;
             }
 
             /* Pan, gdy w ręce jest 13+ kart: ręka wyżej, żeby skrajne karty nie wchodziły pod akcje. */

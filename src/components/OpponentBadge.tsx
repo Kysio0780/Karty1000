@@ -77,13 +77,17 @@ export function OpponentBadge({
         <div className="player-seat-copy">
           <strong>{name}</strong>
           <small>{typeLabel}</small>
-          {statusText && <span className="opponent-status">{statusText}</span>}
+          {/* Slot statusu zawsze w DOM (pusty span) — stała wysokość, zero skoków (projekt plakietek §2). */}
+          <span className="opponent-status">{statusText ?? ""}</span>
         </div>
         <span className="seat-score" title="Liczba kart">
           {cards}
         </span>
       </div>
-      <UnifiedHiddenHand count={cards} size="compact" />
+      <UnifiedHiddenHand
+        count={cards}
+        size={variant === "compact" ? "compact" : variant === "solo" ? "solo" : "standard"}
+      />
       {status === "declared" && (
         <span className="declaration-badge">
           PAN!

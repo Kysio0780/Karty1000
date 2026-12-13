@@ -12,8 +12,10 @@ import {
 } from "./games/registry";
 import { sanitizeName } from "./utils/names";
 import {
+  DEFAULT_CARD_BACK_PATTERN_ID,
   DEFAULT_CARD_BACK_THEME_ID,
   DEFAULT_TABLE_THEME_ID,
+  isCardBackPatternId,
   isCardBackThemeId,
   isTableThemeId,
 } from "./themes";
@@ -32,6 +34,8 @@ export interface Settings {
   lastGame: GameId;
   tableTheme: string;
   cardBackTheme: string;
+  /** Wzór rewersu (SPEC 11): romb, pasy, krata, kola, szewron. */
+  cardBackPattern: string;
 }
 
 export const DIFFICULTIES: Difficulty[] = [
@@ -63,6 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lastGame: DEFAULT_GAME_ID,
   tableTheme: DEFAULT_TABLE_THEME_ID,
   cardBackTheme: DEFAULT_CARD_BACK_THEME_ID,
+  cardBackPattern: DEFAULT_CARD_BACK_PATTERN_ID,
 };
 export const DEFAULT_STATS: Stats = {
   games: 0,
@@ -123,6 +128,9 @@ export function readSettings(): Settings {
     cardBackTheme: isCardBackThemeId(stored.cardBackTheme)
       ? stored.cardBackTheme
       : DEFAULT_SETTINGS.cardBackTheme,
+    cardBackPattern: isCardBackPatternId(stored.cardBackPattern)
+      ? stored.cardBackPattern
+      : DEFAULT_SETTINGS.cardBackPattern,
   };
 }
 

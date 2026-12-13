@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -97,7 +98,7 @@ import {
   type Stats,
 } from "./storage";
 import { Avatar, getAvatarForPlayer } from "./utils/avatars";
-import { CardBackThemeContext, getTableTheme } from "./themes";
+import { CardBackStyleContext, getTableTheme } from "./themes";
 
 function BidStepper({
   value,
@@ -179,6 +180,11 @@ export default function App() {
       getTableTheme(settings.tableTheme).gradient,
     );
   }, [settings.tableTheme, settings.cardBackTheme]);
+  // Rewers: kolor + wzór w jednym kontekście (SPEC 11).
+  const cardBackStyle = useMemo(
+    () => ({ theme: settings.cardBackTheme, pattern: settings.cardBackPattern }),
+    [settings.cardBackTheme, settings.cardBackPattern],
+  );
   // ?pokoj=ABC123 — wejście z linku QR: panel Wi-Fi w menu z grą i kodem.
   // ?pokoj=KOD&gra=pan wybiera Pana; bez parametru gra = Tysiąc.
   useEffect(() => {
@@ -1500,7 +1506,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <CardBackThemeContext.Provider value={settings.cardBackTheme}>
+      <CardBackStyleContext.Provider value={cardBackStyle}>
       <ModalEyebrowContext.Provider
         value={
           currentGame === "pan"
@@ -1535,6 +1541,7 @@ export default function App() {
                         onConfigureGame={pickGameForNewGame}
                         onPickGame={startWithConfig}
                         onOpenWifi={openWifiFromMenu}
+                        onOpenAppearance={() => setDialog("appearance")}
                         onStay={() => setStartPageOpen(false)}
                       />
         ) : (
@@ -2564,7 +2571,7 @@ export default function App() {
         </AnimatePresence>
       </div>
       </ModalEyebrowContext.Provider>
-      </CardBackThemeContext.Provider>
+      </CardBackStyleContext.Provider>
     </MotionConfig>
   );
 }

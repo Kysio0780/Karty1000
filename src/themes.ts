@@ -70,12 +70,29 @@ export const TABLE_THEMES: TableTheme[] = [
  * przyciemnione do brązowego złota, żeby było czytelne na jasnym rombie.
  */
 export const CARD_BACK_THEMES: CardBackTheme[] = [
-  { id: "green", label: "Zielony", back: "#7fae9b", border: "#9c7c46", pattern: "#9c7c46" },
-  { id: "granat", label: "Granat", back: "#8aa9c9", border: "#9c7c46", pattern: "#9c7c46" },
-  { id: "bordo", label: "Bordo", back: "#c99a8c", border: "#9c7c46", pattern: "#9c7c46" },
-  { id: "czerń", label: "Szary", back: "#a8a49c", border: "#9c7c46", pattern: "#9c7c46" },
-  { id: "fiolet", label: "Fiolet", back: "#b49acd", border: "#9c7c46", pattern: "#9c7c46" },
+  { id: "green", label: "Zielony", back: "#7fae9b", border: "#6e5526", pattern: "#4a3a1c" },
+  { id: "granat", label: "Granat", back: "#8aa9c9", border: "#6e5526", pattern: "#4a3a1c" },
+  { id: "bordo", label: "Bordo", back: "#c99a8c", border: "#6e5526", pattern: "#4a3a1c" },
+  { id: "czerń", label: "Szary", back: "#a8a49c", border: "#6e5526", pattern: "#4a3a1c" },
+  { id: "fiolet", label: "Fiolet", back: "#b49acd", border: "#6e5526", pattern: "#4a3a1c" },
 ];
+
+/** Wzory wypełnienia rewersu (SPEC 11) — niezależne od koloru. */
+export interface CardBackPattern {
+  id: string;
+  label: string;
+}
+
+export const DEFAULT_CARD_BACK_PATTERN_ID = "romb";
+
+export const CARD_BACK_PATTERNS: CardBackPattern[] = [
+  { id: "romb", label: "Romb" },
+  { id: "pasy", label: "Pasy" },
+  { id: "krata", label: "Krata" },
+  { id: "kola", label: "Kółka" },
+  { id: "szewron", label: "Szewron" },
+];
+
 
 export function isTableThemeId(value: unknown): value is string {
   return typeof value === "string" && TABLE_THEMES.some((t) => t.id === value);
@@ -101,14 +118,43 @@ export function getCardBackTheme(id: string): CardBackTheme {
   return CARD_BACK_THEMES.find((theme) => theme.id === id) ?? CARD_BACK_THEMES[0];
 }
 
-/**
- * Motyw rewersu kart dla `CardBack`, które nie dostaje propa.
- * `App` podaje wybór przez provider (value = settings.cardBackTheme).
- */
-export const CardBackThemeContext = createContext<string>(
-  DEFAULT_CARD_BACK_THEME_ID,
-);
+export function isCardBackPatternId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    CARD_BACK_PATTERNS.some((pattern) => pattern.id === value)
+  );
+}
 
+export function normalizeCardBackPattern(value: unknown): string {
+  return isCardBackPatternId(value) ? value : DEFAULT_CARD_BACK_PATTERN_ID;
+}
+
+export function getCardBackPattern(id: string): CardBackPattern {
+  return (
+    CARD_BACK_PATTERNS.find((pattern) => pattern.id === id) ??
+    CARD_BACK_PATTERNS[0]
+  );
+}
+
+export interface CardBackStyle {
+  theme: string;
+  pattern: string;
+}
+
+/**
+ * Styl rewersu kart dla `CardBack`, które nie dostaje propów.
+ * `App` podaje wybór gracza przez provider (kolor + wzór, SPEC 11).
+ */
+export const CardBackStyleContext = createContext<CardBackStyle>({
+  theme: DEFAULT_CARD_BACK_THEME_ID,
+  pattern: DEFAULT_CARD_BACK_PATTERN_ID,
+});
+
+export function useCardBackStyle(): CardBackStyle {
+  return useContext(CardBackStyleContext);
+}
+
+/** Adapter dla starszych użyć: zwraca sam identyfikator koloru rewersu. */
 export function useCardBackThemeId(): string {
-  return useContext(CardBackThemeContext);
+  return useCardBackStyle().theme;
 }

@@ -1,9 +1,8 @@
 import { useEffect, useState, useRef } from "react";
-import { ArrowRight, RotateCcw, Wifi, X } from "lucide-react";
+import { ArrowRight, RotateCcw, Settings2, Wifi, X } from "lucide-react";
 import { GAMES, getGame, type GameId } from "../games/registry";
 import type { Difficulty } from "../game";
 import type { Settings } from "../storage";
-import AppearancePicker from "./AppearancePicker";
 
 /** Wejście z linku ?pokoj=KOD: otwórz panel Wi-Fi z wybraną grą. */
 export interface WifiEntry {
@@ -32,13 +31,12 @@ export default function StartPage({
   switchBlocked,
   playerName,
   difficulty,
-  settings,
   pendingGame,
   wifiEntry,
-  onSettings,
   onConfigureGame,
   onPickGame,
   onOpenWifi,
+  onOpenAppearance,
   onStay,
 }: {
   playerName: string;
@@ -55,6 +53,8 @@ export default function StartPage({
   onConfigureGame: (id: GameId) => void;
   onPickGame: (id: GameId, config: GameConfig) => void;
   onOpenWifi: (id: GameId, role: "host" | "join") => void;
+  /** Otwiera modal „Wygląd" (koło zębate w prawym górnym rogu). */
+  onOpenAppearance: () => void;
   onStay: () => void;
 }) {
   const [confirmed, setConfirmed] = useState(false);
@@ -180,6 +180,15 @@ export default function StartPage({
 
   return (
     <main className="start-page" aria-label="Strona startowa">
+      <button
+        type="button"
+        className="start-settings-button"
+        aria-label="Ustawienia wyglądu"
+        title="Wygląd stołu i kart"
+        onClick={onOpenAppearance}
+      >
+        <Settings2 size={20} />
+      </button>
       <div className="start-inner">
         <header className="start-hero">
           <div className="start-brand" aria-hidden="true">
@@ -471,11 +480,6 @@ export default function StartPage({
                   )}
                 </div>
               )}
-            </section>
-
-            <section className="start-appearance" aria-label="Wygląd">
-              <h2>Wygląd</h2>
-              <AppearancePicker settings={settings} onSettings={onSettings} />
             </section>
           </>
         )}

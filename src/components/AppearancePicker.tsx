@@ -1,7 +1,9 @@
 import { Check } from "lucide-react";
 import { CardBack } from "./Cards";
 import {
+  CARD_BACK_PATTERNS,
   CARD_BACK_THEMES,
+  DEFAULT_CARD_BACK_PATTERN_ID,
   DEFAULT_CARD_BACK_THEME_ID,
   DEFAULT_TABLE_THEME_ID,
   TABLE_THEMES,
@@ -93,6 +95,41 @@ export default function AppearancePicker({
       </div>
 
       <div className="appearance-field">
+        <span className="config-label" id="appearance-pattern-label">
+          Wzór rewersu
+        </span>
+        <div
+          className="pattern-options"
+          role="group"
+          aria-labelledby="appearance-pattern-label"
+        >
+          {CARD_BACK_PATTERNS.map((pattern) => {
+            const active = settings.cardBackPattern === pattern.id;
+            return (
+              <button
+                key={pattern.id}
+                type="button"
+                className={`pattern-option ${active ? "is-active" : ""}`}
+                aria-pressed={active}
+                aria-label={`Wzór: ${pattern.label}`}
+                onClick={() =>
+                  onSettings({ ...settings, cardBackPattern: pattern.id })
+                }
+              >
+                <CardBack
+                  className="pattern-option-back"
+                  theme={settings.cardBackTheme}
+                  pattern={pattern.id}
+                />
+                <span className="appearance-label">{pattern.label}</span>
+                {active && <Check size={12} aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="appearance-field">
         <span className="config-label">Podgląd</span>
         <div className="appearance-preview" aria-hidden="true">
           <div
@@ -103,6 +140,7 @@ export default function AppearancePicker({
               <CardBack
                 key={`table-${index}`}
                 theme={settings.cardBackTheme}
+                pattern={settings.cardBackPattern}
               />
             ))}
           </div>
@@ -110,7 +148,8 @@ export default function AppearancePicker({
             {CARD_BACK_THEMES.map((theme) => (
               <CardBack
                 key={`back-${theme.id}`}
-                theme={settings.cardBackTheme}
+                theme={theme.id}
+                pattern={settings.cardBackPattern}
               />
             ))}
           </div>
@@ -125,6 +164,7 @@ export default function AppearancePicker({
             ...settings,
             tableTheme: DEFAULT_TABLE_THEME_ID,
             cardBackTheme: DEFAULT_CARD_BACK_THEME_ID,
+            cardBackPattern: DEFAULT_CARD_BACK_PATTERN_ID,
           })
         }
       >

@@ -42,6 +42,8 @@ import { isValidRoomCode, normalizeRoomCode } from "../network/roomCode";
 import Modal from "./Modal";
 import SuitIcon from "./SuitIcon";
 import { PlayingCard } from "./Cards";
+import AppearancePicker from "./AppearancePicker";
+import { PanRulesBody } from "../pan/PanRules";
 
 export type DialogKind =
   | "rules"
@@ -56,6 +58,7 @@ export type DialogKind =
   | "multiplayer"
   | "panWifi"
   | "wifiJoinConfirm"
+  | "appearance"
   | "exitConfirm"
   | null;
 
@@ -442,6 +445,34 @@ export default function Dialogs({
     );
   }
   if (!kind) return null;
+  if (kind === "appearance")
+    return (
+      <Modal
+        title="Wygląd stołu i kart."
+        subtitle="Zmiany są od razu widoczne. Zapis zostaje na tym urządzeniu."
+        onClose={onClose}
+      >
+        <AppearancePicker settings={settings} onSettings={onSettings} />
+        <button
+          type="button"
+          className="button button-green modal-primary"
+          onClick={onClose}
+        >
+          Gotowe <ArrowRight size={16} />
+        </button>
+      </Modal>
+    );
+  if (kind === "rules" && currentGameId === "pan")
+    return (
+      <Modal
+        title="Pan: kto ostatni, ten zbiera litery."
+        subtitle="Pozbądź się kart szybciej niż rywale. Kto zostanie z kartami, dostaje literę."
+        onClose={onClose}
+        wide
+      >
+        <PanRulesBody onClose={onClose} />
+      </Modal>
+    );
   if (kind === "rules")
     return (
       <Modal

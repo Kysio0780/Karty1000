@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { motion } from "motion/react";
 import { cardImage, cardLabel, type Card, type Rank } from "../game";
 import SuitIcon from "./SuitIcon";
-import { getCardBackTheme, useCardBackThemeId } from "../themes";
+import { getCardBackTheme, getCardBackPattern, normalizeCardBackPattern, useCardBackStyle } from "../themes";
 
 // Rangi, które mają pliki graficzne w public/cards (9, 10, J, Q, K, A + Joker ma swój plik ale też 404)
 const HAS_CARD_IMAGE: Record<Rank, boolean> = {
@@ -22,35 +22,82 @@ const HAS_CARD_IMAGE: Record<Rank, boolean> = {
   Joker: false,
 };
 
+/** Wypełnienie pola rewersu: pięć wzorów z SPEC 11, wspólny medalion. */
+function CardBackPatternTile({
+  id,
+  pattern,
+  color,
+}: {
+  id: string;
+  pattern: string;
+  color: string;
+}) {
+  switch (pattern) {
+    case "pasy":
+      return (
+        <pattern id={id} width="10" height="10" patternUnits="userSpaceOnUse">
+          <path d="M-1 11 L11 -1" stroke={color} strokeWidth="1.6" />
+          <path d="M-1 -1 L11 11" stroke={color} strokeWidth="1.6" />
+        </pattern>
+      );
+    case "krata":
+      return (
+        <pattern id={id} width="10" height="10" patternUnits="userSpaceOnUse">
+          <path d="M0 0 H10 M0 0 V10" stroke={color} strokeWidth=".9" />
+        </pattern>
+      );
+    case "kola":
+      return (
+        <pattern id={id} width="12" height="12" patternUnits="userSpaceOnUse">
+          <circle cx="6" cy="6" r="3.5" stroke={color} strokeWidth=".9" />
+          <circle cx="0" cy="0" r="1" fill={color} />
+        </pattern>
+      );
+    case "szewron":
+      return (
+        <pattern id={id} width="12" height="8" patternUnits="userSpaceOnUse">
+          <path d="M0 6 L6 0 L12 6" stroke={color} strokeWidth="1" />
+        </pattern>
+      );
+    default:
+      return (
+        <pattern id={id} width="12" height="12" patternUnits="userSpaceOnUse">
+          <path d="m6 0 6 6-6 6L0 6 6 0Z" stroke={color} strokeWidth=".8" />
+          <circle cx="6" cy="6" r="1" fill={color} />
+        </pattern>
+      );
+  }
+}
+
 export function CardBack({
   className = "",
   theme,
+  pattern,
 }: {
   className?: string;
   /** Opcjonalny motyw (np. w podglądzie ustawień). */
   theme?: string;
+  /** Opcjonalny wzór (np. w podglądzie ustawień). */
+  pattern?: string;
 }) {
   const id = useId().replace(/:/g, "");
-  const currentThemeId = useCardBackThemeId();
-  const resolved = theme
-    ? getCardBackTheme(theme)
-    : getCardBackTheme(currentThemeId);
+  const style = useCardBackStyle();
+  const resolved = getCardBackTheme(theme ?? style.theme);
+  const resolvedPattern = getCardBackPattern(
+    normalizeCardBackPattern(pattern ?? style.pattern),
+  );
   const back = resolved.back;
   const border = resolved.border;
-  const pattern = resolved.pattern;
+  const lineColor = resolved.pattern;
   return (
     <div className={`card-back ${className}`} aria-hidden="true">
       <svg viewBox="0 0 100 144" fill="none">
         <defs>
-          <pattern id={id} width="12" height="12" patternUnits="userSpaceOnUse">
-            <path
-              d="m6 0 6 6-6 6L0 6 6 0Z"
-              stroke={pattern}
-              strokeWidth=".55"
-              opacity=".5"
-            />
-            <circle cx="6" cy="6" r="1" fill={pattern} opacity=".5" />
-          </pattern>
+          <CardBackPatternTile
+            id={id}
+            pattern={resolvedPattern.id}
+            color={lineColor}
+          />
         </defs>
         <rect
           x="5"
@@ -58,6 +105,7 @@ export function CardBack({
           width="90"
           height="134"
           rx="4"
+          fill={back}
           stroke={border}
           strokeWidth=".8"
         />

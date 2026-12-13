@@ -119,11 +119,16 @@ function createPanPlayerNames(
   return names;
 }
 
+/**
+ * Poziomy AI dla miejsc 1..3 (indeks 0 = miejsce 1).
+ * `configured` to poziomy wybrane per miejsce w panelu startowym; brakujący
+ * wpis lub „random” losuje poziom tylko dla tego miejsca.
+ */
 function resolvePanAiLevels(
   difficulty: Difficulty,
   random: () => number,
+  configured: (Difficulty | undefined)[] = [],
 ): AIDifficulty[] {
-  if (difficulty !== "random") return [difficulty, difficulty, difficulty];
   const pick = () =>
     AI_DIFFICULTY_LEVELS[
       Math.min(
@@ -131,7 +136,12 @@ function resolvePanAiLevels(
         Math.floor(random() * AI_DIFFICULTY_LEVELS.length),
       )
     ];
-  return [pick(), pick(), pick()];
+  return [0, 1, 2].map((seat) => {
+    const level = configured[seat];
+    if (level && level !== "random") return level;
+    if (level === "random" || difficulty === "random") return pick();
+    return difficulty;
+  });
 }
 
 function addEvent(
@@ -423,6 +433,7 @@ export function createPanGame(
   playerName: string = NAMES[0],
   difficulty: Difficulty = "hard",
   playerCount: number = PAN_DEFAULT_PLAYER_COUNT,
+  aiLevels?: (Difficulty | undefined)[],
 ): PanGameState {
   const count = Math.min(
     PAN_MAX_PLAYERS,
@@ -434,7 +445,7 @@ export function createPanGame(
     new Array(count).fill(0),
     playerNames,
     `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    resolvePanAiLevels(difficulty, random),
+    resolvePanAiLevels(difficulty, random, aiLevels),
     difficulty,
     random,
   );
@@ -448,13 +459,106 @@ export function isPanRoundOver(state: PanGameState): boolean {
  * AI Pana: heurystyka zamiast planowania.
  * - easy: losowy legalny ruch (z braniem, gdy brak wyłożenia),
  * - medium: najniższa legalna karta + 12% szumu,
- * - hard/master: najpierw czwórka/trzy 9 (szybciej wychodzi z kart),
+ * - hard: najpierw czwórka/trzy 9 (szybciej wychodzi z kart),
  *   potem najniższa legalna karta; gdy wierzch stosu to K lub A a gracz
  *   trzyma młodsze karty — bierze świadomie („nie chcę wyłożyć"): wysoki
  *   wierzch zamraża młodsze karty w rękach i bez tego rozdanie wpada w
  *   jałowe krążenie asów między graczami (patrz symulacje w testach);
- *   branie zdejmuje 3 wierzchnie karty i odblokowuje niskie karty.
+ *   branie zdejmuje 3 wierzchnie karty i odblokowuje niskie karty,
+ * - master: analizuje stół (patrz choosePanMasterAction).
  */
+/**
+ * Mistrz Pana: ta sama lista legalnych zagrań co niżej, ale decyzja zależy od
+ * kontekstu stołu (bez nowych pól stanu i bez nowych zasad).
+ * - (a) gdy następny gracz ma 1–2 karty, dokłada najwyższą kartę/grupę, żeby
+ *   zmusić go do brania,
+ * - (b) domyka rękę jednym ruchem, gdy tylko może,
+ * - (c) grupy gra, gdy są niskie (9/10 — nie podnoszą wierzchu) albo gdy po
+ *   nich zostają ≤2 karty; wysokich czwórek nie marnuje na starcie,
+ * - (d) sam z siebie nie dokłada sobie kart ze stosu: bierze tylko wtedy, gdy
+ *   nie ma legalnego wyłożenia (hard z braniem „na zapas” przegrywa niemal
+ *   każde rozdanie przeciw łatwemu),
+ * - (e) dokłada wysoką kartę, żeby blokować pozostałych, ale przy 4–6 kartach
+ *   trzyma najwyższą na domknięcie; w pojedynku na końcu gra najniższą,
+ *   bo wysoki wierzch zamyka obu w pętli przekładania tych samych kart.
+ */
+function choosePanMasterAction(
+  state: PanGameState,
+  player: number,
+  plays: PanPlay[],
+  pick: (play: PanPlay) => PanAction,
+  random: () => number,
+): PanAction {
+  const hand = state.hands[player];
+  const handSize = hand.length;
+  const next = nextPlayerWithCards(state.hands, player);
+  const nextSize = state.hands[next].length;
+  const singles = plays
+    .filter((play) => play.kind === "single")
+    .sort(
+      (a, b) =>
+        panRankValue(a.cards[0].rank) - panRankValue(b.cards[0].rank),
+    );
+  const groups = plays.filter((play) => play.kind !== "single");
+
+  // Mistrz nie jest przewidywalny do końca: 1 na 10 ruchów to losowa legalna
+  // karta. Bez tego dwaj przeciwnicy grający deterministycznie „podają”
+  // wygraną jednemu losowemu poziomowi (pomiar: 30% vs 70% w 3 graczy).
+  if (random() < 0.1) {
+    return pick(plays[Math.floor(random() * plays.length)]);
+  }
+
+  // (b) Jednym ruchem koniec ręki — zawsze najlepsze.
+  const finisher = plays.find((play) => play.cards.length === handSize);
+  if (finisher) return pick(finisher);
+
+  // (a) Następny gracz na wyczerpaniu: wysoka karta lub wysoka grupa.
+  if (nextSize <= 2) {
+    const strongest = [...groups].sort(
+      (a, b) =>
+        panRankValue(b.cards[0].rank) - panRankValue(a.cards[0].rank),
+    )[0];
+    if (strongest && handSize - strongest.cards.length <= 3) {
+      return pick(strongest);
+    }
+    return pick(singles[singles.length - 1] ?? plays[0]);
+  }
+
+  // (c) Niska grupa (9/10) nie podnosi wierzchu — graj od razu.
+  const lowGroup = groups.find(
+    (group) => panRankValue(group.cards[0].rank) <= panRankValue("10"),
+  );
+  if (lowGroup) return pick(lowGroup);
+
+  // (c) Grupa, po której zostają ≤2 karty, przybliża domknięcie.
+  const closingGroup = groups.find(
+    (group) => handSize - group.cards.length <= 2,
+  );
+  if (closingGroup) return pick(closingGroup);
+
+  // (d) Mistrz nie dokłada sobie kart ze stosu bez przymusu: wysoki wierzch
+  // zamraża młodsze karty, ale wzięcie 3 kart oddaje rozdanie (hard z tym
+  // nawykiem przegrywa niemal każde rozdanie przeciw łatwemu). Branie zostaje
+  // tylko jako wymuszony ruch, gdy nie ma legalnego wyłożenia (obsłużone
+  // w choosePanAIAction przed wejściem tutaj).
+
+  // (e) Wysoka karta na wierzchu blokuje pozostałym legalne wyłożenia i
+  // zmusza ich do brania. W pojedynku na końcu wysoki wierzch zamyka obu
+  // w pętli przekładania tych samych kart, więc tam mistrz gra najniższą.
+  const alive = state.hands.filter((other) => other.length > 0).length;
+  if (alive === 2) {
+    return pick(singles[0] ?? plays[0]);
+  }
+  // Przy średniej ręce (4–6 kart) mistrz trzyma najwyższą kartę na domknięcie
+  // i dokłada drugą najwyższą; wcześniej i później dokłada najwyższą legalną.
+  const highest = singles[singles.length - 1];
+  const second = singles[singles.length - 2];
+  if (handSize >= 4 && handSize <= 6 && second) {
+    return pick(second);
+  }
+  return pick(highest ?? plays[0]);
+}
+
 export function choosePanAIAction(
   state: PanGameState,
   player: number,
@@ -471,6 +575,9 @@ export function choosePanAIAction(
   });
   if (level === "easy") {
     return pick(plays[Math.floor(random() * plays.length)]);
+  }
+  if (level === "master") {
+    return choosePanMasterAction(state, player, plays, pick, random);
   }
   const groups = plays.filter((play) => play.kind !== "single");
   if (groups.length) {

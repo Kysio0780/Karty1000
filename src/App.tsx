@@ -45,6 +45,7 @@ import {
   maxBid,
   MELD_POINTS,
   SUIT_NAMES,
+    type AIDifficulty,
     type Difficulty,
   type GameAction,
   type GameState,
@@ -248,6 +249,8 @@ export default function App() {
   const panStateRef = useRef<PanGameState | null>(null);
   const panClientNameRef = useRef("");
   const panLeavingRef = useRef(false);
+  /** Poziomy AI per miejsce (indeks 0 = miejsce 1) z panelu startowego. */
+  const panSeatLevelsRef = useRef<Difficulty[] | null>(null);
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const infoTriggerRef = useRef<HTMLButtonElement>(null);
@@ -808,11 +811,15 @@ export default function App() {
         const human = config.seats[0];
         const ai = config.seats.slice(1);
         const level = ai[0]?.difficulty ?? settings.difficulty;
+        // Każde miejsce AI zachowuje własny poziom wybrany w panelu.
+        const seatLevels = ai.map((seat) => seat.difficulty);
+        panSeatLevelsRef.current = seatLevels;
         const initial = createPanGame(
           Math.random,
           human.name,
           level,
           config.playerCount,
+          seatLevels,
         );
         // Imiona AI zostają wylosowane w silniku (pula AI_NAMES) — etykieta
         // „AI 2” gubiła imię i awatar gracza.
@@ -862,9 +869,18 @@ export default function App() {
   }
 
   // ── Pan „Przez Wi-Fi” (codeshare: kod stołu + kod odpowiedzi) ──────────
-  function panAiLevels() {
-    const level = settings.difficulty === "random" ? "hard" : settings.difficulty;
-    return [level, level] as ("easy" | "medium" | "hard" | "master")[];
+  /**
+   * Poziomy AI per miejsce (indeks 0 = miejsce 1). Źródłem są poziomy
+   * z panelu startowego (panSeatLevelsRef); bez nich — globalny poziom.
+   */
+  function panAiLevels(levels?: (Difficulty | undefined)[]): AIDifficulty[] {
+    const fallback =
+      settings.difficulty === "random" ? "hard" : settings.difficulty;
+    const source = levels ?? panSeatLevelsRef.current ?? [];
+    return [0, 1, 2].map((seat) => {
+      const level = source[seat];
+      return level && level !== "random" ? level : fallback;
+    });
   }
 
   /** Sprzątanie sesji Pana: link, stan i dialog. */
@@ -913,6 +929,7 @@ export default function App() {
   function panHostCreate(name: string) {
     const hostName = name.trim().slice(0, 24) || "Gospodarz";
     resetPanLink();
+    panSeatLevelsRef.current = null;
     savePlayerName(hostName);
     setPlayerName(hostName);
     setCurrentGame("pan");
@@ -977,6 +994,7 @@ export default function App() {
   function panHostCreateManual(name: string) {
     const hostName = name.trim().slice(0, 24) || "Gospodarz";
     resetPanLink();
+    panSeatLevelsRef.current = null;
     savePlayerName(hostName);
     setPlayerName(hostName);
     setCurrentGame("pan");

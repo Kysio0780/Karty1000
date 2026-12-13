@@ -992,7 +992,12 @@ function chooseAIActionTuned(
         : 75 + points * 0.55 + aces * 9 + meld * 0.72;
     return Math.floor(estimate / 10) * 10;
   })();
-  const shouldBomb = bombReady && strength + profile.bombMargin < state.bid;
+  // Faza talon: ocena opiera się na 7 kartach + widocznym musiku, a po wymianie
+  // zostaje 8 kart — realny dorobek bywa wyższy niż sama ocena (test 3×1000),
+  // dlatego przy bombie wymagamy zapasu względem ocenionej siły.
+  const bombEstimate =
+    profile.smartBomb ? Math.round((strength * 1.35) / 10) * 10 : strength;
+  const shouldBomb = bombReady && bombEstimate + profile.bombMargin < state.bid;
   switch (state.phase) {
     case "bidding": {
       const points = hand.reduce(
@@ -1048,18 +1053,18 @@ function chooseAIActionTuned(
       if (shouldBomb) return { type: "BOMB", player };
       if (profile.smartBomb) {
         // Po talonie i wymianie mistrz przelicza siłę 10 kart. Podnosi próg
-        // tylko z zapasem 20 pkt i tylko w granicach reguły DECLARE
-        // (max(bid, maxBid(hand))), więc nigdy nie deklaruje ponad bezpieczny poziom.
-        const estimate = masterHandStrength(hand);
+        // tylko z zapasem względem oceny i w granicach reguły DECLARE
+        // (max(bid, maxBid(hand))).
+        const estimate = strength;
         const allowed = Math.max(state.bid, maxBid(hand));
-        // Zapas 40%: deklarujemy tylko tyle, ile ręka wyrobi niemal zawsze.
-        // Test na 500 rozdaniach: zapas 20% dawał wynik ujemny (-12 pkt/rozdanie),
-        // więc mistrz podnosi dopiero przy bardzo mocnej ręce.
+        // Podnosimy o maks. 2 oczka (20 pkt) od wylicytowanej stawki i tylko
+        // do połowy ocenionej siły — duże skoki przy błędzie oceny bolały najbardziej.
         const target = Math.min(
           allowed,
-          Math.floor((estimate * 0.6) / 10) * 10,
+          state.bid + 20,
+          Math.floor((estimate * 0.5) / 10) * 10,
         );
-        if (target >= state.bid + 20) {
+        if (target >= state.bid + 10) {
           return { type: "DECLARE", player, amount: target };
         }
       }

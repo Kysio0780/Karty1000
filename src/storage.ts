@@ -138,9 +138,18 @@ export function readSettings(): Settings {
   const cardBackTheme = isCardBackThemeId(mappedBack)
     ? mappedBack
     : DEFAULT_SETTINGS.cardBackTheme;
+  // Usunięte w SPEC 13 pola „Własny” nie mogą wracać do zapisu (K9c).
+  const {
+    tableCustomColor: _legacyTableCustomColor,
+    cardBackCustomColor: _legacyCardBackCustomColor,
+    ...knownStored
+  } = stored as Settings & {
+    tableCustomColor?: unknown;
+    cardBackCustomColor?: unknown;
+  };
   return {
     ...DEFAULT_SETTINGS,
-    ...stored,
+    ...knownStored,
     difficulty: isDifficulty(stored.difficulty)
       ? stored.difficulty
       : DEFAULT_SETTINGS.difficulty,

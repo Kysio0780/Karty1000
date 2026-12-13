@@ -180,15 +180,14 @@ export default function App() {
       getTableGradient(settings),
     );
     document.documentElement.dataset.theme = settings.uiTheme;
-  }, [settings.tableTheme, settings.cardBackTheme, settings.uiTheme, settings.tableCustomColor]);
+  }, [settings.tableTheme, settings.uiTheme]);
   // Rewers: kolor + wzór w jednym kontekście (SPEC 11/12).
   const cardBackStyle = useMemo(
     () => ({
       theme: settings.cardBackTheme,
       pattern: settings.cardBackPattern,
-      customColor: settings.cardBackCustomColor,
     }),
-    [settings.cardBackTheme, settings.cardBackPattern, settings.cardBackCustomColor],
+    [settings.cardBackTheme, settings.cardBackPattern],
   );
   // ?pokoj=ABC123 — wejście z linku QR: panel Wi-Fi w menu z grą i kodem.
   // ?pokoj=KOD&gra=pan wybiera Pana; bez parametru gra = Tysiąc.

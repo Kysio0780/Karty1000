@@ -3,11 +3,8 @@ import { motion } from "motion/react";
 import { cardImage, cardLabel, type Card, type Rank } from "../game";
 import SuitIcon from "./SuitIcon";
 import {
-  CUSTOM_ID,
-  getCardBackColor,
   getCardBackPattern,
   getCardBackTheme,
-  getPatternColor,
   normalizeCardBackPattern,
   useCardBackStyle,
 } from "../themes";
@@ -81,15 +78,12 @@ export function CardBack({
   className = "",
   theme,
   pattern,
-  customColor,
 }: {
   className?: string;
   /** Opcjonalny motyw (np. w podglądzie ustawień). */
   theme?: string;
   /** Opcjonalny wzór (np. w podglądzie ustawień). */
   pattern?: string;
-  /** Kolor własnego rewersu, gdy motyw = „custom". */
-  customColor?: string;
 }) {
   const id = useId().replace(/:/g, "");
   const style = useCardBackStyle();
@@ -97,10 +91,9 @@ export function CardBack({
   const resolvedPattern = getCardBackPattern(
     normalizeCardBackPattern(pattern ?? style.pattern),
   );
-  const back = getCardBackColor(themeId, customColor ?? style.customColor ?? "");
+  const back = getCardBackTheme(themeId).back;
   const border = getCardBackTheme(themeId).border;
-  const lineColor =
-    themeId === CUSTOM_ID ? getPatternColor(back, true) : getCardBackTheme(themeId).pattern;
+  const lineColor = getCardBackTheme(themeId).pattern;
   return (
     <div className={`card-back ${className}`} aria-hidden="true">
       <svg viewBox="0 0 100 144" fill="none">

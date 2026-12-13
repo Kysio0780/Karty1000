@@ -1,17 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { CardBack } from "./Cards";
 import {
   CARD_BACK_PATTERNS,
   CARD_BACK_THEMES,
-  CUSTOM_ID,
   DEFAULT_CARD_BACK_PATTERN_ID,
   DEFAULT_CARD_BACK_THEME_ID,
   DEFAULT_TABLE_THEME_ID,
   DEFAULT_UI_THEME,
   TABLE_THEMES,
   checkPairContrast,
-  getCardBackColor,
-  getCustomTableStops,
+  getCardBackTheme,
+  getTableGradient,
   getTableStops,
   normalizeUiTheme,
   type UiTheme,
@@ -22,55 +21,7 @@ const CONTRAST_MESSAGE =
   "Ten kolor za słabo odróżnia się od rewersu (stołu). Wybierz inny.";
 
 /**
- * Przycisk „Własny": ukryte `<input type=color>` zapisuje wybór dopiero na
- * natywnym zdarzeniu `change` (SPEC 12), nie przy każdym ruchu w palecie.
- */
-function CustomColorOption({
-  value,
-  label,
-  active,
-  onPick,
-}: {
-  value: string;
-  label: string;
-  active: boolean;
-  onPick: (color: string) => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const pickRef = useRef(onPick);
-  pickRef.current = onPick;
-
-  useEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    input.value = value;
-  }, [value]);
-
-  useEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    const handleChange = () => pickRef.current(input.value);
-    input.addEventListener("change", handleChange);
-    return () => input.removeEventListener("change", handleChange);
-  }, []);
-
-  return (
-    <label
-      className={`appearance-option appearance-custom ${active ? "is-active" : ""}`}
-    >
-      <input ref={inputRef} type="color" defaultValue={value} aria-label={label} />
-      <span
-        className="appearance-dot"
-        style={{ background: value }}
-        aria-hidden="true"
-      />
-      <span className="appearance-label">Własny</span>
-    </label>
-  );
-}
-
-/**
- * Wygląd (SPEC 11/12): motyw interfejsu, stół, rewers i wzór. Edytowany tylko
+ * Wygląd (SPEC 11/12/13): motyw interfejsu, stół, rewers i wzór. Edytowany tylko
  * w menu głównym, zapisywany globalnie w `tysiac.settings.v1`.
  */
 export default function AppearancePicker({
@@ -85,21 +36,18 @@ export default function AppearancePicker({
     text: string;
   } | null>(null);
 
-  const backColor = getCardBackColor(
-    settings.cardBackTheme,
-    settings.cardBackCustomColor,
-  );
+  const backColor = getCardBackTheme(settings.cardBackTheme).back;
   const tableStops = getTableStops(settings);
+  // Tło opcji rewersu = gradient aktualnie wybranego stołu (SPEC 13),
+  // tekst w kolorze czytelnym na ciemnym stole.
+  const tableGradient = getTableGradient(settings);
 
   function chooseTheme(theme: UiTheme) {
     onSettings({ ...settings, uiTheme: normalizeUiTheme(theme) });
   }
 
   function chooseTablePreset(id: string) {
-    const stops = getTableStops({
-      tableTheme: id,
-      tableCustomColor: settings.tableCustomColor,
-    });
+    const stops = getTableStops({ tableTheme: id });
     if (!checkPairContrast(stops, backColor)) {
       setError({ group: "table", text: CONTRAST_MESSAGE });
       return;
@@ -108,37 +56,14 @@ export default function AppearancePicker({
     onSettings({ ...settings, tableTheme: id });
   }
 
-  function chooseTableCustom(color: string) {
-    const stops = getCustomTableStops(color);
-    if (!checkPairContrast(stops, backColor)) {
-      setError({ group: "table", text: CONTRAST_MESSAGE });
-      return;
-    }
-    setError(null);
-    onSettings({ ...settings, tableTheme: CUSTOM_ID, tableCustomColor: color });
-  }
-
   function chooseBackPreset(id: string) {
-    const back = getCardBackColor(id, settings.cardBackCustomColor);
+    const back = getCardBackTheme(id).back;
     if (!checkPairContrast(tableStops, back)) {
       setError({ group: "back", text: CONTRAST_MESSAGE });
       return;
     }
     setError(null);
     onSettings({ ...settings, cardBackTheme: id });
-  }
-
-  function chooseBackCustom(color: string) {
-    if (!checkPairContrast(tableStops, color)) {
-      setError({ group: "back", text: CONTRAST_MESSAGE });
-      return;
-    }
-    setError(null);
-    onSettings({
-      ...settings,
-      cardBackTheme: CUSTOM_ID,
-      cardBackCustomColor: color,
-    });
   }
 
   return (
@@ -202,12 +127,6 @@ export default function AppearancePicker({
               </button>
             );
           })}
-          <CustomColorOption
-            value={settings.tableCustomColor}
-            label="Własny kolor stołu"
-            active={settings.tableTheme === CUSTOM_ID}
-            onPick={chooseTableCustom}
-          />
         </div>
         {error?.group === "table" && (
           <p className="appearance-error" role="alert">
@@ -232,6 +151,7 @@ export default function AppearancePicker({
                 key={theme.id}
                 type="button"
                 className={`appearance-option ${active ? "is-active" : ""}`}
+                style={{ background: tableGradient, color: "var(--table-text)" }}
                 aria-pressed={active}
                 onClick={() => chooseBackPreset(theme.id)}
               >
@@ -244,12 +164,6 @@ export default function AppearancePicker({
               </button>
             );
           })}
-          <CustomColorOption
-            value={settings.cardBackCustomColor}
-            label="Własny kolor rewersu"
-            active={settings.cardBackTheme === CUSTOM_ID}
-            onPick={chooseBackCustom}
-          />
         </div>
         {error?.group === "back" && (
           <p className="appearance-error" role="alert">
@@ -284,7 +198,6 @@ export default function AppearancePicker({
                   className="pattern-option-back"
                   theme={settings.cardBackTheme}
                   pattern={pattern.id}
-                  customColor={settings.cardBackCustomColor}
                 />
                 <span className="appearance-label">{pattern.label}</span>
               </button>
@@ -303,8 +216,6 @@ export default function AppearancePicker({
             tableTheme: DEFAULT_TABLE_THEME_ID,
             cardBackTheme: DEFAULT_CARD_BACK_THEME_ID,
             cardBackPattern: DEFAULT_CARD_BACK_PATTERN_ID,
-            tableCustomColor: "#184734",
-            cardBackCustomColor: "#7fae9b",
           })
         }
       >

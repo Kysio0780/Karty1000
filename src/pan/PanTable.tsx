@@ -151,7 +151,13 @@ export default function PanTable({
     let overlap = -4;
     if (handCount > 1) {
       width = Math.min(base, Math.max(40, available - (handCount - 1) * minVisible));
-      const step = (available - width) / (handCount - 1);
+      // Krok wachlarza: przy małej ręce (2-4 karty) nie rozciągamy rzędu na cały
+      // stół, tylko trzymamy zwarty wachlarz (widoczny pasek ~62% karty). Przy
+      // dużej ręce (karty się nie mieszczą kompaktowo) nadal rządzi available.
+      const step = Math.min(
+        width * 0.62,
+        (available - width) / (handCount - 1),
+      );
       overlap = step - width;
     }
     hand.style.setProperty("--card-width", `${width}px`);

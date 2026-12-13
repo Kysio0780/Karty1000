@@ -73,7 +73,9 @@ export function OpponentBadge({
       aria-label={`${name}: ${cards} kart, ${typeLabel}`}
     >
       <div className="opponent-badge-head">
-        <Avatar player={seat} avatar={avatar as string} small />
+        {/* Plakietka zawsze dotyczy przeciwnika: AI i gość Wi-Fi dostają
+            zdjęcie awatara, ikona człowieka należy tylko do miejsca lokalnego. */}
+        <Avatar player={seat} avatar={avatar as string} small human={false} />
         <div className="player-seat-copy">
           <strong>{name}</strong>
           <small>{typeLabel}</small>

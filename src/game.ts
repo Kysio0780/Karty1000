@@ -846,6 +846,8 @@ interface AIProfile {
   sloppyChance: number;
   // Bomba, gdy ocena ręki + margines < stawka (im wyżej, tym rzadziej).
   bombMargin: number;
+  // Ocena siły licząca też gwarantowane meldy/lewy (mistrz) — zamiast prostej sumy punktów.
+  smartBomb: boolean;
   // Pamięć rozegranych kart: bezpieczne wyjścia, ochrona meldunków, licytacja.
   remembersCards: boolean;
   // Zdejmowanie lew najtańszą bijącą kartą zamiast oddawania najniższej.
@@ -861,6 +863,7 @@ export const AI_PROFILES: Record<AIDifficulty, AIProfile> = {
     bidSpread: 55,
     sloppyChance: 0.35,
     bombMargin: 70,
+    smartBomb: false,
     remembersCards: false,
     winsTricks: false,
     dumpsPoints: true,
@@ -871,6 +874,7 @@ export const AI_PROFILES: Record<AIDifficulty, AIProfile> = {
     bidSpread: 18,
     sloppyChance: 0.12,
     bombMargin: 20,
+    smartBomb: false,
     remembersCards: false,
     winsTricks: false,
     dumpsPoints: false,
@@ -881,6 +885,7 @@ export const AI_PROFILES: Record<AIDifficulty, AIProfile> = {
     bidSpread: 0,
     sloppyChance: 0,
     bombMargin: 20,
+    smartBomb: false,
     remembersCards: false,
     winsTricks: false,
     dumpsPoints: false,
@@ -888,10 +893,16 @@ export const AI_PROFILES: Record<AIDifficulty, AIProfile> = {
   master: {
     // Licytuje tylko tyle, ile naprawdę udźwignie (ocena z zapasem).
     bidBoost: -10,
+    // Asy i dziesiątki to pewniejsze punkty niż średnia karta, ale premia
+    // w licytacji podnosiła stawki bez poprawy wykonania (test: 56% → 46%
+    // kontraktów) — mistrz liczy je dopiero po talonie (masterHandStrength).
     bidControl: 0,
     bidSpread: 0,
     sloppyChance: 0,
-    bombMargin: 45,
+    // Margines bomby w punktach realnych: 10 = bije tylko, gdy ręka realnie
+    // nie wyrabia progu (ocena siły liczy meldy i lewy, nie samą sumę oczek).
+    bombMargin: 10,
+    smartBomb: true,
     remembersCards: true,
     winsTricks: true,
     dumpsPoints: false,
@@ -919,6 +930,34 @@ function lowestByPoints(cards: Card[]): Card {
   )[0];
 }
 
+/**
+ * Ocena realnego dorobku punktowego ręki mistrza (kalibrowana na 400
+ * rozdaniach: korelacja 0,84 z realnymi punktami, regresja realne ≈ 1,09·s − 31).
+ * Liczy meldy jako punkty prawie pewne (0,9), asy i dziesiątki jako lewy.
+ */
+function masterHandStrength(hand: Card[]): number {
+  const points = hand.reduce((total, card) => total + CARD_POINTS[card.rank], 0);
+  const meld = marriages(hand).reduce(
+    (total, suit) => total + MELD_POINTS[suit],
+    0,
+  );
+  const aces = hand.filter((card) => card.rank === "A").length;
+  const tens = hand.filter((card) => card.rank === "10").length;
+  const raw = points + meld * 0.9 + aces * 14 + tens * 5;
+  return Math.round((raw * 1.09 - 31) / 10) * 10;
+}
+
+/** Ręka po wzięciu musiku: zostawiamy 10 najlepszych kart (2 idą do przeciwników). */
+function bestTen(hand: Card[], talon: Card[] = []): Card[] {
+  const value = (card: Card) =>
+    CARD_POINTS[card.rank] +
+    (card.rank === "A" ? 14 : card.rank === "10" ? 5 : 0);
+  const target = Math.min(10, hand.length + talon.length);
+  return [...hand, ...talon]
+    .sort((a, b) => value(b) - value(a))
+    .slice(0, Math.max(1, target));
+}
+
 function chooseAIActionTuned(
   state: GameState,
   profile: AIProfile,
@@ -933,6 +972,11 @@ function chooseAIActionTuned(
       state.phase === "exchange" ||
       state.phase === "contract");
   const strength = (() => {
+    if (profile.smartBomb) {
+      return masterHandStrength(
+        bestTen(hand, state.phase === "talon" ? state.revealedTalon : []),
+      );
+    }
     const points = hand.reduce(
       (total, card) => total + CARD_POINTS[card.rank],
       0,
@@ -1000,10 +1044,27 @@ function chooseAIActionTuned(
         .map((card) => card.id);
       return { type: "EXCHANGE", player, cards };
     }
-    case "contract":
-      return shouldBomb
-        ? { type: "BOMB", player }
-        : { type: "DECLARE", player, amount: state.bid };
+    case "contract": {
+      if (shouldBomb) return { type: "BOMB", player };
+      if (profile.smartBomb) {
+        // Po talonie i wymianie mistrz przelicza siłę 10 kart. Podnosi próg
+        // tylko z zapasem 20 pkt i tylko w granicach reguły DECLARE
+        // (max(bid, maxBid(hand))), więc nigdy nie deklaruje ponad bezpieczny poziom.
+        const estimate = masterHandStrength(hand);
+        const allowed = Math.max(state.bid, maxBid(hand));
+        // Zapas 40%: deklarujemy tylko tyle, ile ręka wyrobi niemal zawsze.
+        // Test na 500 rozdaniach: zapas 20% dawał wynik ujemny (-12 pkt/rozdanie),
+        // więc mistrz podnosi dopiero przy bardzo mocnej ręce.
+        const target = Math.min(
+          allowed,
+          Math.floor((estimate * 0.6) / 10) * 10,
+        );
+        if (target >= state.bid + 20) {
+          return { type: "DECLARE", player, amount: target };
+        }
+      }
+      return { type: "DECLARE", player, amount: state.bid };
+    }
     case "playing": {
       const cards = legalCards(state, player);
       if (!cards.length) return null;

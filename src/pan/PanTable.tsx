@@ -111,7 +111,8 @@ export default function PanTable({
       );
       const state = link ? link.state : localState;
   const humanSeats = link ? link.humanSeats : initialHumanSeats ?? [0];
-  const humanSeat = humanSeats[0];
+  // W Wi-Fi dolne miejsce to zawsze własne miejsce klienta (host 0, gość 1).
+  const humanSeat = link ? link.localSeat : humanSeats[0];
   const dispatch = useCallback(
     (action: PanAction) => {
       if (link) link.send(action);
@@ -303,7 +304,7 @@ export default function PanTable({
 
         <TableLayout
           playerCount={state.playerCount as 2 | 3 | 4}
-          humanSeat={0}
+          humanSeat={humanSeat}
           opponents={opponents}
           center={
             <div className="pan-stack-center">

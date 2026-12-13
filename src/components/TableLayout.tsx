@@ -6,8 +6,8 @@ import { OpponentBadge, type OpponentBadgeProps } from "./OpponentBadge";
 interface TableLayoutProps {
   /** Łączna liczba osób przy stole (2–4) */
   playerCount: 2 | 3 | 4;
-  /** Zawsze 0 (lokalny gracz u dołu) */
-  humanSeat: 0;
+  /** Miejsce lokalnego gracza (przy Wi-Fi może być inne niż 0) */
+  humanSeat: number;
   /** Plakietki przeciwników (1–3 elementy) */
   opponents: OpponentBadgeProps[];
   /** Gra-specyficzne centrum (stos odkryty / talon / draw pile) */

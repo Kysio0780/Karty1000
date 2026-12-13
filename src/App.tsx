@@ -814,10 +814,8 @@ export default function App() {
           level,
           config.playerCount,
         );
-        initial.playerNames = [
-          human.name,
-          ...ai.map((_, index) => `AI ${index + 2}`),
-        ];
+        // Imiona AI zostają wylosowane w silniku (pula AI_NAMES) — etykieta
+        // „AI 2” gubiła imię i awatar gracza.
         setPanConfig({ initialState: initial, humanSeats: [0] });
         setSettings((previous) => ({
           ...previous,
@@ -922,7 +920,8 @@ export default function App() {
     setGameStarted(true);
     setStartPageOpen(false);
     const initial = createPanGame(Math.random, hostName, settings.difficulty);
-    initial.playerNames = [hostName, "Gość", "AI"];
+    // Miejsce 2 gra AI: zostaw wylosowane imię z puli (awatar zgodny z imieniem).
+    initial.playerNames = [hostName, "Gość", initial.playerNames[2]];
     panStateRef.current = initial;
     setPanState(initial);
     setPanMode({ role: "host", localSeat: 0, connected: false, kind: "peer" });
@@ -985,7 +984,7 @@ export default function App() {
     setGameStarted(true);
     setStartPageOpen(false);
     const initial = createPanGame(Math.random, hostName, settings.difficulty);
-    initial.playerNames = [hostName, "Gość", "AI"];
+    initial.playerNames = [hostName, "Gość", initial.playerNames[2]];
     panStateRef.current = initial;
     setPanState(initial);
     setPanMode({ role: "host", localSeat: 0, connected: false, kind: "manual" });

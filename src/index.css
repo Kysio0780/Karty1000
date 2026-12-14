@@ -4757,6 +4757,35 @@ body {
 .opponent-badge.compact .player-seat-copy small {
   font-size: 9px;
 }
+/* Compact 112 px: awatar i chip w pierwszym wierszu, imię/typ/status w pełnej
+   szerokości pod nimi (imię ma ~98 px, więc normalne imiona mieszczą się całe;
+   ellipsis tylko dla bardzo długich). */
+.opponent-badge.compact .opponent-badge-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "avatar . score"
+    "copy copy copy";
+  align-items: center;
+  justify-items: center;
+  column-gap: 4px;
+  row-gap: 2px;
+  min-height: 0;
+}
+.opponent-badge.compact .opponent-badge-head > .avatar {
+  grid-area: avatar;
+  width: 24px;
+  height: 24px;
+}
+.opponent-badge.compact .opponent-badge-head > .player-seat-copy {
+  grid-area: copy;
+  width: 100%;
+  min-width: 0;
+}
+.opponent-badge.compact .opponent-badge-head > .seat-score {
+  grid-area: score;
+  justify-self: end;
+}
 /* Karty w plakietce wg projektu: standard 28×39, compact 24×33, solo 32×45.     Krok poziomy (--hh-step) liczy UnifiedHiddenHand; wysokość rzędu też inline. */
 .opponent-badge .hidden-hand.unified {
   height: auto;

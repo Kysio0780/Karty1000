@@ -27,6 +27,138 @@ const HAS_CARD_IMAGE: Record<Rank, boolean> = {
   Joker: false,
 };
 
+// Układ pipów na pełnej twarzy karty (2–10): kolumna 1–3, rząd 1–7 siatki.
+const PIP_LAYOUTS: Partial<
+  Record<Rank, ReadonlyArray<readonly [col: number, row: number]>>
+> = {
+  "2": [
+    [2, 1],
+    [2, 7],
+  ],
+  "3": [
+    [2, 1],
+    [2, 4],
+    [2, 7],
+  ],
+  "4": [
+    [1, 1],
+    [3, 1],
+    [1, 7],
+    [3, 7],
+  ],
+  "5": [
+    [1, 1],
+    [3, 1],
+    [2, 4],
+    [1, 7],
+    [3, 7],
+  ],
+  "6": [
+    [1, 1],
+    [3, 1],
+    [1, 4],
+    [3, 4],
+    [1, 7],
+    [3, 7],
+  ],
+  "7": [
+    [1, 1],
+    [3, 1],
+    [2, 2],
+    [1, 4],
+    [3, 4],
+    [1, 7],
+    [3, 7],
+  ],
+  "8": [
+    [1, 1],
+    [3, 1],
+    [1, 3],
+    [3, 3],
+    [1, 5],
+    [3, 5],
+    [1, 7],
+    [3, 7],
+  ],
+  "9": [
+    [1, 1],
+    [3, 1],
+    [1, 3],
+    [3, 3],
+    [2, 4],
+    [1, 5],
+    [3, 5],
+    [1, 7],
+    [3, 7],
+  ],
+  "10": [
+    [1, 1],
+    [3, 1],
+    [2, 2],
+    [1, 3],
+    [3, 3],
+    [1, 5],
+    [3, 5],
+    [2, 6],
+    [1, 7],
+    [3, 7],
+  ],
+};
+
+/** Pełna twarz karty rysowana w CSS/SVG: rogi ranga+kolor i pipy (2–10, A). */
+function CardFallback({ card }: { card: Card }) {
+  if (card.rank === "Joker") {
+    return (
+      <span className="card-fallback is-joker" aria-hidden="true">
+        <strong className="card-fallback-joker">JOKER</strong>
+      </span>
+    );
+  }
+  const pips = PIP_LAYOUTS[card.rank];
+  const isAce = card.rank === "A";
+  const isFigure =
+    card.rank === "J" || card.rank === "Q" || card.rank === "K";
+  const corner = (
+    <>
+      <strong>{card.rank}</strong>
+      <SuitIcon suit={card.suit} size={10} />
+    </>
+  );
+  return (
+    <span
+      className={`card-fallback suit-${card.suit} ${card.rank === "10" ? "is-ten" : ""} ${isAce ? "is-ace" : ""} ${isFigure ? "is-figure" : ""}`}
+      aria-hidden="true"
+    >
+      <span className="card-corner card-corner-tl">{corner}</span>
+      {pips ? (
+        <span className="card-fallback-pips">
+          {pips.map(([col, row], pipIndex) => (
+            <span
+              key={pipIndex}
+              className={`card-fallback-pip ${row > 4 ? "is-flipped" : ""}`}
+              style={{ gridColumn: col, gridRow: row }}
+            >
+              <SuitIcon suit={card.suit} size={10} />
+            </span>
+          ))}
+        </span>
+      ) : isAce ? (
+        <span className="card-fallback-pips">
+          <span className="card-fallback-pip card-fallback-pip-ace">
+            <SuitIcon suit={card.suit} size={24} />
+          </span>
+        </span>
+      ) : isFigure ? (
+        <span className="card-fallback-figure">
+          <strong>{card.rank}</strong>
+          <SuitIcon suit={card.suit} size={18} />
+        </span>
+      ) : null}
+      <span className="card-corner card-corner-br">{corner}</span>
+    </span>
+  );
+}
+
 /** Wypełnienie pola rewersu: pięć wzorów z SPEC 11, wspólny medalion. */
 function CardBackPatternTile({
   id,
@@ -211,16 +343,7 @@ export function PlayingCard({
           onError={() => setImageFailed(true)}
         />
       ) : (
-        <span className={`card-fallback suit-${card.suit}`} aria-hidden="true">
-          {card.rank === "Joker" ? (
-            <strong className="card-fallback-joker">JOKER</strong>
-          ) : (
-            <>
-              <strong>{card.rank}</strong>
-              <SuitIcon suit={card.suit} size={24} />
-            </>
-          )}
-        </span>
+        <CardFallback card={card} />
       )}
       {meld && (
         <span className="meld-dot" title="Możliwy meldunek">

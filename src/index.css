@@ -862,6 +862,133 @@ button svg {
 .playing-card.is-disabled {
   background: #bfc5b7;
 }
+/* Pełna twarz karty rysowana w CSS/SVG (fallback dla 2–8, A i figur bez grafiki). */
+.card-fallback {
+  container-type: size;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  background: linear-gradient(160deg, #fffdf7 0%, #f7f2e6 100%);
+  box-shadow: inset 0 0 0 1px #e6e1d2;
+  color: #1b2628;
+  user-select: none;
+}
+.card-fallback.suit-hearts,
+.card-fallback.suit-diamonds {
+  color: #b4232b;
+}
+.card-corner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: var(--sans);
+  font-weight: 800;
+  font-size: 19cqw;
+  line-height: 0.86;
+  letter-spacing: -0.03em;
+}
+.card-corner strong {
+  font-weight: 800;
+}
+.card-corner svg {
+  width: 14cqw;
+  height: 14cqw;
+  margin-top: 1.5cqw;
+  flex-shrink: 0;
+}
+.card-corner-tl {
+  top: 5cqw;
+  left: 6cqw;
+}
+.card-corner-br {
+  bottom: 5cqw;
+  right: 6cqw;
+  transform: rotate(180deg);
+}
+.card-fallback.is-ten .card-corner {
+  font-size: 15cqw;
+  letter-spacing: -0.1em;
+}
+.card-fallback-pips {
+  position: absolute;
+  inset: 15cqw 18cqw;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(7, 1fr);
+  justify-items: center;
+  align-items: center;
+}
+.card-fallback-pip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+.card-fallback-pip svg {
+  width: 100%;
+  height: 100%;
+  max-width: 17cqw;
+  max-height: 17cqw;
+}
+.card-fallback-pip.is-flipped svg {
+  transform: rotate(180deg);
+}
+.card-fallback.is-ace .card-fallback-pips {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inset: 18cqw;
+}
+.card-fallback.is-ace .card-fallback-pip-ace {
+  width: auto;
+  height: auto;
+}
+.card-fallback-pip-ace svg {
+  width: 46cqw;
+  height: 46cqw;
+  max-width: none;
+  max-height: none;
+}
+.card-fallback-figure {
+  position: absolute;
+  inset: 18cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+}
+.card-fallback-figure strong {
+  font-family: var(--serif);
+  font-size: 46cqw;
+  font-weight: 700;
+  line-height: 0.9;
+}
+.card-fallback-figure svg {
+  width: 20cqw;
+  height: 20cqw;
+}
+.card-fallback.is-joker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(160deg, #f6f0ff 0%, #ece2f7 100%);
+  color: #53387f;
+}
+.card-fallback-joker {
+  font-family: var(--sans);
+  font-size: 17cqw;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.playing-card.is-disabled .card-fallback {
+  filter: saturate(0.25) brightness(0.82);
+}
 .meld-dot {
   position: absolute;
   bottom: 8px;
@@ -5957,10 +6084,6 @@ body {
 }
 
 /* ── Gra „Kierki" (kierki.table.v1, SPEC 16) ─────────────────────── */
-.kierki-table .table-watermark::before {
-  content: "kierki.";
-  display: block;
-}
 .kierki-score {
   display: inline-flex;
   align-items: center;

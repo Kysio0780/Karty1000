@@ -264,7 +264,14 @@ export default function KierkiTable({
       return;
     }
     if (!myTurn || !legalIds.has(cardId)) return;
-    dispatch({ type: "PLAY", player: humanSeat, cardId });
+    // Wzorzec kliknięcia dla gier (także nowych gier): 1. klik zaznacza kartę,
+    // 2. klik tej samej karty zagrywa ją; klik innej karty przełącza wybór.
+    if (selected.includes(cardId)) {
+      setSelected([]);
+      dispatch({ type: "PLAY", player: humanSeat, cardId });
+      return;
+    }
+    setSelected([cardId]);
   }
 
   function confirmPass() {
@@ -310,7 +317,7 @@ export default function KierkiTable({
       : myTurn
         ? state.tricksPlayed === 0 && state.trick.length === 0
           ? "Masz 2♣ — zaczynasz pierwszą lewę."
-          : "Kliknij kartę, aby ją położyć. Dołóż do koloru, jeśli masz; unikaj kierów i damy pik."
+          : "Kliknij kartę, aby ją wybrać, i kliknij ponownie, aby ją położyć. Dołóż do koloru, jeśli masz; unikaj kierów i damy pik."
         : "Poczekaj, aż kolej wróci do Ciebie.";
 
   const opponents = opponentSeats.map((seat, index) => ({

@@ -88,6 +88,7 @@ export function TableLayout({
       <div className="table-watermark" aria-hidden="true">
         {tableClassName.includes("pan") && <>pan<span>.</span></>}
         {tableClassName.includes("tysiac") && <>tysiąc<span>.</span></>}
+        {tableClassName.includes("kierki") && <>kierki<span>.</span></>}
         <small>KARTY 1000</small>
       </div>
 
@@ -106,7 +107,11 @@ export function TableLayout({
       {/* Etykiety dolne */}
       <div className="table-bottom-left">TWOJE KARTY</div>
       <div className="table-bottom-right">
-        {tableClassName.includes("pan") ? "PAN" : "TYSIĄC"}
+        {tableClassName.includes("pan")
+          ? "PAN"
+          : tableClassName.includes("kierki")
+            ? "KIERKI"
+            : "TYSIĄC"}
       </div>
     </motion.div>
   );

@@ -18,14 +18,21 @@ export default function LobbyStatusButton({
   unread,
   onClick,
   className,
+  alwaysClickable,
+  expanded,
 }: {
   snapshot: LobbySnapshot | null;
   unread: number;
   onClick: () => void;
   className: string;
+  /** Strona startowa: klik przełącza panel Online także offline. */
+  alwaysClickable?: boolean;
+  /** Stan rozwinięcia panelu Online (tylko strona startowa). */
+  expanded?: boolean;
 }) {
   const connected = connectedCount(snapshot);
   const offline = connected === 0;
+  const canClick = !!snapshot || !!alwaysClickable;
   const statusText = offline
     ? "Status saloniku: nie połączony"
     : `Status saloniku, ${connectedLabel(connected)}`;
@@ -33,12 +40,15 @@ export default function LobbyStatusButton({
   return (
     <button
       type="button"
-      className={`${className} ${offline ? "is-offline" : "is-online"}`}
+      className={`${className} ${offline ? "is-offline" : "is-online"}${
+        canClick ? " is-clickable" : ""
+      }`}
       aria-label={`${statusText}${unreadText}`}
       title={statusText}
-      aria-disabled={!snapshot ? true : undefined}
+      aria-disabled={!canClick ? true : undefined}
+      aria-expanded={alwaysClickable ? !!expanded : undefined}
       onClick={() => {
-        if (snapshot) onClick();
+        if (canClick) onClick();
       }}
     >
       {offline ? (

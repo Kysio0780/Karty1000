@@ -5497,13 +5497,12 @@ body {
 }
 .start-multi-button.is-offline {
   color: var(--danger);
-  cursor: default;
 }
-.start-multi-button.is-online {
+.start-multi-button.is-clickable {
   cursor: pointer;
 }
-.start-multi-button.is-online:hover,
-.start-multi-button.is-online:focus-visible {
+.start-multi-button.is-clickable:hover,
+.start-multi-button.is-clickable:focus-visible {
   background: var(--accent-wash);
   border-color: var(--green);
 }
@@ -5565,8 +5564,15 @@ body {
   gap: 8px;
 }
 .start-online-roles .config-option {
+  height: auto;
   min-height: 40px;
   padding: 8px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+  overflow: visible;
   line-height: 1.25;
 }
 .start-online-field {
@@ -5620,18 +5626,8 @@ body {
   min-height: 40px;
   padding: 6px 12px;
 }
-.start-games-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  margin-bottom: 12px;
-}
-.start-games-head h2 {
-  margin: 0;
-}
 .start-games-hint {
+  margin: 0 0 10px;
   font-size: 12px;
   color: var(--text-label);
 }

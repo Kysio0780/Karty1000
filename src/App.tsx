@@ -1844,6 +1844,10 @@ export default function App() {
                               ),
                           pendingJoins,
                           onOpen: openMulti,
+                          onSeen: () =>
+                            setMultiSeen(
+                              lobbyRef.current?.getSnapshot().chat.length ?? 0,
+                            ),
                           onLeave: leaveLobby,
                           onSendChat: sendLobbyChat,
                           onResolveJoin: (guestId, admit) =>

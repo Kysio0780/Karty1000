@@ -70,6 +70,7 @@ export default function StartPage({
     unread: number;
     pendingJoins: OnlineJoinRequest[];
     onOpen: () => void;
+    onSeen?: () => void;
     onLeave: () => void;
     onSendChat: (text: string) => void;
     onResolveJoin: (guestId: string, admit: boolean) => void;
@@ -78,13 +79,34 @@ export default function StartPage({
   const [confirmed, setConfirmed] = useState(false);
   const [expandedGameId, setExpandedGameId] = useState<GameId | null>(null);
   const [configDraft, setConfigDraft] = useState<GameConfig | null>(null);
+  // SPEC 15 (poprawka): panel Online ukryty po załadowaniu; przełącza go
+  // przycisk statusu połączenia (także offline).
+  const [onlineOpen, setOnlineOpen] = useState(false);
   const lobbySnapshot = multi?.snapshot ?? null;
   const lobbyHost = !!lobbySnapshot?.isHost;
   const guestInLobby = !!lobbySnapshot && !lobbySnapshot.isHost;
+  const chatLength = lobbySnapshot?.chat.length ?? 0;
 
   useEffect(() => {
     if (!roundInProgress) setConfirmed(false);
   }, [roundInProgress]);
+
+  // Wejście z linku ?pokoj=KOD: od razu pokaż panel z wypełnionym kodem.
+  useEffect(() => {
+    if (wifiEntry) setOnlineOpen(true);
+  }, [wifiEntry]);
+
+  // Otwarty panel z czatem = wiadomości przeczytane (brak fałszywego licznika).
+  useEffect(() => {
+    if (onlineOpen && lobbySnapshot) multi?.onSeen?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onlineOpen, chatLength, !!lobbySnapshot]);
+
+  function toggleOnline() {
+    const next = !onlineOpen;
+    setOnlineOpen(next);
+    if (next) multi?.onSeen?.();
+  }
 
   useEffect(() => {
     if (!pendingGame) return;
@@ -214,8 +236,10 @@ export default function StartPage({
       <LobbyStatusButton
         snapshot={lobbySnapshot}
         unread={multi?.unread ?? 0}
-        onClick={() => multi?.onOpen()}
+        onClick={toggleOnline}
         className="start-multi-button"
+        alwaysClickable
+        expanded={onlineOpen}
       />
       <button
         type="button"
@@ -241,17 +265,19 @@ export default function StartPage({
           <h1>Wybierz grę</h1>
         </header>
 
-        <OnlinePanel
-          snapshot={lobbySnapshot}
-          playerName={playerName}
-          wifiEntry={wifiEntry}
-          pendingJoins={multi?.pendingJoins ?? []}
-          onConnect={onConnect}
-          onOpenManual={onOpenManual}
-          onResolveJoin={(guestId, admit) => multi?.onResolveJoin(guestId, admit)}
-          onSendChat={(text) => multi?.onSendChat(text)}
-          onLeave={() => multi?.onLeave()}
-        />
+        {onlineOpen && (
+          <OnlinePanel
+            snapshot={lobbySnapshot}
+            playerName={playerName}
+            wifiEntry={wifiEntry}
+            pendingJoins={multi?.pendingJoins ?? []}
+            onConnect={onConnect}
+            onOpenManual={onOpenManual}
+            onResolveJoin={(guestId, admit) => multi?.onResolveJoin(guestId, admit)}
+            onSendChat={(text) => multi?.onSendChat(text)}
+            onLeave={() => multi?.onLeave()}
+          />
+        )}
 
         {confirmAbandon ? (
           <section className="start-confirm" role="alert">
@@ -286,14 +312,11 @@ export default function StartPage({
             )}
 
             <section className="start-games" id="start-games" aria-label="Lista gier">
-              <div className="start-games-head">
-                <h2>Nowa gra</h2>
-                {guestInLobby && (
-                  <span className="start-games-hint" role="note">
-                    Grę wybiera gospodarz
-                  </span>
-                )}
-              </div>
+              {guestInLobby && (
+                <p className="start-games-hint" role="note">
+                  Grę wybiera gospodarz
+                </p>
+              )}
               <div className="game-select-grid">
                 {GAMES.map((entry) => {
                   const soon = entry.status === "wkrotce";

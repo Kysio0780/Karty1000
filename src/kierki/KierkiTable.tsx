@@ -222,9 +222,11 @@ export default function KierkiTable({
   }, [state, speed, link, humanSeat, inRound]);
 
   const humanPassed = state.passed[humanSeat] ?? false;
+  // Wybór kart do przekazania przetrwa zmiany tury innych graczy w fazie passing;
+  // reset dopiero po wyjściu z fazy passing, zmianie rozdania lub własnym przekazaniu.
   useEffect(() => {
-    setSelected([]);
-  }, [state.turn, state.round, state.phase, humanPassed]);
+    if (state.phase !== "passing" || humanPassed) setSelected([]);
+  }, [state.phase, state.round, humanPassed]);
 
   const online = !link || link.connected;
   const canPass =

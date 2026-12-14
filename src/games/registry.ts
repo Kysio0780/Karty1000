@@ -2,7 +2,7 @@
  * Rejestr gier dostępnych w menu. Menu startowe renderuje się z tej tablicy —
  * dodanie gry to nowy wpis, nie zmiana ekranu.
  */
-export type GameId = "tysiac" | "pan";
+export type GameId = "tysiac" | "pan" | "kierki";
 export type GameStatus = "gotowa" | "wkrotce";
 
 export interface GameEntry {
@@ -36,6 +36,16 @@ export const GAMES: GameEntry[] = [
     storageKey: "pan.table.v1",
     eyebrow: "POZBĄDŹ SIĘ KART",
     headline: "Kto ostatni, ten zbiera litery.",
+  },
+  {
+    id: "kierki",
+    name: "Kierki",
+    tagline:
+      "Klasyczny Hearts: unikaj kierów i damy pik. Kto zbierze wszystkie punktowane karty, dostaje zero.",
+    status: "gotowa",
+    storageKey: "kierki.table.v1",
+    eyebrow: "UNIKAJ KIERÓW I DAMY PIK",
+    headline: "Kto najmniej zbierze, ten wygrywa.",
   },
 ];
 

@@ -228,6 +228,15 @@ export default function MultiWindow({
               <button
                 type="button"
                 className={`multi-game-btn ${
+                  snapshot.gameConfig?.gameId === "kierki" ? "is-active" : ""
+                }`}
+                onClick={() => selectGame("kierki")}
+              >
+                Kierki
+              </button>
+              <button
+                type="button"
+                className={`multi-game-btn ${
                   snapshot.gameConfig?.gameId === "tysiac" ? "is-active" : ""
                 }`}
                 onClick={() => selectGame("tysiac")}

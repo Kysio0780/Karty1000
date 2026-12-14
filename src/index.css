@@ -5798,7 +5798,7 @@ body {
 }
 .multi-game-buttons {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 .multi-game-btn {
@@ -5953,5 +5953,179 @@ body {
   }
   .multi-backdrop {
     display: block;
+  }
+}
+
+/* ── Gra „Kierki" (kierki.table.v1, SPEC 16) ─────────────────────── */
+.kierki-table .table-watermark::before {
+  content: "kierki.";
+  display: block;
+}
+.kierki-score {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-soft);
+  background: var(--bg-soft);
+  color: var(--text-body);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+.game-table .kierki-score {
+  color: #d9e2cf;
+  background: #14241c99;
+  border-color: #a3b2963a;
+}
+.kierki-score.is-shot {
+  color: #314b35;
+  background: #cdbc89;
+  border-color: #d7c390;
+}
+.kierki-hud-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kierki-hud-status svg {
+  color: #e6a3a3;
+}
+.game-table.kierki-table .table-center {
+  top: 36% !important;
+  min-width: 0;
+  width: min(320px, calc(100% - 24px));
+}
+.kierki-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.kierki-center .table-eyebrow {
+  margin-bottom: 0;
+  visibility: visible;
+}
+.kierki-trick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 86px;
+  filter: drop-shadow(0 8px 7px #09271e55);
+}
+.kierki-trick-card {
+  width: 58px;
+  height: 83px;
+  isolation: isolate;
+}
+.kierki-trick-card + .kierki-trick-card {
+  margin-left: -8px;
+}
+.kierki-trick-card .playing-card {
+  width: 100%;
+  height: 100%;
+}
+.kierki-trick.is-last {
+  opacity: 0.72;
+}
+.kierki-trick-caption,
+.kierki-pass-caption {
+  font-size: 10px;
+  letter-spacing: 0.3px;
+  color: var(--table-text-dim, #b5c2a7);
+  background: #14241c99;
+  border-radius: 999px;
+  padding: 5px 12px;
+  text-align: center;
+  max-width: 300px;
+}
+.kierki-pass-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+.kierki-pass-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #b2c0a355;
+  background: #123d2e66;
+  color: var(--table-text, #f1ead6);
+}
+.kierki-pass-info strong {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1.1;
+  color: var(--table-text, #f1ead6);
+  text-align: center;
+}
+.kierki-actions {
+  /* Między paskiem gracza (10–54 px) a ręką (140 px + wachlarz): bez nakładki. */
+  bottom: 58px;
+  right: 6px;
+  gap: 6px;
+  max-width: calc(100% - 12px);
+}
+.kierki-actions .button {
+  padding: 0 14px;
+  white-space: nowrap;
+}
+.kierki-round-points {
+  display: block;
+  font-size: 10px;
+  color: var(--text-subtle);
+}
+.kierki-result .pan-result-row.is-shot {
+  border-color: var(--warn-border);
+  background: var(--warn-wash);
+}
+.kierki-result .pan-result-row.is-winner {
+  border-color: var(--accent-green);
+}
+.kierki-result-points {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+.kierki-result-points small {
+  font-size: 10px;
+  color: var(--text-subtle);
+}
+@media (max-width: 430px) {
+  .game-table.kierki-table .table-center {
+    top: 34% !important;
+    width: 152px;
+  }
+  .kierki-trick {
+    min-height: 62px;
+  }
+  .kierki-trick-card {
+    width: 42px;
+    height: 60px;
+  }
+  .kierki-trick-card + .kierki-trick-card {
+    margin-left: -11px;
+  }
+  .kierki-pass-info strong {
+    font-size: 17px;
+  }
+  .kierki-trick-caption,
+  .kierki-pass-caption {
+    font-size: 9px;
+    padding: 4px 10px;
+    max-width: 152px;
+  }
+  .kierki-actions .button {
+    padding: 0 11px;
   }
 }

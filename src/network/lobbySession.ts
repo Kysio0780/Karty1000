@@ -27,6 +27,16 @@ import {
   type PanGameState,
 } from "../pan/pan";
 import { isPanGameState } from "../pan/storage";
+import {
+  chooseKierkiAIAction,
+  chooseKierkiPass,
+  createKierkiGame,
+  filterKierkiForSeat,
+  kierkiReducer,
+  type KierkiAction,
+  type KierkiGameState,
+} from "../kierki/kierki";
+import { isKierkiGameState } from "../kierki/storage";
 import { sanitizeName } from "../utils/names";
 import {
   createHostRoomHub,
@@ -34,7 +44,8 @@ import {
   type RoomHub,
 } from "./peerRoom";
 
-export type LobbyGameId = "tysiac" | "pan";
+export type LobbyGameId = "tysiac" | "pan" | "kierki";
+export type LobbyGameState = GameState | PanGameState | KierkiGameState;
 export type LobbyStatus = "connecting" | "connected" | "disconnected" | "playing";
 
 export interface LobbyPlayer {
@@ -82,8 +93,8 @@ export interface LobbySessionConfig {
   speed: () => "slow" | "normal" | "fast";
   onSnapshot: (snapshot: LobbySnapshot) => void;
   onJoinRequest?: (guestId: string, name: string) => void;
-  onGameStart?: (gameId: LobbyGameId, state: GameState | PanGameState) => void;
-  onGameState?: (gameId: LobbyGameId, state: GameState | PanGameState) => void;
+  onGameStart?: (gameId: LobbyGameId, state: LobbyGameState) => void;
+  onGameState?: (gameId: LobbyGameId, state: LobbyGameState) => void;
   /** Gość: host wyszedł albo pokój się zamknął. */
   onHostLeft?: () => void;
   /** Gość: gospodarz odmówił wejścia — powód do pokazania graczowi. */
@@ -99,10 +110,11 @@ type LobbyMessage =
   | { type: "chat"; id: string; from?: string; text: string; at: number }
   | { type: "system"; id: string; text: string; at: number }
   | { type: "game-select"; config: LobbyGameConfig }
-  | { type: "game-start"; gameId: LobbyGameId; state: GameState | PanGameState; seat?: number }
-  | { type: "state-update"; gameId: LobbyGameId; state: GameState | PanGameState }
+  | { type: "game-start"; gameId: LobbyGameId; state: LobbyGameState; seat?: number }
+  | { type: "state-update"; gameId: LobbyGameId; state: LobbyGameState }
   | { type: "action"; action: GameAction }
   | { type: "pan-action"; action: PanAction }
+  | { type: "kierki-action"; action: KierkiAction }
   | { type: "rename"; name: string }
   | { type: "join-declined"; reason?: string };
 
@@ -128,6 +140,7 @@ export interface LobbySession {
   startGame: () => void;
   sendGameAction: (action: GameAction) => void;
   sendPanAction: (action: PanAction) => void;
+  sendKierkiAction: (action: KierkiAction) => void;
   destroy: () => void;
 }
 
@@ -144,6 +157,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   let error = "";
   let tysiac: GameState | null = null;
   let pan: PanGameState | null = null;
+  let kierki: KierkiGameState | null = null;
   let timer: number | null = null;
 
   const guests = new Map<string, GuestRecord>();
@@ -253,6 +267,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     if (pan?.aiLevels?.[Math.max(0, seat - 1)]) {
       return pan.aiLevels[Math.max(0, seat - 1)] as AIDifficulty;
     }
+    if (kierki?.aiLevels?.[Math.max(0, seat - 1)]) {
+      return kierki.aiLevels[Math.max(0, seat - 1)] as AIDifficulty;
+    }
     return pendingGame?.aiLevel ?? "hard";
   }
 
@@ -346,6 +363,82 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     }, Math.max(650, delayFor("normal")));
   }
 
+  function broadcastKierki() {
+    if (!kierki) return;
+    for (const guest of guests.values()) {
+      if (guest.seat < 0 || guest.seat >= kierki.playerCount || !guest.connected) {
+        continue;
+      }
+      hub?.sendTo(guest.id, {
+        type: "state-update",
+        gameId: "kierki",
+        state: filterKierkiForSeat(kierki, guest.seat),
+      });
+    }
+    config.onGameState?.("kierki", kierki);
+    push();
+  }
+
+  /** Host: AI Kierków przekazuje karty po kolei i zagrywa w swojej turze. */
+  function scheduleKierki() {
+    clearTimer();
+    if (!isHost || !kierki || !started) return;
+    if (kierki.phase === "roundEnd" || kierki.phase === "gameOver") return;
+    if (kierki.phase === "passing") {
+      let seat = -1;
+      let action: KierkiAction | null = null;
+      for (let candidate = 0; candidate < kierki.playerCount; candidate++) {
+        if (humanSeats().has(candidate) || kierki.passed[candidate]) continue;
+        const passAction = chooseKierkiPass(
+          kierki,
+          candidate,
+          aiLevelForSeat(candidate),
+          config.random,
+        );
+        if (passAction) {
+          seat = candidate;
+          action = passAction;
+          break;
+        }
+      }
+      if (!action || seat < 0) return;
+      const chosen = action;
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (!kierki || destroyed) return;
+        kierki = kierkiReducer(kierki, chosen, config.random);
+        broadcastKierki();
+        scheduleKierki();
+      }, Math.max(650, delayFor("normal") - 250));
+      return;
+    }
+    const seat = kierki.turn;
+    if (humanSeats().has(seat)) return;
+    const action = chooseKierkiAIAction(
+      kierki,
+      seat,
+      aiLevelForSeat(seat),
+      config.random,
+    );
+    if (!action) return;
+    timer = window.setTimeout(() => {
+      timer = null;
+      if (!kierki || destroyed) return;
+      kierki = kierkiReducer(kierki, action, config.random);
+      broadcastKierki();
+      scheduleKierki();
+    }, Math.max(650, delayFor("normal")));
+  }
+
+  function applyKierki(action: KierkiAction) {
+    if (!kierki) return;
+    const next = kierkiReducer(kierki, action, config.random);
+    if (next === kierki) return;
+    kierki = next;
+    broadcastKierki();
+    scheduleKierki();
+  }
+
   function applyTysiac(action: GameAction) {
     if (!tysiac) return;
     const next = gameReducer(tysiac, action);
@@ -371,6 +464,11 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   }
 
   function ownsPan(action: PanAction, seat: number): boolean {
+    if (action.type === "NEXT_ROUND") return true;
+    return Number.isInteger(action.player) && action.player === seat;
+  }
+
+  function ownsKierki(action: KierkiAction, seat: number): boolean {
     if (action.type === "NEXT_ROUND") return true;
     return Number.isInteger(action.player) && action.player === seat;
   }
@@ -444,6 +542,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         applyPan(message.action);
         return;
       }
+      case "kierki-action": {
+        const guest = guests.get(guestId);
+        if (!guest || !kierki || guest.seat < 0) return;
+        if (!ownsKierki(message.action, guest.seat)) return;
+        applyKierki(message.action);
+        return;
+      }
       default:
         return;
     }
@@ -501,9 +606,18 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         return;
       }
       case "game-start": {
-        if (message.gameId !== "tysiac" && message.gameId !== "pan") return;
+        if (
+          message.gameId !== "tysiac" &&
+          message.gameId !== "pan" &&
+          message.gameId !== "kierki"
+        ) {
+          return;
+        }
         if (message.gameId === "tysiac" && !isGameState(message.state)) return;
         if (message.gameId === "pan" && !isPanGameState(message.state)) return;
+        if (message.gameId === "kierki" && !isKierkiGameState(message.state)) {
+          return;
+        }
         if (typeof message.seat === "number" && message.seat >= 0) {
           selfSeat = message.seat;
         }
@@ -516,6 +630,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       case "state-update": {
         if (message.gameId === "tysiac" && !isGameState(message.state)) return;
         if (message.gameId === "pan" && !isPanGameState(message.state)) return;
+        if (message.gameId === "kierki" && !isKierkiGameState(message.state)) {
+          return;
+        }
         config.onGameState?.(message.gameId, message.state);
         return;
       }
@@ -558,6 +675,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             system(`${guest.name} rozłączył się — jego miejsce przejmuje AI.`);
             if (tysiac) scheduleTysiac();
             else if (pan) schedulePan();
+            else if (kierki) scheduleKierki();
           } else {
             system(`${guest.name} opuścił salonik.`);
           }
@@ -712,7 +830,12 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       pendingGame = { ...next, playerCount: next.gameId === "tysiac" ? 3 : 4 };
       broadcastPlayers();
       hub?.send({ type: "game-select", config: pendingGame });
-      const label = pendingGame.gameId === "pan" ? "Pan" : "Tysiąc";
+      const label =
+        pendingGame.gameId === "pan"
+          ? "Pan"
+          : pendingGame.gameId === "kierki"
+            ? "Kierki"
+            : "Tysiąc";
       system(`Host wybrał grę: ${label}.`);
       push();
     },
@@ -730,7 +853,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           guestNames[1] ?? state.playerNames[2],
         ];
         tysiac = state;
-      } else {
+      } else if (gameConfig.gameId === "pan") {
         if (guestNames.length > 3) return;
         const levels: AIDifficulty[] = Array.from(
           { length: 3 },
@@ -747,6 +870,22 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           (seat) => guestNames[seat - 1] ?? state.playerNames[seat],
         );
         pan = state;
+      } else {
+        if (guestNames.length > 3) return;
+        const levels: AIDifficulty[] = Array.from(
+          { length: 3 },
+          () => gameConfig.aiLevel,
+        );
+        const state = createKierkiGame(
+          config.random,
+          selfName,
+          gameConfig.aiLevel,
+          levels,
+        );
+        state.playerNames = [0, 1, 2, 3].map(
+          (seat) => guestNames[seat - 1] ?? state.playerNames[seat],
+        );
+        kierki = state;
       }
       started = true;
       status = "playing";
@@ -768,6 +907,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             state: filterPanForSeat(pan, guest.seat),
             seat: guest.seat,
           });
+        } else if (kierki) {
+          hub?.sendTo(guest.id, {
+            type: "game-start",
+            gameId: "kierki",
+            state: filterKierkiForSeat(kierki, guest.seat),
+            seat: guest.seat,
+          });
         }
       }
       push();
@@ -777,6 +923,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       } else if (pan) {
         config.onGameStart?.("pan", pan);
         schedulePan();
+      } else if (kierki) {
+        config.onGameStart?.("kierki", kierki);
+        scheduleKierki();
       }
     },
     sendGameAction(action: GameAction) {
@@ -793,6 +942,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         applyPan(action);
       } else {
         hub?.send({ type: "pan-action", action });
+      }
+    },
+    sendKierkiAction(action: KierkiAction) {
+      if (destroyed) return;
+      if (isHost) {
+        applyKierki(action);
+      } else {
+        hub?.send({ type: "kierki-action", action });
       }
     },
     destroy() {
@@ -828,7 +985,9 @@ function isGameConfig(value: unknown): value is LobbyGameConfig {
   if (typeof value !== "object" || value === null) return false;
   const config = value as Partial<LobbyGameConfig>;
   return (
-    (config.gameId === "tysiac" || config.gameId === "pan") &&
+    (config.gameId === "tysiac" ||
+      config.gameId === "pan" ||
+      config.gameId === "kierki") &&
     typeof config.playerCount === "number" &&
     typeof config.aiLevel === "string"
   );

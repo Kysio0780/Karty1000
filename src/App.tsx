@@ -78,6 +78,13 @@ import {
   decompressPanSignal,
   type PanLink,
 } from "./network/panTransport";
+import KierkiTable, { type KierkiSnapshot } from "./kierki/KierkiTable";
+import { clearSavedKierkiGame } from "./kierki/storage";
+import {
+  createKierkiGame,
+  type KierkiAction,
+  type KierkiGameState,
+} from "./kierki/kierki";
 import { getGame, type GameId } from "./games/registry";
 import { hasSavedGame, resolveBoot } from "./games/boot";
 import { CardBack, PlayingCard } from "./components/Cards";
@@ -263,6 +270,24 @@ export default function App() {
   const infoTriggerRef = useRef<HTMLButtonElement>(null);
   const [panRound, setPanRound] = useState(0);
   const [panSnapshot, setPanSnapshot] = useState<PanSnapshot | null>(null);
+  // Kierki (SPEC 16): stan offline z panelu oraz stan sesji saloniku.
+  const [kierkiKey, setKierkiKey] = useState(0);
+  const [kierkiConfig, setKierkiConfig] = useState<{
+    initialState: KierkiGameState;
+    humanSeats: number[];
+  } | null>(null);
+  const [kierkiInProgress, setKierkiInProgress] = useState(false);
+  const [kierkiMode, setKierkiMode] = useState<{
+    role: "host" | "guest";
+    localSeat: 0 | 1 | 2 | 3;
+    connected: boolean;
+  } | null>(null);
+  const [kierkiState, setKierkiState] = useState<KierkiGameState | null>(null);
+  const kierkiStateRef = useRef<KierkiGameState | null>(null);
+  const [kierkiRound, setKierkiRound] = useState(0);
+  const [kierkiSnapshot, setKierkiSnapshot] = useState<KierkiSnapshot | null>(
+    null,
+  );
   const [stats, setStats] = useState<Stats>(() =>
     readStored(STATS_KEY, DEFAULT_STATS),
   );
@@ -648,7 +673,9 @@ export default function App() {
   const roundInProgress =
       currentGame === "pan"
         ? panInProgress || (gameStarted && !startPageOpen)
-        : gameStarted && !roundOver;
+        : currentGame === "kierki"
+          ? kierkiInProgress || (gameStarted && !startPageOpen)
+          : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? "Bierzesz lewę"
@@ -870,6 +897,10 @@ export default function App() {
     setPendingGame(null);
     setPanMode(null);
     setPanInProgress(false);
+    setKierkiMode(null);
+    setKierkiState(null);
+    kierkiStateRef.current = null;
+    setKierkiInProgress(false);
     setGameStarted(false);
     setStartPageOpen(true);
     setDialog(null);
@@ -882,7 +913,7 @@ export default function App() {
 
   function handleLobbyGameStart(
     gameId: LobbyGameId,
-    state: GameState | PanGameState,
+    state: GameState | PanGameState | KierkiGameState,
   ) {
     const snap = lobbyRef.current?.getSnapshot();
     const seat = snap?.selfSeat ?? 0;
@@ -909,7 +940,7 @@ export default function App() {
       setSelectedCards([]);
     setExchangeTargets([]);
       setBidValue(next.bid + 10);
-    } else {
+    } else if (gameId === "pan") {
       const next = state as PanGameState;
       panStateRef.current = next;
       setPanState(next);
@@ -922,18 +953,34 @@ export default function App() {
       });
       setPanInProgress(next.phase === "playing");
       setPanKey((key) => key + 1);
+    } else {
+      const next = state as KierkiGameState;
+      kierkiStateRef.current = next;
+      setKierkiState(next);
+      setKierkiMode({
+        role: snap?.isHost ? "host" : "guest",
+        localSeat: seat as 0 | 1 | 2 | 3,
+        connected: true,
+      });
+      setKierkiInProgress(
+        next.phase === "passing" || next.phase === "playing",
+      );
+      setKierkiKey((key) => key + 1);
     }
   }
 
   function handleLobbyGameState(
     gameId: LobbyGameId,
-    state: GameState | PanGameState,
+    state: GameState | PanGameState | KierkiGameState,
   ) {
     if (gameId === "tysiac") {
       dispatch({ type: "HYDRATE", state: state as GameState });
-    } else {
+    } else if (gameId === "pan") {
       panStateRef.current = state as PanGameState;
       setPanState(state as PanGameState);
+    } else {
+      kierkiStateRef.current = state as KierkiGameState;
+      setKierkiState(state as KierkiGameState);
     }
   }
 
@@ -1062,9 +1109,39 @@ export default function App() {
         lobbyRef.current?.selectGame({
           gameId: id,
           aiLevel: level,
-          playerCount: id === "pan" ? 4 : 3,
+          playerCount: id === "tysiac" ? 3 : 4,
         });
         lobbyRef.current?.startGame();
+        return;
+      }
+      if (id === "kierki") {
+        const human = config.seats[0];
+        const ai = config.seats.slice(1);
+        const level = ai[0]?.difficulty ?? settings.difficulty;
+        const seatLevels = ai.map((seat) => seat.difficulty);
+        const initial = createKierkiGame(
+          Math.random,
+          human.name,
+          level,
+          seatLevels,
+        );
+        setKierkiConfig({ initialState: initial, humanSeats: [0] });
+        setKierkiMode(null);
+        setKierkiState(null);
+        kierkiStateRef.current = null;
+        setSettings((previous) => ({
+          ...previous,
+          difficulty: level,
+          lastGame: "kierki",
+        }));
+        setPendingGame(null);
+        setGameStarted(true);
+        setStartPageOpen(false);
+        setStartNotice("");
+        clearSavedKierkiGame();
+        setTransition({ gameId: "kierki", active: true });
+        setKierkiKey((key) => key + 1);
+        setDialog(null);
         return;
       }
       if (id === "pan") {
@@ -1188,6 +1265,13 @@ export default function App() {
       return;
     }
     panLinkRef.current?.send(action);
+  }
+
+  /** Akcje Kierków w saloniku (offline KierkiTable woła lokalny reducer sam). */
+  function kierkiSendAction(action: KierkiAction) {
+    if (lobbyRef.current && mpViaLobby) {
+      lobbyRef.current.sendKierkiAction(action);
+    }
   }
 
   function panHostCreate(name: string) {
@@ -1858,7 +1942,9 @@ export default function App() {
         value={
           currentGame === "pan"
             ? "PAN. KTO OSTATNI, TEN ZBIERA LITERY."
-            : DEFAULT_MODAL_EYEBROW
+            : currentGame === "kierki"
+              ? "KIERKI. UNIKAJ KIERÓW I DAMY PIK."
+              : DEFAULT_MODAL_EYEBROW
         }
       >
       <div className="app-shell">
@@ -1891,7 +1977,7 @@ export default function App() {
             notice={startNotice}
             roundInProgress={roundInProgress}
             switchBlocked={
-                          isMultiplayer || panMode !== null
+                          isMultiplayer || panMode !== null || kierkiMode !== null
                         }
                         difficulty={settings.difficulty}
                         settings={settings}
@@ -1937,7 +2023,7 @@ export default function App() {
                     karty<span className="brand-period">.</span>
                   </div>
                   <span className="topbar-round">
-                    R{String(currentGame === "pan" ? panRound : game.round).padStart(2, "0")}
+                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
                     <LobbyStatusButton
@@ -2146,6 +2232,30 @@ export default function App() {
                             onSnapshot={setPanSnapshot}
                             onRoundChange={setPanRound}
                           />
+          ) : currentGame === "kierki" ? (
+            <KierkiTable
+              key={kierkiKey}
+              playerName={playerName}
+              difficulty={settings.difficulty}
+              speed={settings.speed}
+              onNewGame={openStartPage}
+              onProgressChange={setKierkiInProgress}
+              initialState={kierkiConfig?.initialState}
+              initialHumanSeats={kierkiConfig?.humanSeats}
+              link={
+                kierkiMode && kierkiState
+                  ? {
+                      state: kierkiState,
+                      localSeat: kierkiMode.localSeat,
+                      humanSeats: mpHumanSeats,
+                      connected: kierkiMode.connected,
+                      send: kierkiSendAction,
+                    }
+                  : undefined
+              }
+              onSnapshot={setKierkiSnapshot}
+              onRoundChange={setKierkiRound}
+            />
           ) : (
             <>
           <div className="game-layout">
@@ -2851,6 +2961,15 @@ export default function App() {
                                 : "—",
                             isHuman: player.isHuman,
                           }))
+                        : currentGame === "kierki" && kierkiSnapshot
+                          ? kierkiSnapshot.players.map((player) => ({
+                              name: player.name,
+                              detail: `${player.cards} ${
+                                player.cards === 1 ? "karta" : player.cards < 5 ? "karty" : "kart"
+                              } · +${player.roundPoints} w rozdaniu`,
+                              value: `${player.score} pkt`,
+                              isHuman: player.isHuman,
+                            }))
                         : sortedPlayers.map((player) => ({
                             name: game.playerNames[player],
                             detail: `${game.scores[player]} pkt`,
@@ -2861,7 +2980,9 @@ export default function App() {
                     events={
                       currentGame === "pan" && panSnapshot
                         ? panSnapshot.events
-                        : recentEvents.map((event) => ({ text: event.text }))
+                        : currentGame === "kierki" && kierkiSnapshot
+                          ? kierkiSnapshot.events
+                          : recentEvents.map((event) => ({ text: event.text }))
                     }
                     onRules={() => {
                       setInfoOpen(false);
@@ -2932,7 +3053,7 @@ export default function App() {
             onSelectGame={chooseGame}
             gameInProgress={roundInProgress}
             switchBlocked={
-              isMultiplayer || panMode !== null
+              isMultiplayer || panMode !== null || kierkiMode !== null
             }
             // Multiplayer
             isMultiplayer={isMultiplayer}

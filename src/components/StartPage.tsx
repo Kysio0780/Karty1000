@@ -147,9 +147,11 @@ export default function StartPage({
         name: string,
         level: Difficulty,
       ): GameConfig {
-        // W saloniku gospodarz gra przy pełnym stole gry (Pan 4, Tysiąc 3):
-        // miejsca połączonych osób + AI. Offline bez zmian (3 miejsca).
-        const count = lobbyHost ? (id === "pan" ? 4 : 3) : 3;
+        // W saloniku gospodarz gra przy pełnym stole gry (Pan i Kierki 4,
+        // Tysiąc 3): miejsca połączonych osób + AI. Offline: Kierki zawsze 4,
+        // Tysiąc i Pan bez zmian (3 miejsca).
+        const count =
+          id === "kierki" ? 4 : lobbyHost ? (id === "pan" ? 4 : 3) : 3;
         const seats: GameSeatConfig[] = [
           { name: name || "Gracz", mode: "human", difficulty: level },
         ];
@@ -226,7 +228,8 @@ export default function StartPage({
         seat.name.trim().length > 0 &&
         (seat.mode === "human" || seat.difficulty),
     ) &&
-    (activeGame?.id !== "tysiac" || config.playerCount === 3);
+    (activeGame?.id !== "tysiac" || config.playerCount === 3) &&
+    (activeGame?.id !== "kierki" || config.playerCount === 4);
 
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;
@@ -377,7 +380,12 @@ export default function StartPage({
                                 <div className="config-field">
                                   <span className="config-label">Liczba graczy</span>
                                   <div className="config-options">
-                                    {(activeGame.id === "pan" ? [2, 3, 4] : [3]).map((count) => (
+                                    {(activeGame.id === "pan"
+                                      ? [2, 3, 4]
+                                      : activeGame.id === "kierki"
+                                        ? [4]
+                                        : [3]
+                                    ).map((count) => (
                                       <button
                                         key={count}
                                         type="button"
@@ -385,7 +393,8 @@ export default function StartPage({
                                         onClick={() => setPlayerCount(count)}
                                         disabled={
                                           lobbyHost ||
-                                          (activeGame.id === "tysiac" && count !== 3)
+                                          (activeGame.id === "tysiac" && count !== 3) ||
+                                          (activeGame.id === "kierki" && count !== 4)
                                         }
                                       >
                                         {count}
@@ -398,11 +407,13 @@ export default function StartPage({
                                       ({lobbySnapshot?.players.length ?? 1}), a
                                       brakujące miejsca uzupełnia AI.
                                     </p>
-                                  ) : (
-                                    activeGame.id === "tysiac" && (
-                                      <p className="config-note">Tysiąc gra się na 3 osoby.</p>
-                                    )
-                                  )}
+                                  ) : activeGame.id === "tysiac" ? (
+                                    <p className="config-note">Tysiąc gra się na 3 osoby.</p>
+                                  ) : activeGame.id === "kierki" ? (
+                                    <p className="config-note">
+                                      Kierki gra się zawsze na 4 osoby.
+                                    </p>
+                                  ) : null}
                                 </div>
 
                                 <div className="config-seats">
@@ -470,10 +481,14 @@ export default function StartPage({
                                   {lobbyHost
                                     ? activeGame.id === "tysiac"
                                       ? "Tysiąc: trzy miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
-                                      : "Pan: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
+                                      : activeGame.id === "kierki"
+                                        ? "Kierki: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
+                                        : "Pan: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
                                     : activeGame.id === "tysiac"
                                       ? "Tysiąc: trzy miejsca, jedno Twoje i dwaj przeciwnicy AI. Przeciwnik człowiek wymaga zmiany silnika."
-                                      : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
+                                      : activeGame.id === "kierki"
+                                        ? "Kierki: cztery miejsca, jedno Twoje i trzej przeciwnicy AI."
+                                        : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
                                 </p>
 
                                 <button

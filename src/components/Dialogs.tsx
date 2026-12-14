@@ -44,6 +44,7 @@ import SuitIcon from "./SuitIcon";
 import { PlayingCard } from "./Cards";
 import AppearancePicker from "./AppearancePicker";
 import { PanRulesBody } from "../pan/PanRules";
+import { KierkiRulesBody } from "../kierki/KierkiRules";
 
 export type DialogKind =
   | "rules"
@@ -471,6 +472,17 @@ export default function Dialogs({
         wide
       >
         <PanRulesBody onClose={onClose} />
+      </Modal>
+    );
+  if (kind === "rules" && currentGameId === "kierki")
+    return (
+      <Modal
+        title="Kierki: unikaj kierów i damy pik."
+        subtitle="Cztery osoby, 52 karty i 26 punktów w każdym rozdaniu. Kto zbierze najmniej, ten wygrywa."
+        onClose={onClose}
+        wide
+      >
+        <KierkiRulesBody onClose={onClose} />
       </Modal>
     );
   if (kind === "rules")

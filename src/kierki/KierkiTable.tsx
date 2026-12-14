@@ -133,13 +133,16 @@ export default function KierkiTable({
     const baseWidth = firstCard
       ? firstCard.getBoundingClientRect().width
       : 65;
-    const available = Math.max(120, table.clientWidth - 40);
+    const available = Math.max(
+      120,
+      table.clientWidth - (window.innerWidth <= 430 ? 40 : 56),
+    );
     const minVisible = 22;
     const vwBase = window.innerWidth * 0.155;
     const base =
-      table.clientWidth <= 430
+      window.innerWidth <= 430
         ? Math.min(72, Math.max(52, Math.min(64, vwBase)))
-        : 64;
+        : 58;
     let width = baseWidth;
     let overlap = -4;
     if (handCount > 1) {

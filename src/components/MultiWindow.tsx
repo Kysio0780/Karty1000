@@ -62,7 +62,6 @@ export default function MultiWindow({
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
   const guests = snapshot.players.filter((player) => player.role === "guest");
   // Tysiąc: host + 2 gości. Nadmiarowy gość (ostatnio przyjęty) wypada.
   const tooManyGuests = guests.length > 2;
@@ -90,12 +89,6 @@ export default function MultiWindow({
     const node = chatRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [snapshot.chat.length, open]);
-
-  // Po otwarciu pokaż dół panelu: pole czatu ma być widoczne bez przewijania.
-  useEffect(() => {
-    const node = bodyRef.current;
-    if (node && open) node.scrollTop = node.scrollHeight;
-  }, [open]);
 
   if (!open) return null;
 
@@ -154,7 +147,7 @@ export default function MultiWindow({
         </button>
       </header>
 
-      <div className="multi-window-body" ref={bodyRef}>
+      <div className="multi-window-body">
         <label className="multi-field multi-name-field">
           <span>Imię</span>
           <input
@@ -315,29 +308,31 @@ export default function MultiWindow({
               </p>
             ))}
           </div>
-          <form
-            className="multi-chat-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              send();
-            }}
-          >
-            <input
-              type="text"
-              maxLength={300}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="Napisz wiadomość…"
-              aria-label="Wiadomość czatu"
-            />
-            <button type="submit" className="button button-green" aria-label="Wyślij">
-              <Send size={15} />
-            </button>
-          </form>
         </div>
       </div>
 
       <footer className="multi-window-foot">
+        {/* Formularz czatu w stopce: na małych ekranach pole jest widoczne
+            bez przewijania całego okna. */}
+        <form
+          className="multi-chat-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            send();
+          }}
+        >
+          <input
+            type="text"
+            maxLength={300}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Napisz wiadomość…"
+            aria-label="Wiadomość czatu"
+          />
+          <button type="submit" className="button button-green" aria-label="Wyślij">
+            <Send size={15} />
+          </button>
+        </form>
         <button type="button" className="button button-outline" onClick={onLeave}>
           <LogOut size={15} />
           Opuść salonik

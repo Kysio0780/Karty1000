@@ -59,6 +59,7 @@ import {
   type LobbySnapshot,
 } from "./network/lobbySession";
 import MultiWindow from "./components/MultiWindow";
+import { unreadLabel } from "./components/lobbyText";
 import { isValidRoomCode, normalizeRoomCode } from "./network/roomCode";
 import { sanitizeName } from "./utils/names";
 import PanTable, { type PanSnapshot } from "./pan/PanTable";
@@ -1850,7 +1851,7 @@ export default function App() {
                         }`}
                         aria-label={`Salonik${
                           lobby.chat.length - multiSeen > 0
-                            ? `, ${lobby.chat.length - multiSeen} nowych wiadomości`
+                            ? `, ${unreadLabel(lobby.chat.length - multiSeen)}`
                             : ""
                         }`}
                         onClick={openMulti}

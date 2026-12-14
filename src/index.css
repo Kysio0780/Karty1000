@@ -5651,16 +5651,19 @@ body {
 .multi-window {
   position: fixed;
   top: 64px;
-  right: 14px;
+  /* Desktop: okno stoi przy kolumnie strony, tuż na prawo od przycisku opcji,
+     a nie przy prawej krawędzi viewportu. Gdy brakuje miejsca, zwęża się. */
+  left: calc(50% + 215px);
+  right: auto;
   z-index: 90;
-  width: min(360px, calc(100vw - 28px));
+  width: min(360px, calc(50vw - 229px));
   max-height: min(78dvh, 640px);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-control);
-  border-radius: 14px;
+  border-radius: 15px;
   background: var(--bg-panel);
-  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 25px 100px var(--shadow-modal);
   overflow: hidden;
 }
 .multi-window-head {
@@ -5692,6 +5695,10 @@ body {
   color: var(--accent-green);
   border-color: var(--accent-green);
 }
+.multi-status.is-disconnected {
+  color: var(--danger);
+  border-color: var(--danger-border);
+}
 .multi-close {
   width: 40px;
   height: 40px;
@@ -5704,6 +5711,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 .multi-field {
   display: flex;
@@ -5848,6 +5857,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 .multi-chat-line {
   margin: 0;
@@ -5880,11 +5891,17 @@ body {
   min-height: 40px;
 }
 .multi-window-foot {
-  padding: 9px 12px;
+  padding: 9px 12px calc(9px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line-soft);
   background: var(--bg-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-.multi-window-foot .button {
+.multi-window-foot .multi-chat-form {
+  margin-top: 0;
+}
+.multi-window-foot > .button {
   width: 100%;
   min-height: 40px;
 }
@@ -5932,8 +5949,8 @@ body {
     left: 0;
     right: 0;
     bottom: 0;
-    border-radius: 14px 14px 0 0;
-    max-height: 60dvh;
+    border-radius: 15px 15px 0 0;
+    max-height: 42dvh;
   }
   /* W grze liczy się czat: pole imienia i kod pokoju są tylko w saloniku. */
   .multi-window.is-in-game .multi-name-field,
@@ -5943,8 +5960,12 @@ body {
   .multi-window.is-in-game .multi-window-body {
     min-height: 0;
   }
+  /* W grze najważniejszy jest czat: ląduje pod nagłówkiem, lista graczy niżej. */
+  .multi-window.is-in-game .multi-chat {
+    order: -1;
+  }
   .multi-window.is-in-game .multi-chat-log {
-    height: 104px;
+    height: 66px;
   }
   .multi-backdrop {
     display: block;

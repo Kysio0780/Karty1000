@@ -4,6 +4,7 @@ import { GAMES, getGame, type GameId } from "../games/registry";
 import type { Difficulty } from "../game";
 import type { Settings } from "../storage";
 import { isValidRoomCode, normalizeRoomCode } from "../network/roomCode";
+import { unreadLabel } from "./lobbyText";
 
 /** Wejście z linku ?pokoj=KOD: otwórz krok 1 z wpisanym kodem. */
 export interface WifiEntry {
@@ -201,7 +202,9 @@ export default function StartPage({
         <button
           type="button"
           className="start-multi-button"
-          aria-label={`Okno multi${multi.unread > 0 ? `, ${multi.unread} nowych wiadomości` : ""}`}
+          aria-label={`Okno multi${
+            multi.unread > 0 ? `, ${unreadLabel(multi.unread)}` : ""
+          }`}
           onClick={multi.onOpen}
         >
           <Wifi size={19} strokeWidth={1.7} />

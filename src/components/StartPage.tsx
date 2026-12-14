@@ -1,10 +1,11 @@
 import { useEffect, useState, useRef } from "react";
-import { ArrowRight, RotateCcw, Settings2, Wifi, X } from "lucide-react";
+import { RotateCcw, Settings2, X } from "lucide-react";
 import { GAMES, getGame, type GameId } from "../games/registry";
 import type { Difficulty } from "../game";
 import type { Settings } from "../storage";
-import { isValidRoomCode, normalizeRoomCode } from "../network/roomCode";
-import { unreadLabel } from "./lobbyText";
+import type { LobbySnapshot } from "../network/lobbySession";
+import LobbyStatusButton from "./LobbyStatusButton";
+import OnlinePanel, { type OnlineJoinRequest } from "./OnlinePanel";
 
 /** Wejście z linku ?pokoj=KOD: otwórz krok 1 z wpisanym kodem. */
 export interface WifiEntry {
@@ -63,42 +64,55 @@ export default function StartPage({
   /** Otwiera modal „Wygląd" (koło zębate w prawym górnym rogu). */
   onOpenAppearance: () => void;
   onStay: () => void;
-  /** Okno multi (salonik) przy przycisku opcji. */
-  multi?: { unread: number; connected: boolean; onOpen: () => void } | null;
+  /** SPEC 15: status saloniku + panel Online (ten sam snapshot co okno multi). */
+  multi?: {
+    snapshot: LobbySnapshot | null;
+    unread: number;
+    pendingJoins: OnlineJoinRequest[];
+    onOpen: () => void;
+    onLeave: () => void;
+    onSendChat: (text: string) => void;
+    onResolveJoin: (guestId: string, admit: boolean) => void;
+  } | null;
 }) {
   const [confirmed, setConfirmed] = useState(false);
   const [expandedGameId, setExpandedGameId] = useState<GameId | null>(null);
   const [configDraft, setConfigDraft] = useState<GameConfig | null>(null);
-  const [wifiOpen, setWifiOpen] = useState(false);
-  const [wifiRole, setWifiRole] = useState<"host" | "join">("host");
-  const [wifiName, setWifiName] = useState(playerName);
-  const [wifiCode, setWifiCode] = useState("");
+  const lobbySnapshot = multi?.snapshot ?? null;
+  const lobbyHost = !!lobbySnapshot?.isHost;
+  const guestInLobby = !!lobbySnapshot && !lobbySnapshot.isHost;
 
   useEffect(() => {
     if (!roundInProgress) setConfirmed(false);
   }, [roundInProgress]);
 
   useEffect(() => {
-    if (!wifiEntry) return;
-    setWifiOpen(true);
-    setWifiCode(wifiEntry.code);
-    setWifiRole("join");
-  }, [wifiEntry]);
-
-  useEffect(() => {
-    setWifiName(playerName);
-  }, [playerName]);
-
-  // Połączono: panel kroku 1 chowa się, zostaje okno multi (salonik).
-  useEffect(() => {
-    if (multi) setWifiOpen(false);
-  }, [multi]);
-
-  useEffect(() => {
     if (!pendingGame) return;
     setExpandedGameId(pendingGame);
     setConfigDraft(defaultConfig(pendingGame, playerName, difficulty));
-  }, [pendingGame, playerName, difficulty]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingGame, playerName, difficulty, lobbyHost]);
+
+  // Gość w saloniku nie konfiguruje gry — panel konfiguracji znika.
+  useEffect(() => {
+    if (guestInLobby) {
+      setExpandedGameId(null);
+      setConfigDraft(null);
+    }
+  }, [guestInLobby]);
+
+  // Host w salonie: liczba miejsc wynika z limitu gry (Pan 4, Tysiąc 3),
+  // a wolne miejsca uzupełnia AI. Gdy salonik się otworzy lub zamknie,
+  // przeliczamy otwarty szkic konfiguracji.
+  const prevLobbyHostRef = useRef(lobbyHost);
+  useEffect(() => {
+    if (prevLobbyHostRef.current === lobbyHost) return;
+    prevLobbyHostRef.current = lobbyHost;
+    if (expandedGameId) {
+      setConfigDraft(defaultConfig(expandedGameId, playerName, difficulty));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lobbyHost]);
 
   useEffect(() => {
       if (!notice) return;
@@ -111,12 +125,20 @@ export default function StartPage({
         name: string,
         level: Difficulty,
       ): GameConfig {
+        // W saloniku gospodarz gra przy pełnym stole gry (Pan 4, Tysiąc 3):
+        // miejsca połączonych osób + AI. Offline bez zmian (3 miejsca).
+        const count = lobbyHost ? (id === "pan" ? 4 : 3) : 3;
         const seats: GameSeatConfig[] = [
           { name: name || "Gracz", mode: "human", difficulty: level },
-          { name: "AI 2", mode: "ai", difficulty: level },
-          { name: "AI 3", mode: "ai", difficulty: level },
         ];
-        return { playerCount: id === "pan" ? 3 : 3, seats };
+        while (seats.length < count) {
+          seats.push({
+            name: `AI ${seats.length + 1}`,
+            mode: "ai",
+            difficulty: level,
+          });
+        }
+        return { playerCount: count, seats };
       }
 
       function openConfig(id: GameId) {
@@ -133,9 +155,17 @@ export default function StartPage({
   function updateSeat(index: number, patch: Partial<GameSeatConfig>) {
     setConfigDraft((current) => {
       if (!current) return current;
-      const seats = current.seats.map((seat, seatIndex) =>
-        seatIndex === index ? { ...seat, ...patch } : seat,
-      );
+      // W saloniku protokół niesie jeden poziom AI dla całego stołu — zmiana
+      // poziomu na jednym miejscu AI wyrównuje pozostałe miejsca AI.
+      const nextPatch =
+        lobbyHost && patch.difficulty
+          ? (seat: GameSeatConfig): GameSeatConfig =>
+              seat.mode === "ai" ? { ...seat, difficulty: patch.difficulty! } : seat
+          : null;
+      const seats = current.seats.map((seat, seatIndex) => {
+        const updated = seatIndex === index ? { ...seat, ...patch } : seat;
+        return nextPatch ? nextPatch(updated) : updated;
+      });
       return { ...current, seats };
     });
   }
@@ -179,41 +209,14 @@ export default function StartPage({
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;
 
-  function openWifi() {
-    setWifiOpen(true);
-  }
-
-  function closeWifi() {
-    setWifiOpen(false);
-  }
-
-  const codeValid = isValidRoomCode(wifiCode);
-
-  function connectWifi() {
-    if (switchBlocked) return;
-    if (wifiRole === "join" && !codeValid) return;
-    const name = wifiName.trim().slice(0, 24) || (wifiRole === "host" ? "Gospodarz" : "Gość");
-    onConnect(wifiRole, name, wifiRole === "join" ? normalizeRoomCode(wifiCode) : "");
-  }
-
   return (
     <main className="start-page" aria-label="Strona startowa">
-      {multi && (
-        <button
-          type="button"
-          className="start-multi-button"
-          aria-label={`Okno multi${
-            multi.unread > 0 ? `, ${unreadLabel(multi.unread)}` : ""
-          }`}
-          onClick={multi.onOpen}
-        >
-          <Wifi size={19} strokeWidth={1.7} />
-          <span className={`start-multi-dot ${multi.connected ? "is-on" : ""}`} />
-          {multi.unread > 0 && (
-            <span className="start-multi-badge">{multi.unread}</span>
-          )}
-        </button>
-      )}
+      <LobbyStatusButton
+        snapshot={lobbySnapshot}
+        unread={multi?.unread ?? 0}
+        onClick={() => multi?.onOpen()}
+        className="start-multi-button"
+      />
       <button
         type="button"
         className="start-settings-button"
@@ -237,6 +240,18 @@ export default function StartPage({
           <span className="start-eyebrow">DOBRZE ROZEGRANY CZAS</span>
           <h1>Wybierz grę</h1>
         </header>
+
+        <OnlinePanel
+          snapshot={lobbySnapshot}
+          playerName={playerName}
+          wifiEntry={wifiEntry}
+          pendingJoins={multi?.pendingJoins ?? []}
+          onConnect={onConnect}
+          onOpenManual={onOpenManual}
+          onResolveJoin={(guestId, admit) => multi?.onResolveJoin(guestId, admit)}
+          onSendChat={(text) => multi?.onSendChat(text)}
+          onLeave={() => multi?.onLeave()}
+        />
 
         {confirmAbandon ? (
           <section className="start-confirm" role="alert">
@@ -271,7 +286,14 @@ export default function StartPage({
             )}
 
             <section className="start-games" id="start-games" aria-label="Lista gier">
-              <h2>Nowa gra</h2>
+              <div className="start-games-head">
+                <h2>Nowa gra</h2>
+                {guestInLobby && (
+                  <span className="start-games-hint" role="note">
+                    Grę wybiera gospodarz
+                  </span>
+                )}
+              </div>
               <div className="game-select-grid">
                 {GAMES.map((entry) => {
                   const soon = entry.status === "wkrotce";
@@ -281,7 +303,7 @@ export default function StartPage({
                       key={entry.id}
                       type="button"
                       className={`game-tile ${active ? "is-active" : ""} ${soon ? "is-soon" : ""}`}
-                      disabled={soon || switchBlocked}
+                      disabled={soon || switchBlocked || guestInLobby}
                       aria-label={
                         soon
                           ? `${entry.name} — wkrótce`
@@ -302,7 +324,7 @@ export default function StartPage({
                   );
                 })}
               </div>
-                            {activeGame && config && (
+                            {activeGame && config && !guestInLobby && (
                                                           <>
                                                             <div
                                                               className="config-backdrop"
@@ -338,14 +360,25 @@ export default function StartPage({
                                         type="button"
                                         className={`config-option ${config.playerCount === count ? "is-active" : ""}`}
                                         onClick={() => setPlayerCount(count)}
-                                        disabled={activeGame.id === "tysiac" && count !== 3}
+                                        disabled={
+                                          lobbyHost ||
+                                          (activeGame.id === "tysiac" && count !== 3)
+                                        }
                                       >
                                         {count}
                                       </button>
                                     ))}
                                   </div>
-                                  {activeGame.id === "tysiac" && (
-                                    <p className="config-note">Tysiąc gra się na 3 osoby.</p>
+                                  {lobbyHost ? (
+                                    <p className="config-note">
+                                      W saloniku miejsca zajmują połączone osoby
+                                      ({lobbySnapshot?.players.length ?? 1}), a
+                                      brakujące miejsca uzupełnia AI.
+                                    </p>
+                                  ) : (
+                                    activeGame.id === "tysiac" && (
+                                      <p className="config-note">Tysiąc gra się na 3 osoby.</p>
+                                    )
                                   )}
                                 </div>
 
@@ -411,9 +444,13 @@ export default function StartPage({
                                 </div>
 
                                 <p className="config-note">
-                                  {activeGame.id === "tysiac"
-                                    ? "Tysiąc: trzy miejsca, jedno Twoje i dwaj przeciwnicy AI. Przeciwnik człowiek wymaga zmiany silnika."
-                                                                        : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
+                                  {lobbyHost
+                                    ? activeGame.id === "tysiac"
+                                      ? "Tysiąc: trzy miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
+                                      : "Pan: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
+                                    : activeGame.id === "tysiac"
+                                      ? "Tysiąc: trzy miejsca, jedno Twoje i dwaj przeciwnicy AI. Przeciwnik człowiek wymaga zmiany silnika."
+                                      : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
                                 </p>
 
                                 <button
@@ -437,129 +474,6 @@ export default function StartPage({
               )}
             </section>
 
-            <section className="start-wifi" aria-label="Gra przez Wi-Fi">
-              <h2>Gra przez Wi-Fi</h2>
-              <button
-                type="button"
-                className="start-wifi-tile"
-                disabled={switchBlocked}
-                aria-expanded={wifiOpen}
-                onClick={() => (wifiOpen ? closeWifi() : openWifi())}
-              >
-                <span className="start-wifi-icon" aria-hidden="true">
-                  <Wifi size={20} strokeWidth={1.7} />
-                </span>
-                <span className="start-wifi-copy">
-                  <strong>Z drugim graczem</strong>
-                  <small>
-                    Ta sama sieć albo internet — kodem pokoju
-                  </small>
-                </span>
-                <ArrowRight size={17} aria-hidden="true" />
-              </button>
-
-              {wifiOpen && (
-                <div className="start-wifi-panel">
-                  <div className="start-wifi-head">
-                    <span className="config-label">Krok 1 · Połączenie</span>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label="Zamknij panel Wi-Fi"
-                      onClick={closeWifi}
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-                  <div
-                    className="start-wifi-roles"
-                    role="group"
-                    aria-label="Rola w salonie"
-                  >
-                    <button
-                      type="button"
-                      className={`config-option ${wifiRole === "host" ? "is-active" : ""}`}
-                      aria-pressed={wifiRole === "host"}
-                      onClick={() => setWifiRole("host")}
-                    >
-                      Utwórz stół (gospodarz)
-                    </button>
-                    <button
-                      type="button"
-                      className={`config-option ${wifiRole === "join" ? "is-active" : ""}`}
-                      aria-pressed={wifiRole === "join"}
-                      onClick={() => setWifiRole("join")}
-                    >
-                      Dołącz kodem
-                    </button>
-                  </div>
-                  <label className="config-seat-name start-wifi-field">
-                    <span className="config-label">
-                      {wifiRole === "host"
-                        ? "Twoje imię (gospodarz)"
-                        : "Twoje imię"}
-                    </span>
-                    <input
-                      type="text"
-                      maxLength={24}
-                      value={wifiName}
-                      onChange={(event) => setWifiName(event.target.value)}
-                      placeholder={wifiRole === "host" ? "np. Jan" : "np. Anna"}
-                    />
-                  </label>
-                  {wifiRole === "join" && (
-                    <label className="config-seat-name start-wifi-field">
-                      <span className="config-label">Kod pokoju</span>
-                      <input
-                        type="text"
-                        maxLength={6}
-                        value={wifiCode}
-                        onChange={(event) =>
-                          setWifiCode(normalizeRoomCode(event.target.value))
-                        }
-                        placeholder="np. K7QW3P"
-                        autoCapitalize="characters"
-                        spellCheck={false}
-                      />
-                    </label>
-                  )}
-                  <button
-                    type="button"
-                    className="button button-green"
-                    disabled={
-                      switchBlocked ||
-                      (wifiRole === "join" && !codeValid)
-                    }
-                    onClick={connectWifi}
-                  >
-                    {wifiRole === "host" ? "Utwórz salonik" : "Dołącz"}
-                  </button>
-                  <p className="config-note">
-                    Po połączeniu grę i warianty wybiera gospodarz. Salonik z
-                    czatem jest też dostępny w trakcie gry.
-                  </p>
-                  {onOpenManual && (
-                    <div className="start-wifi-manual">
-                      <span>Ręczne kody SDP (awaryjnie):</span>
-                      <button
-                        type="button"
-                        className="text-link"
-                        onClick={() => onOpenManual("tysiac")}
-                      >
-                        Tysiąc
-                      </button>
-                      <button
-                        type="button"
-                        className="text-link"
-                        onClick={() => onOpenManual("pan")}
-                      >
-                        Pan
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
           </>
         )}
       </div>

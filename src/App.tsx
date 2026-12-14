@@ -59,7 +59,7 @@ import {
   type LobbySnapshot,
 } from "./network/lobbySession";
 import MultiWindow from "./components/MultiWindow";
-import { unreadLabel } from "./components/lobbyText";
+import LobbyStatusButton from "./components/LobbyStatusButton";
 import { isValidRoomCode, normalizeRoomCode } from "./network/roomCode";
 import { sanitizeName } from "./utils/names";
 import PanTable, { type PanSnapshot } from "./pan/PanTable";
@@ -306,6 +306,8 @@ export default function App() {
   const [multiSeen, setMultiSeen] = useState(0);
   const [, setPendingGuestId] = useState<string | null>(null);
   const pendingJoinQueueRef = useRef<{ id: string; name: string }[]>([]);
+  // SPEC 15: prośby o wejście gości widoczne w panelu Online (host).
+  const [pendingJoins, setPendingJoins] = useState<{ id: string; name: string }[]>([]);
   const [mpHumanSeats, setMpHumanSeats] = useState<number[]>([0]);
   const [panHumanSeats, setPanHumanSeats] = useState<number[]>([0, 1]);
   const [mpDisconnectToast, setMpDisconnectToast] = useState<string | null>(null);
@@ -821,31 +823,25 @@ export default function App() {
     setStartPageOpen(true);
     setDialog(null);
   }
+  // SPEC 15: prośby o wejście z saloniku trafiają do panelu Online (bez dialogu).
   function presentJoinRequest() {
-    const next = pendingJoinQueueRef.current[0];
-    if (next) {
-      setPendingGuestId(next.id);
-      setPendingJoinName(next.name);
-      setDialog("wifiJoinConfirm");
-    } else {
-      setPendingGuestId(null);
-      setPendingJoinName(null);
-    }
+    setPendingJoins([...pendingJoinQueueRef.current]);
   }
 
-  function resolveJoinRequest(admit: boolean) {
-    const current = pendingJoinQueueRef.current.shift();
-    if (current && lobbyRef.current) {
+  function resolveJoinRequest(admit: boolean, guestId?: string) {
+    const queue = pendingJoinQueueRef.current;
+    const index = guestId
+      ? queue.findIndex((entry) => entry.id === guestId)
+      : 0;
+    if (index < 0) return;
+    const [current] = queue.splice(index, 1);
+    if (lobbyRef.current) {
       if (admit) lobbyRef.current.admitGuest(current.id);
       else lobbyRef.current.rejectGuest(current.id);
-    } else if (current) {
-      pendingJoinQueueRef.current.unshift(current);
+    } else {
+      queue.splice(index, 0, current);
     }
-    if (pendingJoinQueueRef.current.length > 0) presentJoinRequest();
-    else {
-      setPendingGuestId(null);
-      setPendingJoinName(null);
-    }
+    setPendingJoins([...queue]);
   }
 
   /** Kończy salonik i wraca na stronę startową z komunikatem. */
@@ -864,6 +860,10 @@ export default function App() {
     setPendingGuestId(null);
     setPendingJoinName(null);
     pendingJoinQueueRef.current = [];
+    setPendingJoins([]);
+    setPendingGame(null);
+    setPanMode(null);
+    setPanInProgress(false);
     setGameStarted(false);
     setStartPageOpen(true);
     setDialog(null);
@@ -952,13 +952,9 @@ export default function App() {
         if (snapshot.error) setStartNotice(snapshot.error);
       },
       onJoinRequest: (guestId, guestName) => {
-        // Kilku gości może zapukać naraz — pokazujemy po jednym (kolejka).
+        // Kilku gości może zapukać naraz — wszyscy czekają w panelu Online.
         pendingJoinQueueRef.current.push({ id: guestId, name: guestName });
-        if (pendingJoinQueueRef.current.length === 1) {
-          setPendingGuestId(guestId);
-          setPendingJoinName(guestName);
-          setDialog("wifiJoinConfirm");
-        }
+        presentJoinRequest();
       },
       onGameStart: handleLobbyGameStart,
       onGameState: handleLobbyGameState,
@@ -976,7 +972,8 @@ export default function App() {
     });
     lobbyRef.current = session;
     setLobby(session.getSnapshot());
-    setMultiOpen(true);
+    // Panel Online pokazuje salonik; okno multi otwiera przycisk statusu.
+    setMultiOpen(false);
     setDialog(null);
   }
 
@@ -1038,6 +1035,30 @@ export default function App() {
 
     /** Start z panelu: tworzy partię z wybranych miejsc i rozgrywa wideo. */
     function startWithConfig(id: GameId, config: GameConfig) {
+      // SPEC 15: host w saloniku wybiera grę i warianty w „Nowej grze",
+      // a start idzie przez salonik (miejsca = połączeni gracze + AI).
+      const currentLobby = lobbyRef.current?.getSnapshot();
+      if (currentLobby && currentLobby.isHost) {
+        const pickedLevel =
+          config.seats.find((seat) => seat.mode === "ai")?.difficulty ??
+          config.seats[0]?.difficulty ??
+          settings.difficulty;
+        const level: AIDifficulty =
+          pickedLevel === "random" ? "hard" : pickedLevel;
+        setSettings((previous) => ({
+          ...previous,
+          difficulty: level,
+          lastGame: id,
+        }));
+        setPendingGame(null);
+        lobbyRef.current?.selectGame({
+          gameId: id,
+          aiLevel: level,
+          playerCount: id === "pan" ? 4 : 3,
+        });
+        lobbyRef.current?.startGame();
+        return;
+      }
       if (id === "pan") {
         const human = config.seats[0];
         const ai = config.seats.slice(1);
@@ -1800,7 +1821,7 @@ export default function App() {
             notice={startNotice}
             roundInProgress={roundInProgress}
             switchBlocked={
-                          isMultiplayer || panMode !== null || lobby !== null
+                          isMultiplayer || panMode !== null
                         }
                         difficulty={settings.difficulty}
                         settings={settings}
@@ -1813,19 +1834,21 @@ export default function App() {
                         onOpenManual={(id) => openWifiFromMenu(id, "host")}
                         onOpenAppearance={() => setDialog("appearance")}
                         onStay={() => setStartPageOpen(false)}
-                        multi={
-                          lobby
-                            ? {
-                                connected:
-                                  lobby.status === "connected" ||
-                                  lobby.status === "playing",
-                                unread: multiOpen
-                                  ? 0
-                                  : Math.max(0, lobby.chat.length - multiSeen),
-                                onOpen: openMulti,
-                              }
-                            : null
-                        }
+                        multi={{
+                          snapshot: lobby,
+                          unread: multiOpen
+                            ? 0
+                            : Math.max(
+                                0,
+                                (lobby?.chat.length ?? 0) - multiSeen,
+                              ),
+                          pendingJoins,
+                          onOpen: openMulti,
+                          onLeave: leaveLobby,
+                          onSendChat: sendLobbyChat,
+                          onResolveJoin: (guestId, admit) =>
+                            resolveJoinRequest(admit, guestId),
+                        }}
                       />
         ) : (
         <>
@@ -1843,28 +1866,16 @@ export default function App() {
                     R{String(currentGame === "pan" ? panRound : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
-                    {lobby && (
-                      <button
-                        type="button"
-                        className={`icon-button multi-topbar-btn${
-                          !startPageOpen ? " is-pill" : ""
-                        }`}
-                        aria-label={`Salonik${
-                          lobby.chat.length - multiSeen > 0
-                            ? `, ${unreadLabel(lobby.chat.length - multiSeen)}`
-                            : ""
-                        }`}
-                        onClick={openMulti}
-                      >
-                        <Wifi size={18} />
-                        {!startPageOpen && <span className="multi-topbar-label">Salonik</span>}
-                        {!multiOpen && lobby.chat.length - multiSeen > 0 && (
-                          <span className="multi-topbar-count">
-                            {lobby.chat.length - multiSeen}
-                          </span>
-                        )}
-                      </button>
-                    )}
+                    <LobbyStatusButton
+                      snapshot={lobby}
+                      unread={
+                        multiOpen
+                          ? 0
+                          : Math.max(0, (lobby?.chat.length ?? 0) - multiSeen)
+                      }
+                      onClick={openMulti}
+                      className="icon-button multi-topbar-btn"
+                    />
                     <button
                       ref={infoTriggerRef}
                       type="button"

@@ -5661,7 +5661,7 @@ body {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-control);
-  border-radius: 15px;
+  border-radius: 12px;
   background: var(--bg-panel);
   box-shadow: 0 25px 100px var(--shadow-modal);
   overflow: hidden;
@@ -5949,7 +5949,7 @@ body {
     left: 0;
     right: 0;
     bottom: 0;
-    border-radius: 15px 15px 0 0;
+    border-radius: 12px 12px 0 0;
     max-height: 42dvh;
   }
   /* W grze liczy się czat: pole imienia i kod pokoju są tylko w saloniku. */

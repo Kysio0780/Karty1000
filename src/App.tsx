@@ -966,6 +966,9 @@ export default function App() {
           endLobbySession("Połączenie z gospodarzem zakończone. Wracasz do menu.");
         }
       },
+      onDeclined: (reason) => {
+        if (!lobbyLeavingRef.current) endLobbySession(reason);
+      },
       onError: (message) => {
         if (!lobbyLeavingRef.current) setStartNotice(message);
       },
@@ -1779,6 +1782,7 @@ export default function App() {
           <MultiWindow
             snapshot={lobby}
             open={multiOpen}
+            inGame={!startPageOpen}
             onClose={() => setMultiOpen(false)}
             onSendChat={sendLobbyChat}
             onRename={renameInLobby}
@@ -1841,13 +1845,22 @@ export default function App() {
                     {lobby && (
                       <button
                         type="button"
-                        className="icon-button multi-topbar-btn"
-                        aria-label={`Salonik${lobby.chat.length - multiSeen > 0 ? ", nowe wiadomości" : ""}`}
+                        className={`icon-button multi-topbar-btn${
+                          !startPageOpen ? " is-pill" : ""
+                        }`}
+                        aria-label={`Salonik${
+                          lobby.chat.length - multiSeen > 0
+                            ? `, ${lobby.chat.length - multiSeen} nowych wiadomości`
+                            : ""
+                        }`}
                         onClick={openMulti}
                       >
                         <Wifi size={18} />
+                        {!startPageOpen && <span className="multi-topbar-label">Salonik</span>}
                         {!multiOpen && lobby.chat.length - multiSeen > 0 && (
-                          <span className="multi-topbar-dot" />
+                          <span className="multi-topbar-count">
+                            {lobby.chat.length - multiSeen}
+                          </span>
                         )}
                       </button>
                     )}

@@ -86,6 +86,8 @@ export interface LobbySessionConfig {
   onGameState?: (gameId: LobbyGameId, state: GameState | PanGameState) => void;
   /** Gość: host wyszedł albo pokój się zamknął. */
   onHostLeft?: () => void;
+  /** Gość: gospodarz odmówił wejścia — powód do pokazania graczowi. */
+  onDeclined?: (reason: string) => void;
   onError?: (message: string) => void;
   onRoomReady?: (code: string) => void;
 }
@@ -526,7 +528,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         error = reason;
         push();
         config.onError?.(reason);
-        config.onHostLeft?.();
+        // Odmowa ma własny powód (odrzucenie, pełny stół, gra w toku) — nie
+        // udajemy zwykłego rozłączenia, bo gracz nie wie wtedy, co się stało.
+        config.onDeclined?.(reason);
         return;
       }
       default:
@@ -571,6 +575,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           hub?.send({ type: "hello", playerName: selfName });
         },
         onData: handleGuestData,
+        onRoomFull: () => {
+          const reason = "Stół pełny — brak wolnych miejsc. Spróbuj później.";
+          status = "disconnected";
+          error = reason;
+          push();
+          config.onError?.(reason);
+          config.onDeclined?.(reason);
+        },
         onClose: () => {
           if (destroyed) return;
           status = "disconnected";
@@ -676,18 +688,25 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     selectGame(next: LobbyGameConfig) {
       if (!isHost || destroyed || started) return;
       if (!isGameConfig(next)) return;
+      // SPEC K9: limit egzekwujemy przy wyborze gry, nie tylko blokadą przycisku.
+      // Tysiąc = host + 2 gości, więc nadmiarowy (ostatnio przyjęty) gość
+      // dostaje jasny powód i wraca do menu; Pan zostaje na host + 3.
       const wanted = next.gameId === "tysiac" ? 2 : 3;
-      if (guests.size > wanted) {
-        error =
-          next.gameId === "tysiac"
-            ? "Tysiąc ma 3 miejsca — przy 3 gościach wybierz Pana albo poproś gościa o wyjście."
-            : "Zbyt wielu gości dla tego stołu.";
-        push();
-        return;
+      const list = [...guests.values()];
+      if (list.length > wanted) {
+        for (const guest of list.slice(wanted)) {
+          hub?.sendTo(guest.id, {
+            type: "join-declined",
+            reason: `Tysiąc: host + maks. 2 gości. ${guest.name}, brak miejsca przy tym stole.`,
+          });
+          guests.delete(guest.id);
+          const idToClose = guest.id;
+          window.setTimeout(() => hub?.closeGuest(idToClose), 400);
+          system(`${guest.name} opuścił salonik — Tysiąc ma 3 miejsca.`);
+        }
       }
       error = "";
-      const list = [...guests.values()];
-      list.forEach((guest, index) => {
+      [...guests.values()].forEach((guest, index) => {
         guest.seat = index + 1;
       });
       pendingGame = { ...next, playerCount: next.gameId === "tysiac" ? 3 : 4 };

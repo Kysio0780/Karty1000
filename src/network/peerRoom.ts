@@ -233,6 +233,8 @@ export interface RoomHubHandlers {
   onOpen?: () => void;
   onData?: (data: unknown) => void;
   onClose?: () => void;
+  /** Gość: stół był pełny (odmowa na poziomie połączenia). */
+  onRoomFull?: () => void;
   onError: (message: string) => void;
 }
 
@@ -385,7 +387,8 @@ export function joinHostRoomHub(
         if (destroyed) return;
         if (isRoomFullMessage(data)) {
           destroyed = true;
-          handlers.onError("Stół pełny — brak wolnych miejsc. Spróbuj później.");
+          if (handlers.onRoomFull) handlers.onRoomFull();
+          else handlers.onError("Stół pełny — brak wolnych miejsc. Spróbuj później.");
           wiring?.stop();
           peer.destroy();
           return;

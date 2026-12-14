@@ -35,6 +35,7 @@ function seatLabel(seat: number): string {
 export default function MultiWindow({
   snapshot,
   open,
+  inGame,
   onClose,
   onSendChat,
   onRename,
@@ -44,6 +45,8 @@ export default function MultiWindow({
 }: {
   snapshot: LobbySnapshot;
   open: boolean;
+  /** W trakcie gry: na telefonie okno jest arkuszem nad stołem z tłem do zamknięcia. */
+  inGame?: boolean;
   onClose: () => void;
   onSendChat: (text: string) => void;
   onRename: (name: string) => void;
@@ -59,8 +62,11 @@ export default function MultiWindow({
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const guests = snapshot.players.filter((player) => player.role === "guest");
+  // Tysiąc: host + 2 gości. Nadmiarowy gość (ostatnio przyjęty) wypada.
   const tooManyGuests = guests.length > 2;
+  const excessGuest = tooManyGuests ? guests[guests.length - 1]?.name : null;
 
   useEffect(() => {
     setName(snapshot.selfName);
@@ -85,6 +91,12 @@ export default function MultiWindow({
     if (node) node.scrollTop = node.scrollHeight;
   }, [snapshot.chat.length, open]);
 
+  // Po otwarciu pokaż dół panelu: pole czatu ma być widoczne bez przewijania.
+  useEffect(() => {
+    const node = bodyRef.current;
+    if (node && open) node.scrollTop = node.scrollHeight;
+  }, [open]);
+
   if (!open) return null;
 
   function commitName() {
@@ -108,7 +120,18 @@ export default function MultiWindow({
   }
 
   return (
-    <section className="multi-window" aria-label="Okno multi">
+    <>
+      {inGame && (
+        <div
+          className="multi-backdrop"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
+    <section
+      className={`multi-window ${inGame ? "is-in-game" : ""}`}
+      aria-label="Okno multi"
+    >
       <header className="multi-window-head">
         <span className="multi-window-title">
           {snapshot.status === "connected" || snapshot.status === "playing" ? (
@@ -131,8 +154,8 @@ export default function MultiWindow({
         </button>
       </header>
 
-      <div className="multi-window-body">
-        <label className="multi-field">
+      <div className="multi-window-body" ref={bodyRef}>
+        <label className="multi-field multi-name-field">
           <span>Imię</span>
           <input
             type="text"
@@ -215,10 +238,9 @@ export default function MultiWindow({
                   snapshot.gameConfig?.gameId === "tysiac" ? "is-active" : ""
                 }`}
                 onClick={() => selectGame("tysiac")}
-                disabled={tooManyGuests}
                 title={
                   tooManyGuests
-                    ? "Tysiąc ma 3 miejsca: host + 2 gości."
+                    ? `Tysiąc: host + maks. 2 gości — ${excessGuest ?? "ostatni gość"} opuści salonik.`
                     : undefined
                 }
               >
@@ -227,7 +249,10 @@ export default function MultiWindow({
             </div>
             {tooManyGuests && (
               <p className="multi-note">
-                Tysiąc ma 3 miejsca — przy 3 gościach wybierz Pana.
+                Tysiąc: host + maks. 2 gości. Po wybraniu Tysiąca
+                {" "}
+                <strong>{excessGuest ?? "ostatni gość"}</strong> opuści salonik
+                z komunikatem o braku miejsca (Pan zostaje host + 3 gości).
               </p>
             )}
             <label className="multi-field">
@@ -319,5 +344,6 @@ export default function MultiWindow({
         </button>
       </footer>
     </section>
+    </>
   );
 }

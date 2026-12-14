@@ -1,0 +1,832 @@
+/**
+ * Sesja wieloosobowa „salonik → gra” (SPEC 14 wersja 2).
+ *
+ * Jedno połączenie PeerJS (kod pokoju) obsługuje całą sesję: krok 1 (hello),
+ * krok 2 (lobby z czatem), krok 3 (host wybiera grę i warianty), krok 4 (start).
+ * Host jest jedynym źródłem prawdy gry i rozsyła stan filtrowany per miejsce.
+ *
+ * Host + maks. 3 gości. Pan: 4 miejsca (host + 3 gości), Tysiąc: 3 miejsca
+ * (host + 2 gości). Nadmiarowy gość dostaje odmowę.
+ */
+import {
+  chooseAIAction,
+  createGame,
+  filterStateForClient,
+  gameReducer,
+  isGameState,
+  type AIDifficulty,
+  type Card,
+  type GameAction,
+  type GameState,
+} from "../game";
+import {
+  choosePanAIAction,
+  createPanGame,
+  panReducer,
+  type PanAction,
+  type PanGameState,
+} from "../pan/pan";
+import { isPanGameState } from "../pan/storage";
+import { sanitizeName } from "../utils/names";
+import {
+  createHostRoomHub,
+  joinHostRoomHub,
+  type RoomHub,
+} from "./peerRoom";
+
+export type LobbyGameId = "tysiac" | "pan";
+export type LobbyStatus = "connecting" | "connected" | "disconnected" | "playing";
+
+export interface LobbyPlayer {
+  id: string;
+  name: string;
+  role: "host" | "guest";
+  /** Miejsce przy stole; -1 = jeszcze nieprzypisane (lobby). */
+  seat: number;
+  connected: boolean;
+}
+
+export interface LobbyChatEntry {
+  id: string;
+  kind: "chat" | "system";
+  from?: string;
+  text: string;
+  at: number;
+}
+
+export interface LobbyGameConfig {
+  gameId: LobbyGameId;
+  aiLevel: AIDifficulty;
+  playerCount: number;
+}
+
+export interface LobbySnapshot {
+  isHost: boolean;
+  code: string;
+  selfName: string;
+  selfId: string;
+  selfSeat: number;
+  status: LobbyStatus;
+  players: LobbyPlayer[];
+  chat: LobbyChatEntry[];
+  gameConfig: LobbyGameConfig | null;
+  started: boolean;
+  error: string;
+}
+
+export interface LobbySessionConfig {
+  isHost: boolean;
+  playerName: string;
+  roomCode?: string;
+  random: () => number;
+  speed: () => "slow" | "normal" | "fast";
+  onSnapshot: (snapshot: LobbySnapshot) => void;
+  onJoinRequest?: (guestId: string, name: string) => void;
+  onGameStart?: (gameId: LobbyGameId, state: GameState | PanGameState) => void;
+  onGameState?: (gameId: LobbyGameId, state: GameState | PanGameState) => void;
+  /** Gość: host wyszedł albo pokój się zamknął. */
+  onHostLeft?: () => void;
+  onError?: (message: string) => void;
+  onRoomReady?: (code: string) => void;
+}
+
+type LobbyMessage =
+  | { type: "hello"; playerName: string; gameId?: string }
+  | { type: "players"; players: LobbyPlayer[]; you?: string }
+  | { type: "admit" }
+  | { type: "chat"; id: string; from?: string; text: string; at: number }
+  | { type: "system"; id: string; text: string; at: number }
+  | { type: "game-select"; config: LobbyGameConfig }
+  | { type: "game-start"; gameId: LobbyGameId; state: GameState | PanGameState; seat?: number }
+  | { type: "state-update"; gameId: LobbyGameId; state: GameState | PanGameState }
+  | { type: "action"; action: GameAction }
+  | { type: "pan-action"; action: PanAction }
+  | { type: "rename"; name: string }
+  | { type: "join-declined"; reason?: string };
+
+const MAX_GUESTS = 3;
+const MAX_CHAT = 200;
+const speedDelay = { slow: 1700, normal: 950, fast: 320 };
+
+interface GuestRecord {
+  id: string;
+  name: string;
+  seat: number;
+  connected: boolean;
+}
+
+export interface LobbySession {
+  readonly isHost: boolean;
+  getSnapshot: () => LobbySnapshot;
+  admitGuest: (guestId: string) => void;
+  rejectGuest: (guestId: string) => void;
+  rename: (name: string) => void;
+  sendChat: (text: string) => void;
+  selectGame: (config: LobbyGameConfig) => void;
+  startGame: () => void;
+  sendGameAction: (action: GameAction) => void;
+  sendPanAction: (action: PanAction) => void;
+  destroy: () => void;
+}
+
+export function createLobbySession(config: LobbySessionConfig): LobbySession {
+  const isHost = config.isHost;
+  let destroyed = false;
+  let status: LobbyStatus = "connecting";
+  let code = config.roomCode ?? "";
+  let selfName = sanitizeName(config.playerName, isHost ? "Gospodarz" : "Gość");
+  let selfSeat = 0;
+  let selfId = isHost ? "host" : "";
+  let pendingGame: LobbyGameConfig | null = null;
+  let started = false;
+  let error = "";
+  let tysiac: GameState | null = null;
+  let pan: PanGameState | null = null;
+  let timer: number | null = null;
+
+  const guests = new Map<string, GuestRecord>();
+  const pending = new Map<string, string>();
+  const chat: LobbyChatEntry[] = [];
+  const seenChat = new Set<string>();
+  let chatCounter = 0;
+  let hub: RoomHub | null = null;
+
+  function nextChatId(): string {
+    chatCounter += 1;
+    return `m${Date.now().toString(36)}-${chatCounter}`;
+  }
+
+  function players(): LobbyPlayer[] {
+    if (isHost) {
+      return [
+        {
+          id: "host",
+          name: selfName,
+          role: "host",
+          seat: selfSeat,
+          connected: true,
+        },
+        ...[...guests.values()].map((guest) => ({
+          id: guest.id,
+          name: guest.name,
+          role: "guest" as const,
+          seat: guest.seat,
+          connected: guest.connected,
+        })),
+      ];
+    }
+    return guestPlayers;
+  }
+
+  /** Lista graczy widziana przez gościa (przysyłana przez hosta). */
+  let guestPlayers: LobbyPlayer[] = [];
+
+  function snapshot(): LobbySnapshot {
+    return {
+      isHost,
+      code,
+      selfName,
+      selfId,
+      selfSeat,
+      status,
+      players: players(),
+      chat: [...chat],
+      gameConfig: pendingGame,
+      started,
+      error,
+    };
+  }
+
+  function push() {
+    if (!destroyed) config.onSnapshot(snapshot());
+  }
+
+  function appendChat(entry: LobbyChatEntry) {
+    if (seenChat.has(entry.id)) return;
+    seenChat.add(entry.id);
+    chat.push(entry);
+    while (chat.length > MAX_CHAT) chat.shift();
+  }
+
+  function system(text: string) {
+    const entry: LobbyChatEntry = {
+      id: nextChatId(),
+      kind: "system",
+      text,
+      at: Date.now(),
+    };
+    appendChat(entry);
+    if (isHost) {
+      hub?.send({ type: "system", id: entry.id, text: entry.text, at: entry.at });
+    }
+    push();
+  }
+
+  function broadcastPlayers() {
+    if (!isHost) return;
+    const list = players();
+    for (const guest of guests.values()) {
+      hub?.sendTo(guest.id, { type: "players", players: list, you: guest.id });
+    }
+    push();
+  }
+
+  function sendToGuests(message: LobbyMessage, exceptId?: string) {
+    for (const guest of guests.values()) {
+      if (guest.id === exceptId) continue;
+      hub?.sendTo(guest.id, message);
+    }
+  }
+
+  function humanSeats(): Set<number> {
+    const seats = new Set<number>([0]);
+    for (const guest of guests.values()) {
+      if (guest.seat >= 0 && guest.connected) seats.add(guest.seat);
+    }
+    return seats;
+  }
+
+  function aiLevelForSeat(seat: number): AIDifficulty {
+    if (tysiac?.aiLevels?.[seat]) return tysiac.aiLevels[seat] as AIDifficulty;
+    if (pan?.aiLevels?.[Math.max(0, seat - 1)]) {
+      return pan.aiLevels[Math.max(0, seat - 1)] as AIDifficulty;
+    }
+    return pendingGame?.aiLevel ?? "hard";
+  }
+
+  function clearTimer() {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+  }
+
+  function delayFor(kind: "talon" | "normal"): number {
+    const base = kind === "talon" ? 1400 : 950;
+    return Math.max(base, speedDelay[config.speed()]);
+  }
+
+  function broadcastTysiac() {
+    if (!tysiac) return;
+    for (const guest of guests.values()) {
+      if (guest.seat < 0 || guest.seat > 2 || !guest.connected) continue;
+      hub?.sendTo(guest.id, {
+        type: "state-update",
+        gameId: "tysiac",
+        state: filterStateForClient(tysiac, guest.seat),
+      });
+    }
+    config.onGameState?.("tysiac", tysiac);
+    push();
+  }
+
+  function broadcastPan() {
+    if (!pan) return;
+    for (const guest of guests.values()) {
+      if (guest.seat < 0 || guest.seat >= pan.playerCount || !guest.connected) {
+        continue;
+      }
+      hub?.sendTo(guest.id, {
+        type: "state-update",
+        gameId: "pan",
+        state: filterPanForSeat(pan, guest.seat),
+      });
+    }
+    config.onGameState?.("pan", pan);
+    push();
+  }
+
+  /** Host: AI gra po kolei + automatyczne zebranie lewy w Tysiącu. */
+  function scheduleTysiac() {
+    clearTimer();
+    if (!isHost || !tysiac || !started) return;
+    if (tysiac.phase === "trickEnd") {
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (!tysiac || destroyed) return;
+        tysiac = gameReducer(tysiac, { type: "COLLECT" } as GameAction);
+        broadcastTysiac();
+        scheduleTysiac();
+      }, Math.max(900, delayFor("normal")));
+      return;
+    }
+    if (tysiac.phase === "roundEnd" || tysiac.phase === "gameOver") return;
+    const turn = tysiac.turn;
+    if (humanSeats().has(turn)) return;
+    const action = chooseAIAction(tysiac, {
+      level: aiLevelForSeat(turn),
+      random: config.random,
+    });
+    if (!action) return;
+    timer = window.setTimeout(() => {
+      timer = null;
+      if (!tysiac || destroyed) return;
+      tysiac = gameReducer(tysiac, action);
+      broadcastTysiac();
+      scheduleTysiac();
+    }, delayFor(tysiac.phase === "talon" ? "talon" : "normal"));
+  }
+
+  function schedulePan() {
+    clearTimer();
+    if (!isHost || !pan || !started) return;
+    if (pan.phase !== "playing") return;
+    const seat = pan.turn;
+    if (humanSeats().has(seat)) return;
+    const action = choosePanAIAction(pan, seat, aiLevelForSeat(seat));
+    if (!action) return;
+    timer = window.setTimeout(() => {
+      timer = null;
+      if (!pan || destroyed) return;
+      pan = panReducer(pan, action);
+      broadcastPan();
+      schedulePan();
+    }, Math.max(650, delayFor("normal")));
+  }
+
+  function applyTysiac(action: GameAction) {
+    if (!tysiac) return;
+    const next = gameReducer(tysiac, action);
+    if (next === tysiac) return;
+    tysiac = next;
+    broadcastTysiac();
+    scheduleTysiac();
+  }
+
+  function applyPan(action: PanAction) {
+    if (!pan) return;
+    const next = panReducer(pan, action);
+    if (next === pan) return;
+    pan = next;
+    broadcastPan();
+    schedulePan();
+  }
+
+  function ownsTysiac(action: GameAction, seat: number): boolean {
+    if (action.type === "NEXT_ROUND" || action.type === "COLLECT") return true;
+    const player = (action as { player?: unknown }).player;
+    return Number.isInteger(player) && player === seat;
+  }
+
+  function ownsPan(action: PanAction, seat: number): boolean {
+    if (action.type === "NEXT_ROUND") return true;
+    return Number.isInteger(action.player) && action.player === seat;
+  }
+
+
+  function handleHostData(guestId: string, raw: unknown) {
+    const message = parseMessage(raw);
+    if (!message) return;
+    switch (message.type) {
+      case "hello": {
+        if (guests.has(guestId)) return;
+        if (started) {
+          hub?.sendTo(guestId, {
+            type: "join-declined",
+            reason: "Gra już się rozpoczęła — dołączysz po jej zakończeniu.",
+          });
+          window.setTimeout(() => hub?.closeGuest(guestId), 300);
+          return;
+        }
+        if (guests.size + pending.size >= MAX_GUESTS) {
+          hub?.sendTo(guestId, {
+            type: "join-declined",
+            reason: "Stół pełny — brak wolnych miejsc.",
+          });
+          window.setTimeout(() => hub?.closeGuest(guestId), 300);
+          return;
+        }
+        const name = sanitizeName(message.playerName, "Gość");
+        pending.set(guestId, name);
+        config.onJoinRequest?.(guestId, name);
+        return;
+      }
+      case "chat": {
+        const guest = guests.get(guestId);
+        if (!guest) return;
+        const text = message.text.trim().slice(0, 300);
+        if (!text) return;
+        const entry: LobbyChatEntry = {
+          id: message.id,
+          kind: "chat",
+          from: guest.name,
+          text,
+          at: message.at,
+        };
+        appendChat(entry);
+        sendToGuests(
+          { type: "chat", id: entry.id, from: guest.name, text, at: entry.at },
+          guestId,
+        );
+        push();
+        return;
+      }
+      case "rename": {
+        const guest = guests.get(guestId);
+        if (!guest) return;
+        guest.name = sanitizeName(message.name, guest.name);
+        broadcastPlayers();
+        return;
+      }
+      case "action": {
+        const guest = guests.get(guestId);
+        if (!guest || !tysiac || guest.seat < 0) return;
+        if (!ownsTysiac(message.action, guest.seat)) return;
+        applyTysiac(message.action);
+        return;
+      }
+      case "pan-action": {
+        const guest = guests.get(guestId);
+        if (!guest || !pan || guest.seat < 0) return;
+        if (!ownsPan(message.action, guest.seat)) return;
+        applyPan(message.action);
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  function handleGuestData(raw: unknown) {
+    const message = parseMessage(raw);
+    if (!message) return;
+    switch (message.type) {
+      case "players": {
+        if (!Array.isArray(message.players)) return;
+        guestPlayers = message.players.filter(
+          (player) =>
+            player &&
+            typeof player.id === "string" &&
+            typeof player.name === "string",
+        );
+        if (typeof message.you === "string" && message.you) selfId = message.you;
+        const mine = guestPlayers.find((player) => player.id === selfId);
+        if (mine) {
+          selfSeat = mine.seat;
+          selfName = mine.name;
+        }
+        if (status === "connecting") status = "connected";
+        push();
+        return;
+      }
+      case "chat": {
+        if (!message.id || typeof message.text !== "string") return;
+        appendChat({
+          id: message.id,
+          kind: "chat",
+          from: typeof message.from === "string" ? message.from : undefined,
+          text: message.text,
+          at: typeof message.at === "number" ? message.at : Date.now(),
+        });
+        push();
+        return;
+      }
+      case "system": {
+        if (!message.id || typeof message.text !== "string") return;
+        appendChat({
+          id: message.id,
+          kind: "system",
+          text: message.text,
+          at: typeof message.at === "number" ? message.at : Date.now(),
+        });
+        push();
+        return;
+      }
+      case "game-select": {
+        if (!isGameConfig(message.config)) return;
+        pendingGame = message.config;
+        push();
+        return;
+      }
+      case "game-start": {
+        if (message.gameId !== "tysiac" && message.gameId !== "pan") return;
+        if (message.gameId === "tysiac" && !isGameState(message.state)) return;
+        if (message.gameId === "pan" && !isPanGameState(message.state)) return;
+        if (typeof message.seat === "number" && message.seat >= 0) {
+          selfSeat = message.seat;
+        }
+        started = true;
+        status = "playing";
+        push();
+        config.onGameStart?.(message.gameId, message.state);
+        return;
+      }
+      case "state-update": {
+        if (message.gameId === "tysiac" && !isGameState(message.state)) return;
+        if (message.gameId === "pan" && !isPanGameState(message.state)) return;
+        config.onGameState?.(message.gameId, message.state);
+        return;
+      }
+      case "join-declined": {
+        const reason =
+          typeof message.reason === "string" && message.reason
+            ? message.reason
+            : "Gospodarz nie wpuścił Cię do stołu.";
+        status = "disconnected";
+        error = reason;
+        push();
+        config.onError?.(reason);
+        config.onHostLeft?.();
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  const handlers = isHost
+    ? {
+        onReady: (roomCode: string) => {
+          code = roomCode;
+          status = "connected";
+          config.onRoomReady?.(roomCode);
+          push();
+        },
+        onGuestData: handleHostData,
+        onGuestClose: (guestId: string) => {
+          pending.delete(guestId);
+          const guest = guests.get(guestId);
+          if (!guest) return;
+          const seat = guest.seat;
+          guests.delete(guestId);
+          if (started) {
+            // Gra toczy się dalej: miejsce przechodzi pod AI, reszta gra.
+            system(`${guest.name} rozłączył się — jego miejsce przejmuje AI.`);
+            if (tysiac) scheduleTysiac();
+            else if (pan) schedulePan();
+          } else {
+            system(`${guest.name} opuścił salonik.`);
+          }
+          void seat;
+          broadcastPlayers();
+        },
+        onError: (message: string) => {
+          error = message;
+          config.onError?.(message);
+          push();
+        },
+      }
+    : {
+        onGuestOpen: () => {
+          hub?.send({ type: "hello", playerName: selfName });
+        },
+        onData: handleGuestData,
+        onClose: () => {
+          if (destroyed) return;
+          status = "disconnected";
+          push();
+          config.onHostLeft?.();
+        },
+        onError: (message: string) => {
+          status = "disconnected";
+          error = message;
+          config.onError?.(message);
+          push();
+        },
+      };
+
+  hub = isHost
+    ? createHostRoomHub(
+        handlers,
+        config.random,
+        3,
+        MAX_GUESTS,
+        config.roomCode,
+      )
+    : joinHostRoomHub(config.roomCode ?? "", handlers);
+
+  code = hub.code;
+  push();
+
+  return {
+    isHost,
+    getSnapshot: snapshot,
+    admitGuest(guestId: string) {
+      if (!isHost || destroyed) return;
+      const name = pending.get(guestId);
+      if (name === undefined) return;
+      pending.delete(guestId);
+      if (guests.size >= MAX_GUESTS) {
+        hub?.sendTo(guestId, {
+          type: "join-declined",
+          reason: "Stół pełny — brak wolnych miejsc.",
+        });
+        return;
+      }
+      guests.set(guestId, {
+        id: guestId,
+        name,
+        seat: -1,
+        connected: true,
+      });
+      if (status === "connecting") status = "connected";
+      system(`${name} dołączył do saloniku.`);
+      broadcastPlayers();
+    },
+    rejectGuest(guestId: string) {
+      if (!isHost || destroyed) return;
+      pending.delete(guestId);
+      hub?.sendTo(guestId, {
+        type: "join-declined",
+        reason: "Gospodarz nie wpuścił Cię do stołu.",
+      });
+      window.setTimeout(() => hub?.closeGuest(guestId), 400);
+    },
+    rename(name: string) {
+      if (destroyed) return;
+      selfName = sanitizeName(name, selfName);
+      if (isHost) {
+        broadcastPlayers();
+      } else {
+        hub?.send({ type: "rename", name: selfName });
+        push();
+      }
+    },
+    sendChat(text: string) {
+      if (destroyed) return;
+      const value = text.trim().slice(0, 300);
+      if (!value) return;
+      const entry: LobbyChatEntry = {
+        id: nextChatId(),
+        kind: "chat",
+        from: selfName,
+        text: value,
+        at: Date.now(),
+      };
+      appendChat(entry);
+      if (isHost) {
+        hub?.send({
+          type: "chat",
+          id: entry.id,
+          from: selfName,
+          text: value,
+          at: entry.at,
+        });
+      } else {
+        hub?.send({
+          type: "chat",
+          id: entry.id,
+          from: selfName,
+          text: value,
+          at: entry.at,
+        });
+      }
+      push();
+    },
+    selectGame(next: LobbyGameConfig) {
+      if (!isHost || destroyed || started) return;
+      if (!isGameConfig(next)) return;
+      const wanted = next.gameId === "tysiac" ? 2 : 3;
+      if (guests.size > wanted) {
+        error =
+          next.gameId === "tysiac"
+            ? "Tysiąc ma 3 miejsca — przy 3 gościach wybierz Pana albo poproś gościa o wyjście."
+            : "Zbyt wielu gości dla tego stołu.";
+        push();
+        return;
+      }
+      error = "";
+      const list = [...guests.values()];
+      list.forEach((guest, index) => {
+        guest.seat = index + 1;
+      });
+      pendingGame = { ...next, playerCount: next.gameId === "tysiac" ? 3 : 4 };
+      broadcastPlayers();
+      hub?.send({ type: "game-select", config: pendingGame });
+      const label = pendingGame.gameId === "pan" ? "Pan" : "Tysiąc";
+      system(`Host wybrał grę: ${label}.`);
+      push();
+    },
+    startGame() {
+      if (!isHost || destroyed || started || !pendingGame) return;
+      const gameConfig = pendingGame;
+      const seats = [...guests.values()].filter((guest) => guest.seat >= 0);
+      const guestNames = seats.map((guest) => guest.name);
+      if (gameConfig.gameId === "tysiac") {
+        if (guestNames.length > 2) return;
+        const state = createGame(config.random, selfName, gameConfig.aiLevel);
+        state.playerNames = [
+          selfName,
+          guestNames[0] ?? state.playerNames[1],
+          guestNames[1] ?? state.playerNames[2],
+        ];
+        tysiac = state;
+      } else {
+        if (guestNames.length > 3) return;
+        const levels: AIDifficulty[] = Array.from(
+          { length: 3 },
+          () => gameConfig.aiLevel,
+        );
+        const state = createPanGame(
+          config.random,
+          selfName,
+          gameConfig.aiLevel,
+          4,
+          levels,
+        );
+        state.playerNames = [0, 1, 2, 3].map(
+          (seat) => guestNames[seat - 1] ?? state.playerNames[seat],
+        );
+        pan = state;
+      }
+      started = true;
+      status = "playing";
+      system("Gra się rozpoczyna.");
+      broadcastPlayers();
+      for (const guest of guests.values()) {
+        if (guest.seat < 0) continue;
+        if (tysiac) {
+          hub?.sendTo(guest.id, {
+            type: "game-start",
+            gameId: "tysiac",
+            state: filterStateForClient(tysiac, guest.seat),
+            seat: guest.seat,
+          });
+        } else if (pan) {
+          hub?.sendTo(guest.id, {
+            type: "game-start",
+            gameId: "pan",
+            state: filterPanForSeat(pan, guest.seat),
+            seat: guest.seat,
+          });
+        }
+      }
+      push();
+      if (tysiac) {
+        config.onGameStart?.("tysiac", tysiac);
+        scheduleTysiac();
+      } else if (pan) {
+        config.onGameStart?.("pan", pan);
+        schedulePan();
+      }
+    },
+    sendGameAction(action: GameAction) {
+      if (destroyed) return;
+      if (isHost) {
+        applyTysiac(action);
+      } else {
+        hub?.send({ type: "action", action });
+      }
+    },
+    sendPanAction(action: PanAction) {
+      if (destroyed) return;
+      if (isHost) {
+        applyPan(action);
+      } else {
+        hub?.send({ type: "pan-action", action });
+      }
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      clearTimer();
+      hub?.destroy();
+      hub = null;
+    },
+  };
+}
+
+/** Stan Pana dla jednego miejsca: własna ręka jawna, reszta ukryta. */
+function filterPanForSeat(state: PanGameState, seat: number): PanGameState {
+  const filtered: PanGameState = structuredClone(state);
+  filtered.hands = filtered.hands.map((hand, index) =>
+    index === seat
+      ? hand
+      : hand.map(
+          (_card, cardIndex) =>
+            ({
+              id: `hidden-${index}-${cardIndex}`,
+              suit: "spades",
+              rank: "9",
+              hidden: true,
+            }) as Card,
+        ),
+  );
+  return filtered;
+}
+
+function isGameConfig(value: unknown): value is LobbyGameConfig {
+  if (typeof value !== "object" || value === null) return false;
+  const config = value as Partial<LobbyGameConfig>;
+  return (
+    (config.gameId === "tysiac" || config.gameId === "pan") &&
+    typeof config.playerCount === "number" &&
+    typeof config.aiLevel === "string"
+  );
+}
+
+function parseMessage(raw: unknown): LobbyMessage | null {
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const message = parsed as { type?: unknown };
+  if (typeof message.type !== "string") return null;
+  return parsed as LobbyMessage;
+}
+

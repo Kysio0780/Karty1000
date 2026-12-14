@@ -221,6 +221,209 @@ export function createHostRoom(
   };
 }
 
+/* ── Hub wielo-graczowy (SPEC 14): wiele połączeń gości po jednym kodzie ── */
+
+export interface RoomHubHandlers {
+  /** Host: kod pokoju gotowy. */
+  onReady?: (code: string) => void;
+  /** Host: nowe połączenie otwarte; gość: połączono z hostem. */
+  onGuestOpen?: (guestId: string) => void;
+  onGuestData?: (guestId: string, data: unknown) => void;
+  onGuestClose?: (guestId: string) => void;
+  onOpen?: () => void;
+  onData?: (data: unknown) => void;
+  onClose?: () => void;
+  onError: (message: string) => void;
+}
+
+export interface RoomHub {
+  code: string;
+  isHost: boolean;
+  /** Host: wyślij do jednego gościa; gość: wyślij do hosta. */
+  sendTo: (guestId: string, data: unknown) => void;
+  /** Host: wyślij do wszystkich gości; gość: wyślij do hosta. */
+  send: (data: unknown) => void;
+  /** Host: zamknij połączenie z gościem. */
+  closeGuest: (guestId: string) => void;
+  guestCount: () => number;
+  destroy: () => void;
+}
+
+/** Znacznik odmowy „stół pełny" dla nowego połączenia. */
+const ROOM_FULL_FLAG = "__roomFull";
+
+function isRoomFullMessage(data: unknown): boolean {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as { [ROOM_FULL_FLAG]?: unknown })[ROOM_FULL_FLAG] === true
+  );
+}
+
+/**
+ * Host z wieloma gośćmi. Każde połączenie ma własny puls i własny identyfikator
+ * (`conn.peer`), więc wyjście jednego gościa nie zrywa pozostałych.
+ */
+export function createHostRoomHub(
+  handlers: RoomHubHandlers,
+  random: () => number = Math.random,
+  attemptsLeft = 3,
+  maxGuests = 3,
+  code?: string,
+): RoomHub {
+  const initialCode = code && code.length > 0 ? code : createRoomCode(random);
+  let peer: Peer | null = null;
+  let destroyed = false;
+  const guests = new Map<
+    string,
+    { wiring: ReturnType<typeof wireConnection> }
+  >();
+
+  function open(candidate: string, left: number) {
+    peer = new Peer(peerIdFor(candidate));
+    peer.on("open", () => {
+      if (!destroyed) handlers.onReady?.(candidate);
+    });
+    peer.on("connection", (conn) => {
+      const guestId = conn.peer;
+      // Limit miejsc: nadmiarowy gość dostaje „Stół pełny" i wraca do menu.
+      if (guests.size >= maxGuests) {
+        let notified = false;
+        conn.on("error", () => {
+          /* odmowa jest oczekiwana */
+        });
+        const reject = () => {
+          if (notified) return;
+          notified = true;
+          try {
+            conn.send({ [ROOM_FULL_FLAG]: true });
+          } catch {
+            /* kanał mógł się zamknąć */
+          }
+          window.setTimeout(() => {
+            try {
+              conn.close();
+            } catch {
+              /* już zamknięte */
+            }
+          }, 100);
+        };
+        if (conn.open) reject();
+        else conn.on("open", reject);
+        return;
+      }
+      const current = wireConnection(conn, {
+        onOpen: () => {
+          if (!destroyed) handlers.onGuestOpen?.(guestId);
+        },
+        onData: (data) => {
+          if (!destroyed) handlers.onGuestData?.(guestId, data);
+        },
+        onClose: () => {
+          if (guests.get(guestId)?.wiring === current) guests.delete(guestId);
+          if (!destroyed) handlers.onGuestClose?.(guestId);
+        },
+      });
+      guests.set(guestId, { wiring: current });
+    });
+    peer.on("error", (error) => {
+      if (destroyed) return;
+      if (error.type === "unavailable-id" && left > 1) {
+        peer?.destroy();
+        open(createRoomCode(random), left - 1);
+        return;
+      }
+      handlers.onError(describePeerError(error.type));
+    });
+  }
+
+  open(initialCode, attemptsLeft);
+
+  return {
+    code: initialCode,
+    isHost: true,
+    sendTo(guestId, data) {
+      guests.get(guestId)?.wiring.send(data);
+    },
+    send(data) {
+      for (const guest of guests.values()) guest.wiring.send(data);
+    },
+    closeGuest(guestId) {
+      const guest = guests.get(guestId);
+      if (!guest) return;
+      guest.wiring.stop();
+      guests.delete(guestId);
+    },
+    guestCount: () => guests.size,
+    destroy() {
+      destroyed = true;
+      for (const guest of guests.values()) guest.wiring.stop();
+      guests.clear();
+      peer?.destroy();
+      peer = null;
+    },
+  };
+}
+
+/** Gość w hubie wielo-graczowym: jedno połączenie do hosta. */
+export function joinHostRoomHub(
+  code: string,
+  handlers: RoomHubHandlers,
+): RoomHub {
+  const peer: Peer = new Peer();
+  let wiring: ReturnType<typeof wireConnection> | null = null;
+  let destroyed = false;
+  const normalized = normalizeRoomCode(code);
+
+  peer.on("open", () => {
+    if (destroyed) return;
+    wiring = wireConnection(peer.connect(peerIdFor(normalized), { reliable: true }), {
+      onOpen: () => {
+        if (!destroyed) handlers.onGuestOpen?.("");
+      },
+      onData: (data) => {
+        if (destroyed) return;
+        if (isRoomFullMessage(data)) {
+          destroyed = true;
+          handlers.onError("Stół pełny — brak wolnych miejsc. Spróbuj później.");
+          wiring?.stop();
+          peer.destroy();
+          return;
+        }
+        handlers.onData?.(data);
+      },
+      onClose: () => {
+        if (!destroyed) handlers.onClose?.();
+      },
+    });
+  });
+
+  peer.on("error", (error) => {
+    if (!destroyed) handlers.onError(describePeerError(error.type));
+  });
+
+  return {
+    code: normalized,
+    isHost: false,
+    sendTo(_guestId, data) {
+      wiring?.send(data);
+    },
+    send(data) {
+      wiring?.send(data);
+    },
+    closeGuest() {
+      /* gość nie zarządza innymi połączeniami */
+    },
+    guestCount: () => 1,
+    destroy() {
+      destroyed = true;
+      wiring?.stop();
+      wiring = null;
+      peer.destroy();
+    },
+  };
+}
+
 /** Gość: łączy się z pokojem po kodzie. */
 export function joinHostRoom(code: string, handlers: PeerRoomHandlers): PeerRoom {
   const peer: Peer = new Peer();

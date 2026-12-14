@@ -52,6 +52,13 @@ import {
 } from "./game";
 import { createLoopbackTransport, createWebRtcTransport, isSdpPayload, type Transport, type PlayerId } from "./network/transport";
 import { createPeerTransport } from "./network/peerTransport";
+import {
+  createLobbySession,
+  type LobbyGameConfig,
+  type LobbyGameId,
+  type LobbySnapshot,
+} from "./network/lobbySession";
+import MultiWindow from "./components/MultiWindow";
 import { isValidRoomCode, normalizeRoomCode } from "./network/roomCode";
 import { sanitizeName } from "./utils/names";
 import PanTable, { type PanSnapshot } from "./pan/PanTable";
@@ -190,8 +197,8 @@ export default function App() {
     }),
     [settings.cardBackTheme, settings.cardBackPattern],
   );
-  // ?pokoj=ABC123 — wejście z linku QR: panel Wi-Fi w menu z grą i kodem.
-  // ?pokoj=KOD&gra=pan wybiera Pana; bez parametru gra = Tysiąc.
+  // ?pokoj=ABC123 — wejście z linku/QR: krok 1 z wpisanym kodem.
+  // SPEC 14: parametr gra= jest ignorowany — grę wybiera gospodarz w saloniku.
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -202,14 +209,13 @@ export default function App() {
         setStartNotice("To nie jest kod pokoju.");
         return;
       }
-      const wantedGame: GameId = params.get("gra") === "pan" ? "pan" : "tysiac";
       setJoinCodePrefill(normalized);
       setPanJoinPrefill(normalized);
       setWifiRole("join");
       if (boot.screen === "start") {
-        setWifiEntry({ game: wantedGame, code: normalized });
+        setWifiEntry({ game: "tysiac", code: normalized });
       } else {
-        // W grze: bez przełączania stołu, tylko dialog dołączenia (jak dotąd).
+        // W grze: bez przełączania stołu, tylko dialog dołączenia (fallback SDP).
         setDialog((d) =>
           d === null ? (boot.game === "pan" ? "panWifi" : "multiplayer") : d,
         );
@@ -236,7 +242,7 @@ export default function App() {
   const [panInProgress, setPanInProgress] = useState(false);
   const [panMode, setPanMode] = useState<{
     role: "host" | "guest";
-    localSeat: 0 | 1;
+    localSeat: 0 | 1 | 2 | 3;
     connected: boolean;
     /** Kod pokoju (PeerJS) albo ręczne kody SDP. */
     kind: "peer" | "manual";
@@ -290,7 +296,17 @@ export default function App() {
   const mpRoomRef = useRef(""); // 1, 2, or 3 humans including host
   /** Komunikat „host odrzucił gościa" — przetrzymywany do powrotu na stronę startową. */
   const mpDeclineRef = useRef<string | null>(null);
-  // Disconnect toast notification
+  // SPEC 14: salonik (połączenie → lobby z czatem → wybór gry przez hosta).
+  const lobbyRef = useRef<ReturnType<typeof createLobbySession> | null>(null);
+  const lobbyLeavingRef = useRef(false);
+  const [lobby, setLobby] = useState<LobbySnapshot | null>(null);
+  const [mpViaLobby, setMpViaLobby] = useState(false);
+  const [multiOpen, setMultiOpen] = useState(false);
+  const [multiSeen, setMultiSeen] = useState(0);
+  const [, setPendingGuestId] = useState<string | null>(null);
+  const pendingJoinQueueRef = useRef<{ id: string; name: string }[]>([]);
+  const [mpHumanSeats, setMpHumanSeats] = useState<number[]>([0]);
+  const [panHumanSeats, setPanHumanSeats] = useState<number[]>([0, 1]);
   const [mpDisconnectToast, setMpDisconnectToast] = useState<string | null>(null);
   const [selectedCards, setSelectedCards] = useState<string[]>([]);
   const [bidValue, setBidValue] = useState(game.bid + 10);
@@ -343,6 +359,13 @@ export default function App() {
     // Offline AI loopback runs only for the table that is actually displayed.
     // A paused transport (Pan on screen) keeps the Tysiąc save untouched.
     const offlinePaused = !isMultiplayer && currentGame !== "tysiac";
+
+    // SPEC 14: sesja saloniku prowadzi grę (host = źródło prawdy), więc nie
+    // tworzymy drugiego transportu PeerJS.
+    if (isMultiplayer && mpViaLobby) {
+      transportRef.current = null;
+      return;
+    }
 
     if (isMultiplayer) {
       // Determine human player IDs based on human count (1-3, including host)
@@ -588,7 +611,7 @@ export default function App() {
       transport.destroy();
       transportRef.current = null;
     };
-  }, [isMultiplayer, isHost, settings.speed, mpHumanCount, currentGame, mpLinkMode]); // Re-initialize only on mode/role change or game switch
+  }, [isMultiplayer, isHost, settings.speed, mpHumanCount, currentGame, mpLinkMode, mpViaLobby]); // Re-initialize only on mode/role change or game switch
 
   // Client handles an incoming offer on the EXISTING transport — no re-init, so
   // the RTCPeerConnection that produced the answer stays alive for the answer.
@@ -607,11 +630,13 @@ export default function App() {
 
   const activeGame = getGame(currentGame);
   const humanPlayerId = isMultiplayer ? mpPlayerId : 0;
+  // Tysiąc ma 3 miejsca — w Panie gość może siedzieć na miejscu 3.
+  const tysiacSeat = Math.min(2, humanPlayerId);
   const humanTurn = game.turn === humanPlayerId;
   const canPlay = humanTurn && game.phase === "playing";
   const canExchange = humanTurn && game.phase === "exchange";
-  const availableCards = canPlay ? legalCards(game, humanPlayerId) : [];
-  const pairSuits = marriages(game.hands[humanPlayerId]);
+  const availableCards = canPlay ? legalCards(game, tysiacSeat) : [];
+  const pairSuits = marriages(game.hands[tysiacSeat] ?? []);
   const roundOver = game.phase === "roundEnd" || game.phase === "gameOver";
   const roundInProgress =
       currentGame === "pan"
@@ -677,6 +702,7 @@ export default function App() {
   ]);
 
   useEffect(() => {
+    if (lobbyRef.current && mpViaLobby) return;
     if (dialog || roundOver) return;
     if (game.phase === "trickEnd") {
       const timer = window.setTimeout(
@@ -686,7 +712,7 @@ export default function App() {
       return () => clearTimeout(timer);
     }
     // AI turns are now handled by the transport layer
-  }, [game, settings.speed, dialog, roundOver]);
+  }, [game, settings.speed, dialog, roundOver, mpViaLobby]);
 
   function playSound() {
     if (!settings.sound) return;
@@ -715,6 +741,10 @@ export default function App() {
 
   function act(action: GameAction) {
     playSound();
+    if (lobbyRef.current && mpViaLobby) {
+      lobbyRef.current.sendGameAction(action);
+      return;
+    }
     transportRef.current?.send(action);
   }
   function newGame(nextPlayerName?: string, difficulty: Difficulty = settings.difficulty) {
@@ -762,6 +792,11 @@ export default function App() {
   }
   /** „Nowa gra": strona startowa (w trakcie partii najpierw potwierdzenie). */
   function openStartPage() {
+    // W sesji saloniku „nowa gra" = koniec saloniku (host jest źródłem prawdy).
+    if (lobbyRef.current) {
+      endLobbySession("Salonik zakończony.");
+      return;
+    }
     setStartNotice("");
     setStartPageOpen(true);
     setDialog(null);
@@ -776,11 +811,203 @@ export default function App() {
   }
   /** Potwierdzone „Wyjdź": kończy partię i wraca na stronę startową. */
   function exitToLobby() {
+    if (lobbyRef.current) {
+      leaveLobby();
+      return;
+    }
     setGameStarted(false);
     setStartNotice("");
     setStartPageOpen(true);
     setDialog(null);
   }
+  function presentJoinRequest() {
+    const next = pendingJoinQueueRef.current[0];
+    if (next) {
+      setPendingGuestId(next.id);
+      setPendingJoinName(next.name);
+      setDialog("wifiJoinConfirm");
+    } else {
+      setPendingGuestId(null);
+      setPendingJoinName(null);
+    }
+  }
+
+  function resolveJoinRequest(admit: boolean) {
+    const current = pendingJoinQueueRef.current.shift();
+    if (current && lobbyRef.current) {
+      if (admit) lobbyRef.current.admitGuest(current.id);
+      else lobbyRef.current.rejectGuest(current.id);
+    } else if (current) {
+      pendingJoinQueueRef.current.unshift(current);
+    }
+    if (pendingJoinQueueRef.current.length > 0) presentJoinRequest();
+    else {
+      setPendingGuestId(null);
+      setPendingJoinName(null);
+    }
+  }
+
+  /** Kończy salonik i wraca na stronę startową z komunikatem. */
+  function endLobbySession(notice: string) {
+    lobbyLeavingRef.current = true;
+    lobbyRef.current?.destroy();
+    lobbyRef.current = null;
+    setLobby(null);
+    setMultiOpen(false);
+    setMpViaLobby(false);
+    setIsMultiplayer(false);
+    setIsHost(false);
+    setMpConnected(false);
+    setMpHumanSeats([0]);
+    setPanHumanSeats([0, 1]);
+    setPendingGuestId(null);
+    setPendingJoinName(null);
+    pendingJoinQueueRef.current = [];
+    setGameStarted(false);
+    setStartPageOpen(true);
+    setDialog(null);
+    clearSavedGame();
+    setStartNotice(notice);
+    window.setTimeout(() => {
+      lobbyLeavingRef.current = false;
+    }, 0);
+  }
+
+  function handleLobbyGameStart(
+    gameId: LobbyGameId,
+    state: GameState | PanGameState,
+  ) {
+    const snap = lobbyRef.current?.getSnapshot();
+    const seat = snap?.selfSeat ?? 0;
+    const players = snap?.players ?? [];
+    const seats = players
+      .map((player) => player.seat)
+      .filter((value) => value >= 0);
+    setMpViaLobby(true);
+    setIsMultiplayer(true);
+    setIsHost(!!snap?.isHost);
+    setMpConnected(true);
+    setMpPlayerId(seat as 0 | 1 | 2);
+    setMpHumanSeats(seats.length > 0 ? seats : [0]);
+    setCurrentGame(gameId);
+    setGameStarted(true);
+    setStartPageOpen(false);
+    setStartNotice("");
+    setDialog(null);
+    setMultiOpen(false);
+    if (gameId === "tysiac") {
+      const next = state as GameState;
+      setMpPlayerNames(next.playerNames);
+      dispatch({ type: "HYDRATE", state: next });
+      setSelectedCards([]);
+      setBidValue(next.bid + 10);
+    } else {
+      const next = state as PanGameState;
+      panStateRef.current = next;
+      setPanState(next);
+      setPanHumanSeats(seats.length > 0 ? seats : [0]);
+      setPanMode({
+        role: snap?.isHost ? "host" : "guest",
+        localSeat: seat as 0 | 1,
+        connected: true,
+        kind: "peer",
+      });
+      setPanInProgress(next.phase === "playing");
+      setPanKey((key) => key + 1);
+    }
+  }
+
+  function handleLobbyGameState(
+    gameId: LobbyGameId,
+    state: GameState | PanGameState,
+  ) {
+    if (gameId === "tysiac") {
+      dispatch({ type: "HYDRATE", state: state as GameState });
+    } else {
+      panStateRef.current = state as PanGameState;
+      setPanState(state as PanGameState);
+    }
+  }
+
+  /** Krok 1: połączenie przed wyborem gry (host/join + imię + kod). */
+  function connectFromStart(role: "host" | "join", name: string, code: string) {
+    if (lobbyRef.current) {
+      lobbyRef.current.destroy();
+      lobbyRef.current = null;
+    }
+    savePlayerName(name);
+    setPlayerName(name);
+    setStartNotice("");
+    setWifiEntry(null);
+    setWifiRole(role);
+    const session = createLobbySession({
+      isHost: role === "host",
+      playerName: name,
+      roomCode: role === "join" ? code : undefined,
+      random: Math.random,
+      speed: () => settings.speed,
+      onSnapshot: (snapshot) => {
+        setLobby(snapshot);
+        if (snapshot.error) setStartNotice(snapshot.error);
+      },
+      onJoinRequest: (guestId, guestName) => {
+        // Kilku gości może zapukać naraz — pokazujemy po jednym (kolejka).
+        pendingJoinQueueRef.current.push({ id: guestId, name: guestName });
+        if (pendingJoinQueueRef.current.length === 1) {
+          setPendingGuestId(guestId);
+          setPendingJoinName(guestName);
+          setDialog("wifiJoinConfirm");
+        }
+      },
+      onGameStart: handleLobbyGameStart,
+      onGameState: handleLobbyGameState,
+      onHostLeft: () => {
+        if (!lobbyLeavingRef.current) {
+          endLobbySession("Połączenie z gospodarzem zakończone. Wracasz do menu.");
+        }
+      },
+      onError: (message) => {
+        if (!lobbyLeavingRef.current) setStartNotice(message);
+      },
+    });
+    lobbyRef.current = session;
+    setLobby(session.getSnapshot());
+    setMultiOpen(true);
+    setDialog(null);
+  }
+
+  function leaveLobby() {
+    endLobbySession("Opuściłeś salonik.");
+  }
+
+  function openMulti() {
+    setMultiSeen(lobby?.chat.length ?? 0);
+    setMultiOpen(true);
+  }
+
+  // Otwarte okno multi = wiadomości przeczytane (brak fałszywego nieprzeczytanego).
+  useEffect(() => {
+    if (multiOpen && lobby) setMultiSeen(lobby.chat.length);
+  }, [multiOpen, lobby?.chat.length]);
+
+  function selectLobbyGame(config: LobbyGameConfig) {
+    lobbyRef.current?.selectGame(config);
+  }
+
+  function startLobbyGame() {
+    lobbyRef.current?.startGame();
+  }
+
+  function sendLobbyChat(text: string) {
+    lobbyRef.current?.sendChat(text);
+  }
+
+  function renameInLobby(name: string) {
+    lobbyRef.current?.rename(name);
+    savePlayerName(name);
+    setPlayerName(name);
+  }
+
   /**
    * Gra przez Wi-Fi z menu głównego: ustawia grę i rolę, potem otwiera
    * istniejący dialog (Tysiąc: multiplayer, Pan: panWifi).
@@ -923,6 +1150,10 @@ export default function App() {
   }
 
   function panSendAction(action: PanAction) {
+    if (lobbyRef.current && mpViaLobby) {
+      lobbyRef.current.sendPanAction(action);
+      return;
+    }
     panLinkRef.current?.send(action);
   }
 
@@ -1544,6 +1775,18 @@ export default function App() {
         {transition.active && transition.gameId && (
           <TransitionVideo onDone={onTransitionDone} />
         )}
+        {lobby && (
+          <MultiWindow
+            snapshot={lobby}
+            open={multiOpen}
+            onClose={() => setMultiOpen(false)}
+            onSendChat={sendLobbyChat}
+            onRename={renameInLobby}
+            onLeave={leaveLobby}
+            onSelectGame={selectLobbyGame}
+            onStartGame={startLobbyGame}
+          />
+        )}
         {startPageOpen ? (
           <StartPage
             playerName={playerName}
@@ -1552,7 +1795,7 @@ export default function App() {
             notice={startNotice}
             roundInProgress={roundInProgress}
             switchBlocked={
-                          isMultiplayer || panMode !== null
+                          isMultiplayer || panMode !== null || lobby !== null
                         }
                         difficulty={settings.difficulty}
                         settings={settings}
@@ -1561,9 +1804,23 @@ export default function App() {
                         onSettings={setSettings}
                         onConfigureGame={pickGameForNewGame}
                         onPickGame={startWithConfig}
-                        onOpenWifi={openWifiFromMenu}
+                        onConnect={connectFromStart}
+                        onOpenManual={(id) => openWifiFromMenu(id, "host")}
                         onOpenAppearance={() => setDialog("appearance")}
                         onStay={() => setStartPageOpen(false)}
+                        multi={
+                          lobby
+                            ? {
+                                connected:
+                                  lobby.status === "connected" ||
+                                  lobby.status === "playing",
+                                unread: multiOpen
+                                  ? 0
+                                  : Math.max(0, lobby.chat.length - multiSeen),
+                                onOpen: openMulti,
+                              }
+                            : null
+                        }
                       />
         ) : (
         <>
@@ -1581,6 +1838,19 @@ export default function App() {
                     R{String(currentGame === "pan" ? panRound : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
+                    {lobby && (
+                      <button
+                        type="button"
+                        className="icon-button multi-topbar-btn"
+                        aria-label={`Salonik${lobby.chat.length - multiSeen > 0 ? ", nowe wiadomości" : ""}`}
+                        onClick={openMulti}
+                      >
+                        <Wifi size={18} />
+                        {!multiOpen && lobby.chat.length - multiSeen > 0 && (
+                          <span className="multi-topbar-dot" />
+                        )}
+                      </button>
+                    )}
                     <button
                       ref={infoTriggerRef}
                       type="button"
@@ -1768,7 +2038,7 @@ export default function App() {
                                 ? {
                                     state: panState,
                                     localSeat: panMode.localSeat,
-                                    humanSeats: [0, 1],
+                                    humanSeats: panHumanSeats,
                                     connected: panMode.connected,
                                     send: panSendAction,
                                   }
@@ -1792,14 +2062,16 @@ export default function App() {
 
               <TableLayout
                 playerCount={3}
-                humanSeat={0}
+                humanSeat={humanPlayerId}
                 opponents={[
                   {
                     seat: opponentIds[0] as 1 | 2 | 3,
                     name: game.playerNames[opponentIds[0]],
                     cards: game.hands[opponentIds[0]].length,
-                    type: "ai" as const,
-                    difficulty: settings.difficulty === "random" ? "hard" : settings.difficulty,
+                    type: mpHumanSeats.includes(opponentIds[0]) ? "remote" : ("ai" as const),
+                    difficulty:
+                      game.aiLevels?.[opponentIds[0]] ??
+                      (settings.difficulty === "random" ? "hard" : settings.difficulty),
                     active:
                       game.turn === opponentIds[0] &&
                       !["roundEnd", "gameOver", "trickEnd"].includes(game.phase),
@@ -1823,8 +2095,10 @@ export default function App() {
                     seat: opponentIds[1] as 1 | 2 | 3,
                     name: game.playerNames[opponentIds[1]],
                     cards: game.hands[opponentIds[1]].length,
-                    type: "ai" as const,
-                    difficulty: settings.difficulty === "random" ? "hard" : settings.difficulty,
+                    type: mpHumanSeats.includes(opponentIds[1]) ? "remote" : ("ai" as const),
+                    difficulty:
+                      game.aiLevels?.[opponentIds[1]] ??
+                      (settings.difficulty === "random" ? "hard" : settings.difficulty),
                     active:
                       game.turn === opponentIds[1] &&
                       !["roundEnd", "gameOver", "trickEnd"].includes(game.phase),
@@ -2564,22 +2838,31 @@ export default function App() {
             wifiRole={wifiRole}
             wifiJoinName={pendingJoinName}
             onWifiJoinConfirm={() => {
-              if (currentGame === "pan") {
+              if (lobbyRef.current) {
+                resolveJoinRequest(true);
+              } else if (currentGame === "pan") {
                 panLinkRef.current?.confirmGuestJoin?.();
               } else {
                 transportRef.current?.confirmGuestJoin?.();
               }
-              setPendingJoinName(null);
               // Host wpuścił gościa — okno Wi-Fi znika, odsłania stół.
               closeWifiDialogs();
+              if (pendingJoinQueueRef.current.length > 0) presentJoinRequest();
             }}
             onWifiJoinReject={() => {
-              if (currentGame === "pan") {
+              if (lobbyRef.current) {
+                resolveJoinRequest(false);
+              } else if (currentGame === "pan") {
                 panLinkRef.current?.rejectGuestJoin?.();
               } else {
                 transportRef.current?.rejectGuestJoin?.();
               }
+              if (pendingJoinQueueRef.current.length > 0) {
+                presentJoinRequest();
+                return;
+              }
               setPendingJoinName(null);
+              setPendingGuestId(null);
               setDialog((d) =>
                 d === "wifiJoinConfirm"
                   ? currentGame === "pan"

@@ -3,8 +3,9 @@ import { ArrowRight, RotateCcw, Settings2, Wifi, X } from "lucide-react";
 import { GAMES, getGame, type GameId } from "../games/registry";
 import type { Difficulty } from "../game";
 import type { Settings } from "../storage";
+import { isValidRoomCode, normalizeRoomCode } from "../network/roomCode";
 
-/** Wejście z linku ?pokoj=KOD: otwórz panel Wi-Fi z wybraną grą. */
+/** Wejście z linku ?pokoj=KOD: otwórz krok 1 z wpisanym kodem. */
 export interface WifiEntry {
   game: GameId;
   code: string;
@@ -35,9 +36,11 @@ export default function StartPage({
   wifiEntry,
   onConfigureGame,
   onPickGame,
-  onOpenWifi,
+  onConnect,
+  onOpenManual,
   onOpenAppearance,
   onStay,
+  multi,
 }: {
   playerName: string;
   lastGameId: GameId;
@@ -52,16 +55,23 @@ export default function StartPage({
   onSettings: (settings: Settings) => void;
   onConfigureGame: (id: GameId) => void;
   onPickGame: (id: GameId, config: GameConfig) => void;
-  onOpenWifi: (id: GameId, role: "host" | "join") => void;
+  /** Krok 1: połączenie przed wyborem gry (host/join + imię + kod). */
+  onConnect: (role: "host" | "join", name: string, code: string) => void;
+  /** Ręczne kody SDP zostają jako fallback awaryjny. */
+  onOpenManual?: (id: GameId) => void;
   /** Otwiera modal „Wygląd" (koło zębate w prawym górnym rogu). */
   onOpenAppearance: () => void;
   onStay: () => void;
+  /** Okno multi (salonik) przy przycisku opcji. */
+  multi?: { unread: number; connected: boolean; onOpen: () => void } | null;
 }) {
   const [confirmed, setConfirmed] = useState(false);
   const [expandedGameId, setExpandedGameId] = useState<GameId | null>(null);
   const [configDraft, setConfigDraft] = useState<GameConfig | null>(null);
   const [wifiOpen, setWifiOpen] = useState(false);
-  const [wifiGame, setWifiGame] = useState<GameId | null>(null);
+  const [wifiRole, setWifiRole] = useState<"host" | "join">("host");
+  const [wifiName, setWifiName] = useState(playerName);
+  const [wifiCode, setWifiCode] = useState("");
 
   useEffect(() => {
     if (!roundInProgress) setConfirmed(false);
@@ -70,8 +80,18 @@ export default function StartPage({
   useEffect(() => {
     if (!wifiEntry) return;
     setWifiOpen(true);
-    setWifiGame(wifiEntry.game);
+    setWifiCode(wifiEntry.code);
+    setWifiRole("join");
   }, [wifiEntry]);
+
+  useEffect(() => {
+    setWifiName(playerName);
+  }, [playerName]);
+
+  // Połączono: panel kroku 1 chowa się, zostaje okno multi (salonik).
+  useEffect(() => {
+    if (multi) setWifiOpen(false);
+  }, [multi]);
 
   useEffect(() => {
     if (!pendingGame) return;
@@ -158,28 +178,39 @@ export default function StartPage({
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;
 
-  const wifiCandidates = GAMES.filter((entry) => entry.status === "gotowa");
-  const preferredWifiGame: GameId =
-    getGame(lastGameId).status === "gotowa" ? lastGameId : "tysiac";
-
   function openWifi() {
     setWifiOpen(true);
-    setWifiGame((current) => current ?? preferredWifiGame);
   }
 
   function closeWifi() {
     setWifiOpen(false);
   }
 
-  function pickWifiRole(role: "host" | "join") {
-    if (!wifiGame) return;
-    const game = wifiGame;
-    closeWifi();
-    onOpenWifi(game, role);
+  const codeValid = isValidRoomCode(wifiCode);
+
+  function connectWifi() {
+    if (switchBlocked) return;
+    if (wifiRole === "join" && !codeValid) return;
+    const name = wifiName.trim().slice(0, 24) || (wifiRole === "host" ? "Gospodarz" : "Gość");
+    onConnect(wifiRole, name, wifiRole === "join" ? normalizeRoomCode(wifiCode) : "");
   }
 
   return (
     <main className="start-page" aria-label="Strona startowa">
+      {multi && (
+        <button
+          type="button"
+          className="start-multi-button"
+          aria-label={`Okno multi${multi.unread > 0 ? `, ${multi.unread} nowych wiadomości` : ""}`}
+          onClick={multi.onOpen}
+        >
+          <Wifi size={19} strokeWidth={1.7} />
+          <span className={`start-multi-dot ${multi.connected ? "is-on" : ""}`} />
+          {multi.unread > 0 && (
+            <span className="start-multi-badge">{multi.unread}</span>
+          )}
+        </button>
+      )}
       <button
         type="button"
         className="start-settings-button"
@@ -427,7 +458,7 @@ export default function StartPage({
               {wifiOpen && (
                 <div className="start-wifi-panel">
                   <div className="start-wifi-head">
-                    <span className="config-label">Krok 1 · Gra</span>
+                    <span className="config-label">Krok 1 · Połączenie</span>
                     <button
                       type="button"
                       className="icon-button"
@@ -438,45 +469,90 @@ export default function StartPage({
                     </button>
                   </div>
                   <div
-                    className="config-options"
+                    className="start-wifi-roles"
                     role="group"
-                    aria-label="Gra przez Wi-Fi: wybierz grę"
+                    aria-label="Rola w salonie"
                   >
-                    {wifiCandidates.map((entry) => (
-                      <button
-                        key={entry.id}
-                        type="button"
-                        className={`config-option ${wifiGame === entry.id ? "is-active" : ""}`}
-                        aria-pressed={wifiGame === entry.id}
-                        onClick={() => setWifiGame(entry.id)}
-                      >
-                        {entry.name}
-                      </button>
-                    ))}
+                    <button
+                      type="button"
+                      className={`config-option ${wifiRole === "host" ? "is-active" : ""}`}
+                      aria-pressed={wifiRole === "host"}
+                      onClick={() => setWifiRole("host")}
+                    >
+                      Utwórz stół (gospodarz)
+                    </button>
+                    <button
+                      type="button"
+                      className={`config-option ${wifiRole === "join" ? "is-active" : ""}`}
+                      aria-pressed={wifiRole === "join"}
+                      onClick={() => setWifiRole("join")}
+                    >
+                      Dołącz kodem
+                    </button>
                   </div>
-
-                  {wifiGame && (
-                    <>
-                      <span className="config-label">Krok 2 · Rola</span>
-                      <div className="start-wifi-roles">
-                        <button
-                          type="button"
-                          className="button button-green"
-                          disabled={switchBlocked}
-                          onClick={() => pickWifiRole("host")}
-                        >
-                          Utwórz stół (jestem gospodarzem)
-                        </button>
-                        <button
-                          type="button"
-                          className="button button-outline"
-                          disabled={switchBlocked}
-                          onClick={() => pickWifiRole("join")}
-                        >
-                          Dołącz kodem
-                        </button>
-                      </div>
-                    </>
+                  <label className="config-seat-name start-wifi-field">
+                    <span className="config-label">
+                      {wifiRole === "host"
+                        ? "Twoje imię (gospodarz)"
+                        : "Twoje imię"}
+                    </span>
+                    <input
+                      type="text"
+                      maxLength={24}
+                      value={wifiName}
+                      onChange={(event) => setWifiName(event.target.value)}
+                      placeholder={wifiRole === "host" ? "np. Jan" : "np. Anna"}
+                    />
+                  </label>
+                  {wifiRole === "join" && (
+                    <label className="config-seat-name start-wifi-field">
+                      <span className="config-label">Kod pokoju</span>
+                      <input
+                        type="text"
+                        maxLength={6}
+                        value={wifiCode}
+                        onChange={(event) =>
+                          setWifiCode(normalizeRoomCode(event.target.value))
+                        }
+                        placeholder="np. K7QW3P"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                      />
+                    </label>
+                  )}
+                  <button
+                    type="button"
+                    className="button button-green"
+                    disabled={
+                      switchBlocked ||
+                      (wifiRole === "join" && !codeValid)
+                    }
+                    onClick={connectWifi}
+                  >
+                    {wifiRole === "host" ? "Utwórz salonik" : "Dołącz"}
+                  </button>
+                  <p className="config-note">
+                    Po połączeniu grę i warianty wybiera gospodarz. Salonik z
+                    czatem jest też dostępny w trakcie gry.
+                  </p>
+                  {onOpenManual && (
+                    <div className="start-wifi-manual">
+                      <span>Ręczne kody SDP (awaryjnie):</span>
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() => onOpenManual("tysiac")}
+                      >
+                        Tysiąc
+                      </button>
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() => onOpenManual("pan")}
+                      >
+                        Pan
+                      </button>
+                    </div>
                   )}
                 </div>
               )}

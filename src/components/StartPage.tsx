@@ -2,7 +2,6 @@ import { useEffect, useState, useRef } from "react";
 import { RotateCcw, Settings2, X } from "lucide-react";
 import { GAMES, getGame, type GameId } from "../games/registry";
 import type { Difficulty } from "../game";
-import type { WojnaVariant } from "../wojna/wojna";
 import type { Settings } from "../storage";
 import type { LobbySnapshot } from "../network/lobbySession";
 import LobbyStatusButton from "./LobbyStatusButton";
@@ -23,8 +22,6 @@ export interface GameSeatConfig {
 export interface GameConfig {
   playerCount: number;
   seats: GameSeatConfig[];
-  /** Wojna: wersja talii (mini 24 / standard 52); inne gry bez wariantu. */
-  variant?: WojnaVariant;
 }
 
 /** Strona startowa: wybór gry z listy. Brak przycisków Kontynuuj/Nowa gra.
@@ -150,21 +147,17 @@ export default function StartPage({
         name: string,
         level: Difficulty,
       ): GameConfig {
-        // W saloniku gospodarz gra przy pełnym stole gry (Pan, Kierki i Wojna 4,
+        // W saloniku gospodarz gra przy pełnym stole gry (Pan i Kierki 4,
         // Tysiąc 3): miejsca połączonych osób + AI. Offline: Kierki zawsze 4,
-        // Wojna 2 (do wyboru 2–4), Tysiąc i Pan bez zmian (3 miejsca).
+        // Tysiąc i Pan bez zmian (3 miejsca).
         const count =
-          id === "wojna"
-            ? lobbyHost
-              ? 4
-              : 2
-            : id === "kierki"
-              ? 4
-              : lobbyHost
-                ? id === "pan"
-                  ? 4
-                  : 3
-                : 3;
+          id === "kierki"
+            ? 4
+            : lobbyHost
+              ? id === "pan"
+                ? 4
+                : 3
+              : 3;
         const seats: GameSeatConfig[] = [
           { name: name || "Gracz", mode: "human", difficulty: level },
         ];
@@ -175,9 +168,7 @@ export default function StartPage({
             difficulty: level,
           });
         }
-        return id === "wojna"
-          ? { playerCount: count, seats, variant: "standard" as const }
-          : { playerCount: count, seats };
+        return { playerCount: count, seats };
       }
 
       function openConfig(id: GameId) {
@@ -244,11 +235,7 @@ export default function StartPage({
         (seat.mode === "human" || seat.difficulty),
     ) &&
     (activeGame?.id !== "tysiac" || config.playerCount === 3) &&
-    (activeGame?.id !== "kierki" || config.playerCount === 4) &&
-    (activeGame?.id !== "wojna" ||
-      (config.playerCount >= 2 &&
-        config.playerCount <= 4 &&
-        (config.variant === "mini" || config.variant === "standard")));
+    (activeGame?.id !== "kierki" || config.playerCount === 4);
 
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;
@@ -399,8 +386,7 @@ export default function StartPage({
                                 <div className="config-field">
                                   <span className="config-label">Liczba graczy</span>
                                   <div className="config-options">
-                                    {(activeGame.id === "pan" ||
-                                    activeGame.id === "wojna"
+                                    {(activeGame.id === "pan"
                                       ? [2, 3, 4]
                                       : activeGame.id === "kierki"
                                         ? [4]
@@ -433,63 +419,8 @@ export default function StartPage({
                                     <p className="config-note">
                                       Kierki gra się zawsze na 4 osoby.
                                     </p>
-                                  ) : activeGame.id === "wojna" ? (
-                                    <p className="config-note">
-                                      Wojna: od 2 do 4 osób.
-                                    </p>
                                   ) : null}
                                 </div>
-
-                                {activeGame.id === "wojna" && (
-                                  <div className="config-field">
-                                    <span className="config-label">
-                                      Wersja talii
-                                    </span>
-                                    <div
-                                      className="config-options wojna-variant-options"
-                                      role="group"
-                                      aria-label="Wersja talii Wojny"
-                                    >
-                                      <button
-                                        type="button"
-                                        className={`config-option ${
-                                          config.variant === "mini"
-                                            ? "is-active"
-                                            : ""
-                                        }`}
-                                        onClick={() =>
-                                          setConfigDraft((current) =>
-                                            current
-                                              ? { ...current, variant: "mini" }
-                                              : current,
-                                          )
-                                        }
-                                      >
-                                        Mini (24 karty)
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className={`config-option ${
-                                          config.variant === "standard"
-                                            ? "is-active"
-                                            : ""
-                                        }`}
-                                        onClick={() =>
-                                          setConfigDraft((current) =>
-                                            current
-                                              ? {
-                                                  ...current,
-                                                  variant: "standard",
-                                                }
-                                              : current,
-                                          )
-                                        }
-                                      >
-                                        Standard (52 karty)
-                                      </button>
-                                    </div>
-                                  </div>
-                                )}
 
                                 <div className="config-seats">
                                   {config.seats.map((seat, index) => (
@@ -531,31 +462,23 @@ export default function StartPage({
                                           AI
                                         </button>
                                       </div>
-                                      {seat.mode === "ai" &&
-                                        activeGame.id !== "wojna" && (
-                                          <select
-                                            className="config-difficulty"
-                                            value={seat.difficulty}
-                                            onChange={(event) =>
-                                              updateSeat(index, {
-                                                difficulty: event.target.value as Difficulty,
-                                              })
-                                            }
-                                            aria-label={`Poziom AI miejsca ${index + 1}`}
-                                          >
-                                            <option value="easy">Łatwy</option>
-                                            <option value="medium">Średni</option>
-                                            <option value="hard">Trudny</option>
-                                            <option value="master">Mistrz</option>
-                                          </select>
-                                        )}
-                                      {seat.mode === "ai" &&
-                                        activeGame.id === "wojna" && (
-                                          <span className="config-note wojna-config-note">
-                                            AI gra automatycznie, bez wyboru
-                                            poziomu.
-                                          </span>
-                                        )}
+                                      {seat.mode === "ai" && (
+                                        <select
+                                          className="config-difficulty"
+                                          value={seat.difficulty}
+                                          onChange={(event) =>
+                                            updateSeat(index, {
+                                              difficulty: event.target.value as Difficulty,
+                                            })
+                                          }
+                                          aria-label={`Poziom AI miejsca ${index + 1}`}
+                                        >
+                                          <option value="easy">Łatwy</option>
+                                          <option value="medium">Średni</option>
+                                          <option value="hard">Trudny</option>
+                                          <option value="master">Mistrz</option>
+                                        </select>
+                                      )}
                                     </div>
                                   ))}
                                 </div>
@@ -566,16 +489,12 @@ export default function StartPage({
                                       ? "Tysiąc: trzy miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
                                       : activeGame.id === "kierki"
                                         ? "Kierki: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
-                                        : activeGame.id === "wojna"
-                                          ? "Wojna: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. AI gra automatycznie, bez wyboru poziomu."
-                                          : "Pan: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
+                                        : "Pan: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
                                     : activeGame.id === "tysiac"
                                       ? "Tysiąc: trzy miejsca, jedno Twoje i dwaj przeciwnicy AI. Przeciwnik człowiek wymaga zmiany silnika."
                                       : activeGame.id === "kierki"
                                         ? "Kierki: cztery miejsca, jedno Twoje i trzej przeciwnicy AI."
-                                        : activeGame.id === "wojna"
-                                          ? "Wojna: od 2 do 4 miejsc, jedno Twoje, pozostałe to AI. Bitwy toczą się automatycznie, bez poziomów trudności."
-                                          : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
+                                        : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
                                 </p>
 
                                 <button

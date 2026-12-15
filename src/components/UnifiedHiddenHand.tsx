@@ -9,8 +9,6 @@ interface UnifiedHiddenHandProps {
   maxVisible?: number;
   /** Wariant plakietki: "standard" (130 px) | "compact" (112 px) | "solo" (180 px) */
   size?: "standard" | "compact" | "solo";
-  /** Maksymalna liczba widocznych zakrytych kart (domyślnie 13; Wojna standard52 = 26). */
-  limit?: number;
 }
 
 /**
@@ -30,26 +28,20 @@ const VISIBLE_LIMIT = 13;
 export function UnifiedHiddenHand({
   count,
   size = "standard",
-  limit = VISIBLE_LIMIT,
 }: UnifiedHiddenHandProps) {
   const config = HAND_CONFIG[size];
-  const visibleLimit = Math.max(1, Math.floor(limit));
-  const visibleCount = Math.min(count, visibleLimit);
-  const hiddenCount = Math.max(0, count - visibleLimit);
+  const visibleCount = Math.min(count, VISIBLE_LIMIT);
+  const hiddenCount = Math.max(0, count - VISIBLE_LIMIT);
 
   if (count === 0) return null;
 
-  // Powyżej dotychczasowego limitu 13 (Wojna standard52, limit 26) karty muszą
-  // zmieścić się w szerokości plakietki: schodzimy ze stepem poniżej minStep
-  // i zmniejszamy pionowy rozstaw, żeby stos 26 kart nie wychodził poza ramkę.
-  const dense = visibleCount > VISIBLE_LIMIT;
-  const yStep = dense ? 1 : config.yStep;
+  const yStep = config.yStep;
   const step =
     visibleCount > 1
       ? Math.min(
           config.maxStep,
           Math.max(
-            dense ? 1 : config.minStep,
+            config.minStep,
             Math.floor((config.innerWidth - config.cardWidth) / (visibleCount - 1)),
           ),
         )

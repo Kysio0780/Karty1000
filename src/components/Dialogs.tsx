@@ -45,7 +45,6 @@ import { PlayingCard } from "./Cards";
 import AppearancePicker from "./AppearancePicker";
 import { PanRulesBody } from "../pan/PanRules";
 import { KierkiRulesBody } from "../kierki/KierkiRules";
-import { WojnaRulesBody } from "../wojna/WojnaRules";
 import { TrophyIcon } from "./TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
 
@@ -486,17 +485,6 @@ export default function Dialogs({
         wide
       >
         <KierkiRulesBody onClose={onClose} />
-      </Modal>
-    );
-  if (kind === "rules" && currentGameId === "wojna")
-    return (
-      <Modal
-        title="Wojna: kto ma więcej kart, ten wygrywa."
-        subtitle="2–4 osoby, wersja mini 24 karty albo standard 52 karty. Bitwy rozgrywają się automatycznie, a Ty sterujesz tempem."
-        onClose={onClose}
-        wide
-      >
-        <WojnaRulesBody onClose={onClose} />
       </Modal>
     );
   if (kind === "rules")

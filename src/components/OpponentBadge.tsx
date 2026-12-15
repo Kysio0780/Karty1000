@@ -30,8 +30,6 @@ export interface OpponentBadgeProps {
   recipient?: boolean;
   /** Kierunek ozdobnej strzałki odbiorcy: ku środkowi stołu */
   recipientArrow?: "down" | "left" | "right";
-  /** Limit widocznych zakrytych kart w plakietce (domyślnie 13; Wojna standard52 = 26). */
-  handLimit?: number;
 }
 
 export function OpponentBadge({
@@ -48,7 +46,6 @@ export function OpponentBadge({
   disconnected = false,
   recipient = false,
   recipientArrow,
-  handLimit,
 }: OpponentBadgeProps) {
   const className = [
     "opponent-badge",
@@ -61,13 +58,12 @@ export function OpponentBadge({
     .filter(Boolean)
     .join(" ");
 
-  // Wojna nie ma poziomów AI: bez difficulty pokazujemy „AI · automat”.
   const typeLabel =
     type === "remote"
       ? "Wi‑Fi"
       : difficulty
         ? `AI · ${difficultyLabel(difficulty)}`
-        : "AI · automat";
+        : "AI";
 
   // Status text pod nazwą
   const statusText =
@@ -105,7 +101,6 @@ export function OpponentBadge({
       <UnifiedHiddenHand
         count={cards}
         size={variant === "compact" ? "compact" : variant === "solo" ? "solo" : "standard"}
-        limit={handLimit}
       />
       {status === "declared" && (
         <span className="declaration-badge">

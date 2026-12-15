@@ -30,6 +30,7 @@ import {
   kierkiCardPoints,
   kierkiLegalCards,
   kierkiPassDirectionLabel,
+  kierkiPassTarget,
   kierkiReducer,
   KIERKI_HAND_SIZE,
   KIERKI_LIMIT,
@@ -253,9 +254,23 @@ export default function KierkiTable({
     0,
   );
   const passedCount = state.passed.filter(Boolean).length;
+  // Odbiorca kart człowieka w fazie przekazywania (kierunek "none" = brak przekazywania).
+  const passTargetSeat =
+    state.phase === "passing" && state.passDirection !== "none"
+      ? kierkiPassTarget(humanSeat, state.passDirection)
+      : null;
+  const passTargetName =
+    passTargetSeat !== null ? state.playerNames[passTargetSeat] : null;
+  // Kolejność ekranowa zgodna z ruchem wskazówek zegara od gracza na dole:
+  // lewo = +1, góra = +2, prawo = +3. TableLayout przypisuje kolejno górę, lewo, prawo,
+  // więc lista idzie jako [+2, +1, +3] — bez zmiany globalnego TableLayout.
   const opponentSeats = [0, 1, 2, 3]
     .filter((seat) => seat !== humanSeat)
     .sort((a, b) => ((a - humanSeat + 4) % 4) - ((b - humanSeat + 4) % 4));
+  const opponentDisplaySeats =
+    opponentSeats.length === 3
+      ? [opponentSeats[1], opponentSeats[0], opponentSeats[2]]
+      : opponentSeats;
 
   function onCardClick(cardId: string) {
     if (canPass) {
@@ -318,14 +333,16 @@ export default function KierkiTable({
   const actionDescription = roundOver
     ? "Zobacz punktację i ruszaj do kolejnego rozdania."
     : state.phase === "passing"
-      ? `Kierunek: ${kierkiPassDirectionLabel(state.passDirection)}. Wybierz ${KIERKI_PASS_COUNT} karty — trafią do rąk dopiero, gdy wszyscy wybiorą (${passedCount}/4).`
+      ? `Kierunek: ${kierkiPassDirectionLabel(state.passDirection)}.${passTargetName ? ` Twoje karty trafią do: ${passTargetName}.` : ""} Wybierz ${KIERKI_PASS_COUNT} karty — trafią do rąk dopiero, gdy wszyscy wybiorą (${passedCount}/4).`
       : myTurn
         ? state.tricksPlayed === 0 && state.trick.length === 0
           ? "Masz 2♣ — zaczynasz pierwszą lewę."
           : "Kliknij kartę, aby ją wybrać, i kliknij ponownie, aby ją położyć. Dołóż do koloru, jeśli masz; unikaj kierów i damy pik."
         : "Poczekaj, aż kolej wróci do Ciebie.";
 
-  const opponents = opponentSeats.map((seat, index) => ({
+  const arrowByPosition: Array<"down" | "right" | "left"> =
+    opponentDisplaySeats.length === 3 ? ["down", "right", "left"] : ["down", "down"];
+  const opponents = opponentDisplaySeats.map((seat, index) => ({
     seat: (index + 1) as 1 | 2 | 3,
     name: state.playerNames[seat],
     cards: state.hands[seat].length,
@@ -343,6 +360,8 @@ export default function KierkiTable({
     extra: <KierkiScorePill score={state.scores[seat]} />,
     variant: "standard" as const,
     disconnected: link ? !link.connected : false,
+    recipient: passTargetSeat === seat,
+    recipientArrow: arrowByPosition[index],
   }));
 
   return (
@@ -384,6 +403,11 @@ export default function KierkiTable({
                   <strong>
                     {kierkiPassDirectionLabel(state.passDirection)}
                   </strong>
+                  {passTargetName && (
+                    <span className="kierki-pass-recipient">
+                      dla: <em>{passTargetName}</em>
+                    </span>
+                  )}
                   <span className="kierki-pass-caption">
                     {canPass
                       ? `Wybrano ${selected.length} z ${KIERKI_PASS_COUNT} kart`

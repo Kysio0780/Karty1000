@@ -3960,6 +3960,40 @@ button svg {
   border-color: #cfbc8b;
   box-shadow: inset 0 0 0 2px rgba(207, 188, 139, 0.4);
 }
+/* Odbiorca kart (Kierki): złota obwódka i strzałka ku środkowi stołu. */
+.opponent-badge.is-recipient {
+  position: relative;
+  border-width: 2px;
+  border-color: var(--gold, #d4b579);
+  box-shadow: inset 0 0 0 2px rgba(212, 181, 121, 0.4);
+}
+.recipient-arrow {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border: 10px solid transparent;
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 1px 2px #00000055);
+}
+.recipient-arrow.is-down {
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  border-top-color: var(--gold, #d4b579);
+}
+.recipient-arrow.is-right {
+  left: calc(100% + 4px);
+  top: 50%;
+  transform: translateY(-50%);
+  border-left-color: var(--gold, #d4b579);
+}
+.recipient-arrow.is-left {
+  right: calc(100% + 4px);
+  top: 50%;
+  transform: translateY(-50%);
+  border-right-color: var(--gold, #d4b579);
+}
 /* Zadeklarował (PAN!) */
 .opponent-badge.declared {
   /* badge "PAN!" dodawany przez komponent */
@@ -6238,6 +6272,21 @@ body {
   color: var(--table-text, #f1ead6);
   text-align: center;
 }
+/* Odbiorca kart w fazie przekazywania (Kierki): "dla: <Imię>" pod kierunkiem. */
+.kierki-pass-recipient {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1.1;
+  color: var(--table-text, #f1ead6);
+  text-align: center;
+  max-width: 300px;
+  overflow-wrap: anywhere;
+}
+.kierki-pass-recipient em {
+  font-style: normal;
+  color: var(--gold, #d4b579);
+}
 .kierki-actions {
   /* Między paskiem gracza (10–54 px) a ręką (140 px + wachlarz): bez nakładki. */
   bottom: 58px;
@@ -6290,6 +6339,18 @@ body {
   }
   .kierki-pass-info strong {
     font-size: 17px;
+  }
+  .kierki-pass-recipient {
+    font-size: 15px;
+    max-width: 152px;
+  }
+  .recipient-arrow {
+    border-width: 8px;
+  }
+  /* Wąski stół: strzałka wyżej, żeby nie dotykała etykiety "PRZEKAZYWANIE". */
+  .recipient-arrow.is-left,
+  .recipient-arrow.is-right {
+    top: 28%;
   }
   .kierki-trick-caption,
   .kierki-pass-caption {

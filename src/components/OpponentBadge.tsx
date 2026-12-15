@@ -26,6 +26,10 @@ export interface OpponentBadgeProps {
   variant?: "standard" | "solo" | "compact";
   /** Stan rozłączony (dla Wi-Fi) */
   disconnected?: boolean;
+  /** Wyróżnienie odbiorcy kart (Kierki, faza przekazywania) */
+  recipient?: boolean;
+  /** Kierunek ozdobnej strzałki odbiorcy: ku środkowi stołu */
+  recipientArrow?: "down" | "left" | "right";
 }
 
 export function OpponentBadge({
@@ -40,6 +44,8 @@ export function OpponentBadge({
   extra = null,
   variant = "standard",
   disconnected = false,
+  recipient = false,
+  recipientArrow,
 }: OpponentBadgeProps) {
   const className = [
     "opponent-badge",
@@ -47,6 +53,7 @@ export function OpponentBadge({
     active && "is-active",
     status === "declared" && "declared",
     disconnected && "disconnected",
+    recipient && "is-recipient",
   ]
     .filter(Boolean)
     .join(" ");
@@ -96,6 +103,12 @@ export function OpponentBadge({
         </span>
       )}
       {extra && <div className="opponent-extra">{extra}</div>}
+      {recipient && (
+        <span
+          className={`recipient-arrow${recipientArrow ? ` is-${recipientArrow}` : ""}`}
+          aria-hidden="true"
+        />
+      )}
     </section>
   );
 }

@@ -4165,6 +4165,17 @@ button.start-brand[aria-expanded="true"] .start-brand-chevron {
   border-color: var(--gold, #d4b579);
   box-shadow: inset 0 0 0 2px rgba(212, 181, 121, 0.4);
 }
+/* Klikalny wybór odbiorcy karty (Tysiąc, faza wymiany). */
+.opponent-badge.is-selectable {
+  cursor: pointer;
+}
+.opponent-badge.is-selectable:hover {
+  border-color: var(--gold, #d4b579);
+}
+.opponent-badge.is-selectable:focus-visible {
+  outline: 2px solid var(--gold, #d4b579);
+  outline-offset: 2px;
+}
 .recipient-arrow {
   position: absolute;
   width: 0;

@@ -106,8 +106,8 @@ export interface GameState {
   aiDifficulty?: Difficulty;
 }
 
-/** Odbiorca karty w wymianie: przeciwnik (0-2) albo „hand" = karta wraca do ręki. */
-export type ExchangeRecipient = number | "hand";
+/** Odbiorca karty w wymianie: przeciwnik (0-2). Każdy z dwóch przeciwników dostaje po jednej karcie. */
+export type ExchangeRecipient = number;
 
 export type GameAction =
   | { type: "BID"; player: number; amount: number }
@@ -117,7 +117,7 @@ export type GameAction =
       type: "EXCHANGE";
       player: number;
       cards: string[];
-      /** Odbiorca per karta (zgodny z kolejnością cards); brak = dawny rozdział po jednej. */
+      /** Odbiorca per karta (zgodny z kolejnością cards); brak = domyślny rozdział po jednej. */
       recipients?: ExchangeRecipient[];
     }
   | { type: "DECLARE"; player: number; amount: number }
@@ -595,8 +595,8 @@ export function gameReducer(
     case "EXCHANGE": {
       if (
         state.phase !== "exchange" ||
-        action.cards.length > 2 ||
-        new Set(action.cards).size !== action.cards.length
+        action.cards.length !== 2 ||
+        new Set(action.cards).size !== 2
       )
         return previous;
       if (
@@ -608,10 +608,9 @@ export function gameReducer(
       const planned: ExchangeRecipient[] = action.recipients
         ? [...action.recipients]
         : action.cards.map((_, index) => (action.player + index + 1) % 3);
-      if (planned.length !== action.cards.length) return previous;
+      if (planned.length !== 2) return previous;
       const opponents = new Set<number>();
       for (const recipient of planned) {
-        if (recipient === "hand") continue;
         if (
           !Number.isInteger(recipient) ||
           recipient < 0 ||
@@ -622,13 +621,8 @@ export function gameReducer(
           return previous;
         opponents.add(recipient);
       }
-      let kept = 0;
       action.cards.forEach((id, index) => {
         const recipient = planned[index];
-        if (recipient === "hand") {
-          kept += 1;
-          return;
-        }
         const card = state.hands[action.player].find((card) => card.id === id)!;
         state.hands[recipient] = sortHand([...state.hands[recipient], card]);
         state.hands[action.player] = state.hands[action.player].filter(
@@ -636,15 +630,7 @@ export function gameReducer(
         );
       });
       state.phase = "contract";
-      if (state.hands.every((hand) => hand.length === 8)) {
-        addEvent(state, "Każdy gracz ma teraz po 8 kart.");
-      } else if (kept === 2) {
-        addEvent(state, "Obie karty zostają w ręce.");
-      } else if (kept === 1) {
-        addEvent(state, "Jedna karta zostaje w ręce.");
-      } else if (action.cards.length === 0) {
-        addEvent(state, "Bez przekazywania kart.");
-      }
+      addEvent(state, "Każdy gracz ma teraz po 8 kart.");
       return state;
     }
     case "DECLARE": {

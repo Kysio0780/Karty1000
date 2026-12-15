@@ -395,10 +395,8 @@ export default function App() {
   const [panHumanSeats, setPanHumanSeats] = useState<number[]>([0, 1]);
   const [mpDisconnectToast, setMpDisconnectToast] = useState<string | null>(null);
   const [selectedCards, setSelectedCards] = useState<string[]>([]);
-  // Cel każdej wybranej karty w fazie exchange (przeciwnik albo „hand" = wraca do ręki).
-  const [exchangeTargets, setExchangeTargets] = useState<
-    (number | "hand")[]
-  >([]);
+  // Cel każdej wybranej karty w fazie exchange (dwaj różni przeciwnicy, po jednej karcie).
+  const [exchangeTargets, setExchangeTargets] = useState<number[]>([]);
   const [bidValue, setBidValue] = useState(game.bid + 10);
   const [saved, setSaved] = useState(true);
   const [activityOpen, setActivityOpen] = useState(false);
@@ -2016,63 +2014,62 @@ export default function App() {
 
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
-  type ExchangeTarget = number | "hand";
-
-  /** Kolejne cele kliknięcia karty w wymianie (SPEC: 1. karta opp1→opp2→ręka;
-   *  2. karta tylko do innego przeciwnika niż 1., albo dowolnie gdy 1. w ręce). */
-  function exchangeCycle(
-    firstTarget: ExchangeTarget | undefined,
-    second: boolean,
-  ): ExchangeTarget[] {
-    if (!second || firstTarget === undefined || firstTarget === "hand") {
-      return [opponentIds[0], opponentIds[1], "hand"];
-    }
-    const other =
-      opponentIds.find((id) => id !== firstTarget) ?? opponentIds[0];
-    return [other, "hand"];
+  /** Drugi (nie ten) przeciwnik w wymianie kart. */
+  function otherOpponent(id: number): number {
+    return opponentIds.find((opponentId) => opponentId !== id) ?? opponentIds[0];
   }
 
-  function cycleNext(
-    cycle: ExchangeTarget[],
-    current: ExchangeTarget | undefined,
-  ): ExchangeTarget {
-    const index = current === undefined ? -1 : cycle.indexOf(current);
-    return cycle[index + 1] ?? cycle[0];
+  /** Ilu kart z zaznaczonych trafi do danego przeciwnika (podgląd licznika). */
+  function exchangeIncoming(opponentId: number): number {
+    if (!canExchange) return 0;
+    return selectedCards.reduce(
+      (count, _, index) =>
+        count + (exchangeTargets[index] === opponentId ? 1 : 0),
+      0,
+    );
+  }
+
+  /** Klik w plakietkę przeciwnika: ostatnio zaznaczona karta trafia do niego,
+   *  a przy dwóch kartach druga automatycznie do drugiego przeciwnika. */
+  function selectExchangeRecipient(opponentId: number) {
+    if (!canExchange || selectedCards.length === 0) return;
+    playSound();
+    const nextTargets: number[] = selectedCards.map(
+      (_, index) =>
+        exchangeTargets[index] ?? opponentIds[index] ?? opponentIds[0],
+    );
+    if (selectedCards.length === 1) {
+      nextTargets[0] = opponentId;
+    } else {
+      const lastIndex = selectedCards.length - 1;
+      nextTargets[lastIndex] = opponentId;
+      nextTargets[1 - lastIndex] = otherOpponent(opponentId);
+    }
+    setExchangeTargets(nextTargets);
   }
 
   function onCardClick(cardId: string) {
     if (canExchange) {
       playSound();
       const cards = selectedCards;
-      const targets: ExchangeTarget[] = cards.map(
-        (_, index) => exchangeTargets[index] ?? "hand",
+      const targets: number[] = cards.map(
+        (_, index) =>
+          exchangeTargets[index] ?? opponentIds[index] ?? opponentIds[0],
       );
       const index = cards.indexOf(cardId);
       if (index === 0) {
-        // 1. karta: opp1 → opp2 → wraca do ręki. Jeśli nowy cel koliduje
-        // z 2. kartą (ten sam przeciwnik), przestawiamy 2. na drugiego.
-        const nextTarget = cycleNext(
-          exchangeCycle(targets[0], false),
-          targets[0],
+        // 1. karta: przełącza cel na drugiego przeciwnika; przy dwóch kartach
+        // druga musi trafić do drugiego, więc obie zamieniają odbiorców.
+        const nextTarget = otherOpponent(targets[0]);
+        setExchangeTargets(
+          cards.length > 1 ? [nextTarget, otherOpponent(nextTarget)] : [nextTarget],
         );
-        const nextTargets = [...targets];
-        nextTargets[0] = nextTarget;
-        if (nextTarget !== "hand" && cards.length > 1) {
-          if (nextTargets[1] === nextTarget) {
-            nextTargets[1] = exchangeCycle(nextTarget, true)[0];
-          }
-        }
-        setExchangeTargets(nextTargets);
         return;
       }
       if (index === 1) {
-        // 2. karta: tylko drugi przeciwnik (albo dowolny, gdy 1. w ręce).
-        const nextTargets = [...targets];
-        nextTargets[1] = cycleNext(
-          exchangeCycle(targets[0], true),
-          targets[1],
-        );
-        setExchangeTargets(nextTargets);
+        // 2. karta: przełącza cel na drugiego przeciwnika (zamiana odbiorców).
+        const nextTarget = otherOpponent(targets[1]);
+        setExchangeTargets([otherOpponent(nextTarget), nextTarget]);
         return;
       }
       // Nowa karta.
@@ -2082,9 +2079,8 @@ export default function App() {
         return;
       }
       // Druga karta (albo trzecia podmienia drugą; pierwsza zostaje).
-      const secondStart = exchangeCycle(targets[0], true)[0];
       setSelectedCards([cards[0], cardId]);
-      setExchangeTargets([targets[0], secondStart]);
+      setExchangeTargets([targets[0], otherOpponent(targets[0])]);
     } else if (canPlay) {
       if (selectedCardId === cardId) {
         // Confirm playing the selected card
@@ -2127,7 +2123,7 @@ export default function App() {
       "Zabierz trzy karty. Potem podzielisz się z przeciwnikami.";
   } else if (game.phase === "exchange") {
     actionTitle = "Karty dla towarzystwa";
-    actionDescription = `Klikaj kartę, aby wskazać odbiorcę: ${game.playerNames[opponentIds[0]]}, ${game.playerNames[opponentIds[1]]} albo ręka. Możesz przekazać 0, 1 lub 2 karty (każdemu przeciwnikowi najwyżej jedną).`;
+    actionDescription = `Klikaj kartę albo plakietkę przeciwnika, aby wskazać odbiorcę: ${game.playerNames[opponentIds[0]]} lub ${game.playerNames[opponentIds[1]]}. Wybierz 2 karty: każdy przeciwnik dostaje po jednej.`;
   } else if (game.phase === "contract") {
     actionTitle = "Na ile się umawiamy?";
     actionDescription = `Możesz podnieść kontrakt lub pozostać przy ${game.bid} punktach.`;
@@ -2570,7 +2566,16 @@ export default function App() {
                   {
                     seat: opponentIds[0] as 1 | 2 | 3,
                     name: game.playerNames[opponentIds[0]],
-                    cards: game.hands[opponentIds[0]].length,
+                    cards:
+                      game.hands[opponentIds[0]].length +
+                      exchangeIncoming(opponentIds[0]),
+                    recipient:
+                      canExchange && exchangeIncoming(opponentIds[0]) > 0,
+                    recipientArrow: "right" as const,
+                    onSelect:
+                      canExchange && selectedCards.length > 0
+                        ? () => selectExchangeRecipient(opponentIds[0])
+                        : undefined,
                     type: mpHumanSeats.includes(opponentIds[0]) ? "remote" : ("ai" as const),
                     difficulty:
                       game.aiLevels?.[opponentIds[0]] ??
@@ -2597,7 +2602,16 @@ export default function App() {
                   {
                     seat: opponentIds[1] as 1 | 2 | 3,
                     name: game.playerNames[opponentIds[1]],
-                    cards: game.hands[opponentIds[1]].length,
+                    cards:
+                      game.hands[opponentIds[1]].length +
+                      exchangeIncoming(opponentIds[1]),
+                    recipient:
+                      canExchange && exchangeIncoming(opponentIds[1]) > 0,
+                    recipientArrow: "left" as const,
+                    onSelect:
+                      canExchange && selectedCards.length > 0
+                        ? () => selectExchangeRecipient(opponentIds[1])
+                        : undefined,
                     type: mpHumanSeats.includes(opponentIds[1]) ? "remote" : ("ai" as const),
                     difficulty:
                       game.aiLevels?.[opponentIds[1]] ??
@@ -2728,7 +2742,7 @@ export default function App() {
                           <p>
                             {game.phase === "exchange"
                               ? humanTurn
-                                ? `Wybrano ${selectedCards.length} z 2 kart (${selectedCards.filter((_, i) => exchangeTargets[i] !== "hand").length} do przekazania)`
+                                ? `Wybrano ${selectedCards.length} z 2 kart (${selectedCards.length === 2 ? "po jednej dla każdego przeciwnika" : "wybierz drugą kartę"})`
                                 : `${game.playerNames[game.bidder]} wybiera karty dla Was.`
                               : `Kontrakt: co najmniej ${game.bid} punktów`}
                           </p>
@@ -2864,9 +2878,7 @@ export default function App() {
                                       ? game.playerNames[selectedCards.indexOf(card.id) + 1]
                                       : "wybrano kartę";
                                   }
-                                  return target === "hand"
-                                    ? "w ręce"
-                                    : game.playerNames[target];
+                                  return game.playerNames[target];
                                 })()
                               : undefined
                           }
@@ -2975,6 +2987,7 @@ export default function App() {
                       </span>
                       <button
                         className="button button-gold"
+                        disabled={selectedCards.length !== 2}
                         onClick={() =>
                           act({
                             type: "EXCHANGE",
@@ -2982,7 +2995,9 @@ export default function App() {
                             cards: selectedCards,
                             recipients: selectedCards.map(
                               (_, index) =>
-                                exchangeTargets[index] ?? "hand",
+                                exchangeTargets[index] ??
+                                opponentIds[index] ??
+                                opponentIds[0],
                             ),
                           })
                         }

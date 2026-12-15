@@ -65,7 +65,10 @@ export function TableLayout({
       </div>
 
       {/* Opponent Zone — pozycjonowane absolutnie wg SPEC */}
-      <div className="opponent-zone" aria-hidden="true">
+      <div
+        className="opponent-zone"
+        aria-hidden={opponents.some((opponent) => opponent.onSelect) ? undefined : true}
+      >
         {opponents.map((opponent, index) => {
           const pos = opponentPositions[index];
           return (

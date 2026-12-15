@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { type KeyboardEvent, type ReactNode } from "react";
 import { Avatar } from "../utils/avatars";
 import { UnifiedHiddenHand } from "./UnifiedHiddenHand";
 import { type AIDifficulty } from "../game";
@@ -34,6 +34,8 @@ export interface OpponentBadgeProps {
   showCards?: boolean;
   /** Kolor ramki aktywnej plakietki (Connect: żółty/czerwony żeton) */
   activeTone?: "gold" | "danger";
+  /** Akcja kliknięcia plakietki (Tysiąc: wybór odbiorcy zaznaczonej karty w wymianie) */
+  onSelect?: () => void;
 }
 
 export function OpponentBadge({
@@ -52,6 +54,7 @@ export function OpponentBadge({
   recipientArrow,
   showCards = true,
   activeTone,
+  onSelect,
 }: OpponentBadgeProps) {
   const className = [
     "opponent-badge",
@@ -62,9 +65,18 @@ export function OpponentBadge({
     status === "declared" && "declared",
     disconnected && "disconnected",
     recipient && "is-recipient",
+    onSelect && "is-selectable",
   ]
     .filter(Boolean)
     .join(" ");
+
+  const handleSelectKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (!onSelect) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onSelect();
+    }
+  };
 
   const typeLabel =
     type === "remote"
@@ -91,10 +103,20 @@ export function OpponentBadge({
     <section
       className={className}
       aria-label={
-        showCards
+        (showCards
           ? `${name}: ${cards} kart, ${typeLabel}`
-          : `${name}: ${typeLabel}`
+          : `${name}: ${typeLabel}`) +
+        (onSelect ? ", wybierz jako odbiorcę karty" : "")
       }
+      {...(onSelect
+        ? {
+            role: "button",
+            tabIndex: 0,
+            "aria-pressed": recipient,
+            onClick: onSelect,
+            onKeyDown: handleSelectKey,
+          }
+        : {})}
     >
       <div className="opponent-badge-head">
         {/* Plakietka zawsze dotyczy przeciwnika: AI i gość Wi-Fi dostają

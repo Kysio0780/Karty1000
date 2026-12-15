@@ -6297,13 +6297,16 @@ body {
   transition: transform 0.2s ease, opacity 0.2s ease;
 }
 .kierki-pass-icon.is-right svg {
+  /* Bazowo samolotik wskazuje NE (prawy-górny); użytkownik zaakceptował 0deg. */
   transform: rotate(0deg);
 }
 .kierki-pass-icon.is-left svg {
-  transform: rotate(180deg);
+  /* Czubek samolotu lucide jest bazowo NE: 225deg = czysto w lewo (zachód). */
+  transform: rotate(225deg);
 }
 .kierki-pass-icon.is-across svg {
-  transform: rotate(-90deg);
+  /* 315deg = czysto w górę (północ), na gracza naprzeciwko. */
+  transform: rotate(315deg);
 }
 .kierki-pass-icon.is-none {
   opacity: 0.5;

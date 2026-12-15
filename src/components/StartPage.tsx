@@ -1,6 +1,13 @@
-import { useEffect, useState, useRef } from "react";
-import { RotateCcw, Settings2, X } from "lucide-react";
-import { GAMES, getGame, type GameId } from "../games/registry";
+import { useEffect, useState, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { ChevronDown, RotateCcw, Settings2, X } from "lucide-react";
+import {
+  GAMES,
+  GAME_CATEGORIES,
+  getGame,
+  isGameCategory,
+  type GameCategory,
+  type GameId,
+} from "../games/registry";
 import type { Difficulty } from "../game";
 import type { Settings } from "../storage";
 import type { LobbySnapshot } from "../network/lobbySession";
@@ -34,10 +41,12 @@ export default function StartPage({
   switchBlocked,
   playerName,
   difficulty,
+  settings,
   pendingGame,
   wifiEntry,
   onConfigureGame,
   onPickGame,
+  onSettings,
   onConnect,
   onOpenManual,
   onOpenAppearance,
@@ -82,6 +91,14 @@ export default function StartPage({
   // SPEC 15 (poprawka): panel Online ukryty po załadowaniu; przełącza go
   // przycisk statusu połączenia (także offline).
   const [onlineOpen, setOnlineOpen] = useState(false);
+  // SPEC 20: kategoria menu (zapamiętana w settings), dropdown logo, panel Online.
+  const category: GameCategory = isGameCategory(settings.menuCategory)
+    ? settings.menuCategory
+    : "karty";
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const brandRef = useRef<HTMLDivElement>(null);
+  const onlineRef = useRef<HTMLDivElement>(null);
+  const scrollToGamesRef = useRef(false);
   const lobbySnapshot = multi?.snapshot ?? null;
   const lobbyHost = !!lobbySnapshot?.isHost;
   const guestInLobby = !!lobbySnapshot && !lobbySnapshot.isHost;
@@ -106,6 +123,98 @@ export default function StartPage({
     const next = !onlineOpen;
     setOnlineOpen(next);
     if (next) multi?.onSeen?.();
+  }
+
+  // SPEC 20: panel Online po otwarciu (przycisk statusu lub link ?pokoj=)
+  // ląduje na samej górze widocznego obszaru, poniżej przycisków topbaru.
+  useEffect(() => {
+    if (!onlineOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      onlineRef.current?.scrollIntoView({
+        block: "start",
+        behavior: reduce ? "auto" : "smooth",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [onlineOpen]);
+
+  // SPEC 20: dropdown kategorii zamyka klik poza nim oraz Escape.
+  useEffect(() => {
+    if (!categoryOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!brandRef.current?.contains(event.target as Node)) {
+        setCategoryOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [categoryOpen]);
+
+  // SPEC 20: po zmianie kategorii lista gier jest widoczna od góry.
+  useEffect(() => {
+    if (!scrollToGamesRef.current) return;
+    scrollToGamesRef.current = false;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("start-games")?.scrollIntoView({
+      block: "start",
+      behavior: reduce ? "auto" : "smooth",
+    });
+  }, [category]);
+
+  function selectCategory(next: GameCategory) {
+    setCategoryOpen(false);
+    if (next === category) return;
+    closeConfig();
+    scrollToGamesRef.current = true;
+    onSettings({ ...settings, menuCategory: next });
+  }
+
+  function onBrandKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const items = Array.from(
+      brandRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitemradio"]',
+      ) ?? [],
+    );
+    if (event.key === "Escape" && categoryOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      setCategoryOpen(false);
+      brandRef.current?.querySelector<HTMLButtonElement>(".start-brand")?.focus();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (!categoryOpen) {
+        if (event.key === "ArrowDown" && event.target instanceof HTMLButtonElement && event.target.classList.contains("is-category-trigger")) {
+          event.preventDefault();
+          setCategoryOpen(true);
+        }
+        return;
+      }
+      if (!items.length) return;
+      event.preventDefault();
+      const current = items.indexOf(document.activeElement as HTMLButtonElement);
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const nextIndex =
+        current < 0
+          ? event.key === "ArrowDown"
+            ? 0
+            : items.length - 1
+          : (current + step + items.length) % items.length;
+      items[nextIndex]?.focus();
+      return;
+    }
+    if (event.key === "Home" && categoryOpen && items.length) {
+      event.preventDefault();
+      items[0]?.focus();
+    }
+    if (event.key === "End" && categoryOpen && items.length) {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
+    }
+    if (event.key === "Tab" && categoryOpen) {
+      setCategoryOpen(false);
+    }
   }
 
   useEffect(() => {
@@ -243,9 +352,23 @@ export default function StartPage({
 
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;
+  const categoryLabel =
+    GAME_CATEGORIES.find((entry) => entry.id === category)?.name ?? "Karty";
+  const brandWord =
+    category === "karty" ? "karty" : category === "kosci" ? "kości" : "inne";
+  const filteredGames = GAMES.filter((entry) => entry.category === category);
+  const emptyEyebrow =
+    category === "kosci"
+      ? "KATEGORIA KOŚCI"
+      : category === "inne"
+        ? "KATEGORIA INNE"
+        : "KATEGORIA KARTY";
 
   return (
-    <main className="start-page" aria-label="Strona startowa">
+    <main
+      className={`start-page${onlineOpen ? " is-online-open" : ""}`}
+      aria-label="Strona startowa"
+    >
       <LobbyStatusButton
         snapshot={lobbySnapshot}
         unread={multi?.unread ?? 0}
@@ -264,33 +387,139 @@ export default function StartPage({
         <Settings2 size={20} />
       </button>
       <div className="start-inner">
+        {onlineOpen && (
+          <div className="start-online-slot" ref={onlineRef}>
+            <OnlinePanel
+              snapshot={lobbySnapshot}
+              playerName={playerName}
+              wifiEntry={wifiEntry}
+              pendingJoins={multi?.pendingJoins ?? []}
+              onConnect={onConnect}
+              onOpenManual={onOpenManual}
+              onResolveJoin={(guestId, admit) => multi?.onResolveJoin(guestId, admit)}
+              onSendChat={(text) => multi?.onSendChat(text)}
+              onLeave={() => multi?.onLeave()}
+            />
+          </div>
+        )}
         <header className="start-hero">
-          <div className="start-brand" aria-hidden="true">
-            <span className="brand-emblem">
-              <span />
-              <span />
-              <span />
-              <span />
-            </span>
-            karty<span className="brand-period">.</span>
+          <div
+            className="start-brand-wrap"
+            ref={brandRef}
+            onKeyDown={onBrandKeyDown}
+          >
+            <button
+              type="button"
+              className="start-brand is-category-trigger"
+              aria-haspopup="menu"
+              aria-expanded={categoryOpen}
+              aria-label={`Kategoria gier: ${categoryLabel}. Zmień kategorię`}
+              onClick={() => setCategoryOpen((open) => !open)}
+            >
+              {category === "karty" ? (
+                <span className="brand-emblem" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              ) : category === "kosci" ? (
+                <svg
+                  className="start-brand-svg"
+                  viewBox="0 0 20 22"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect
+                    className="start-brand-outline"
+                    x="1.8"
+                    y="2.3"
+                    width="16.4"
+                    height="17.8"
+                    rx="3.2"
+                  />
+                  <g className="start-brand-accent">
+                    <circle cx="6.7" cy="6.6" r="1.35" />
+                    <circle cx="13.3" cy="6.6" r="1.35" />
+                    <circle cx="6.7" cy="11.2" r="1.35" />
+                    <circle cx="13.3" cy="11.2" r="1.35" />
+                    <circle cx="6.7" cy="15.8" r="1.35" />
+                    <circle cx="13.3" cy="15.8" r="1.35" />
+                  </g>
+                </svg>
+              ) : (
+                <svg
+                  className="start-brand-svg"
+                  viewBox="0 0 20 22"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <rect
+                    className="start-brand-outline"
+                    x="5.4"
+                    y="2.6"
+                    width="12.4"
+                    height="16.6"
+                    rx="2"
+                    fill="none"
+                  />
+                  <path
+                    className="start-brand-outline"
+                    d="M8.4 6.6h6.4M8.4 9.6h6.4"
+                    fill="none"
+                  />
+                  <path
+                    className="start-brand-accent start-brand-pencil"
+                    d="M3.2 18.8l1.5-4.6 9-9 3.1 3.1-9 9-4.6 1.5z"
+                  />
+                  <path
+                    className="start-brand-tip"
+                    d="M13.7 5.2l3.1 3.1"
+                  />
+                </svg>
+              )}
+              <span className="start-brand-word">
+                {brandWord}
+                <span className="brand-period">.</span>
+              </span>
+              <ChevronDown
+                size={14}
+                strokeWidth={2}
+                className="start-brand-chevron"
+                aria-hidden="true"
+              />
+            </button>
+            {categoryOpen && (
+              <div
+                className="start-category-menu"
+                role="menu"
+                aria-label="Kategoria gier"
+              >
+                {GAME_CATEGORIES.map((entry) => {
+                  const active = entry.id === category;
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      tabIndex={-1}
+                      className={`start-category-item${active ? " is-active" : ""}`}
+                      onClick={() => selectCategory(entry.id)}
+                    >
+                      <span className="start-category-mark" aria-hidden="true">
+                        {active ? "✓" : ""}
+                      </span>
+                      <span>{entry.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
           <span className="start-eyebrow">DOBRZE ROZEGRANY CZAS</span>
           <h1>Wybierz grę</h1>
         </header>
-
-        {onlineOpen && (
-          <OnlinePanel
-            snapshot={lobbySnapshot}
-            playerName={playerName}
-            wifiEntry={wifiEntry}
-            pendingJoins={multi?.pendingJoins ?? []}
-            onConnect={onConnect}
-            onOpenManual={onOpenManual}
-            onResolveJoin={(guestId, admit) => multi?.onResolveJoin(guestId, admit)}
-            onSendChat={(text) => multi?.onSendChat(text)}
-            onLeave={() => multi?.onLeave()}
-          />
-        )}
 
         {confirmAbandon ? (
           <section className="start-confirm" role="alert">
@@ -330,36 +559,44 @@ export default function StartPage({
                   Grę wybiera gospodarz
                 </p>
               )}
-              <div className="game-select-grid">
-                {GAMES.map((entry) => {
-                  const soon = entry.status === "wkrotce";
-                  const active = entry.id === lastGameId;
-                  return (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      className={`game-tile ${active ? "is-active" : ""} ${soon ? "is-soon" : ""}`}
-                      disabled={soon || switchBlocked || guestInLobby}
-                      aria-label={
-                        soon
-                          ? `${entry.name} — wkrótce`
-                          : `Nowa partia: ${entry.name}`
-                      }
-                      onClick={() => openConfig(entry.id)}
-                    >
-                      <span className="game-tile-top">
-                        <strong>{entry.name}</strong>
-                        <span
-                          className={`game-tile-status ${soon ? "is-soon" : "is-ready"}`}
-                        >
-                          {soon ? "wkrótce" : active ? "ostatnia gra" : "gotowa"}
+              {filteredGames.length > 0 ? (
+                <div className="game-select-grid">
+                  {filteredGames.map((entry) => {
+                    const soon = entry.status === "wkrotce";
+                    const active = entry.id === lastGameId;
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        className={`game-tile ${active ? "is-active" : ""} ${soon ? "is-soon" : ""}`}
+                        disabled={soon || switchBlocked || guestInLobby}
+                        aria-label={
+                          soon
+                            ? `${entry.name} — wkrótce`
+                            : `Nowa partia: ${entry.name}`
+                        }
+                        onClick={() => openConfig(entry.id)}
+                      >
+                        <span className="game-tile-top">
+                          <strong>{entry.name}</strong>
+                          <span
+                            className={`game-tile-status ${soon ? "is-soon" : "is-ready"}`}
+                          >
+                            {soon ? "wkrótce" : active ? "ostatnia gra" : "gotowa"}
+                          </span>
                         </span>
-                      </span>
-                      <p>{entry.tagline}</p>
-                    </button>
-                  );
-                })}
-              </div>
+                        <p>{entry.tagline}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="start-empty">
+                  <span className="start-empty-eyebrow">{emptyEyebrow}</span>
+                  <strong className="start-empty-title">Brak gier</strong>
+                  <p>Wkrótce tutaj zagrasz.</p>
+                </div>
+              )}
                             {activeGame && config && !guestInLobby && (
                                                           <>
                                                             <div

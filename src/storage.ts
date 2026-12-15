@@ -7,7 +7,9 @@ import {
 } from "./game";
 import {
   DEFAULT_GAME_ID,
+  isGameCategory,
   isGameId,
+  type GameCategory,
   type GameId,
 } from "./games/registry";
 import { sanitizeName } from "./utils/names";
@@ -37,6 +39,8 @@ export interface Settings {
   difficulty: Difficulty;
   /** Ostatnia wybrana gra — start aplikacji wraca do jej stolika. */
   lastGame: GameId;
+  /** Wybrana kategoria w menu głównym (SPEC 20) — pamiętana między powrotami. */
+  menuCategory: GameCategory;
   tableTheme: string;
   cardBackTheme: string;
   /** Wzór rewersu (SPEC 11): romb, pasy, krata, kola, szewron. */
@@ -72,6 +76,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cardScale: 1,
   difficulty: "hard",
   lastGame: DEFAULT_GAME_ID,
+  menuCategory: "karty",
   tableTheme: DEFAULT_TABLE_THEME_ID,
   cardBackTheme: DEFAULT_CARD_BACK_THEME_ID,
   cardBackPattern: DEFAULT_CARD_BACK_PATTERN_ID,
@@ -156,6 +161,9 @@ export function readSettings(): Settings {
     lastGame: isGameId(stored.lastGame)
       ? stored.lastGame
       : DEFAULT_SETTINGS.lastGame,
+    menuCategory: isGameCategory(stored.menuCategory)
+      ? stored.menuCategory
+      : DEFAULT_SETTINGS.menuCategory,
     tableTheme,
     cardBackTheme,
     cardBackPattern: isCardBackPatternId(stored.cardBackPattern)

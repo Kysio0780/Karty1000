@@ -9,6 +9,8 @@ interface UnifiedHiddenHandProps {
   maxVisible?: number;
   /** Wariant plakietki: "standard" (130 px) | "compact" (112 px) | "solo" (180 px) */
   size?: "standard" | "compact" | "solo";
+  /** Maksymalna liczba widocznych zakrytych kart (domyślnie 13; Wojna standard52 = 26). */
+  limit?: number;
 }
 
 /**
@@ -22,31 +24,38 @@ const HAND_CONFIG = {
   solo: { cardWidth: 32, cardHeight: 45, innerWidth: 164, minStep: 9, maxStep: 14, yStep: 3 },
 } as const;
 
-/** Wszystkie karty widoczne do 13; „+N" tylko powyżej 13 (projekt §2). */
+/** Domyślnie wszystkie karty widoczne do 13; „+N" tylko powyżej limitu (projekt §2). */
 const VISIBLE_LIMIT = 13;
 
 export function UnifiedHiddenHand({
   count,
   size = "standard",
+  limit = VISIBLE_LIMIT,
 }: UnifiedHiddenHandProps) {
   const config = HAND_CONFIG[size];
-  const visibleCount = Math.min(count, VISIBLE_LIMIT);
-  const hiddenCount = Math.max(0, count - VISIBLE_LIMIT);
+  const visibleLimit = Math.max(1, Math.floor(limit));
+  const visibleCount = Math.min(count, visibleLimit);
+  const hiddenCount = Math.max(0, count - visibleLimit);
 
   if (count === 0) return null;
 
+  // Powyżej dotychczasowego limitu 13 (Wojna standard52, limit 26) karty muszą
+  // zmieścić się w szerokości plakietki: schodzimy ze stepem poniżej minStep
+  // i zmniejszamy pionowy rozstaw, żeby stos 26 kart nie wychodził poza ramkę.
+  const dense = visibleCount > VISIBLE_LIMIT;
+  const yStep = dense ? 1 : config.yStep;
   const step =
     visibleCount > 1
       ? Math.min(
           config.maxStep,
           Math.max(
-            config.minStep,
+            dense ? 1 : config.minStep,
             Math.floor((config.innerWidth - config.cardWidth) / (visibleCount - 1)),
           ),
         )
       : config.maxStep;
   const rowHeight =
-    config.cardHeight + Math.max(0, visibleCount - 1) * config.yStep;
+    config.cardHeight + Math.max(0, visibleCount - 1) * yStep;
 
   return (
     <div
@@ -64,7 +73,7 @@ export function UnifiedHiddenHand({
           key={index}
           className="hidden-card"
           initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: index * config.yStep, rotate: 0 }}
+          animate={{ opacity: 1, y: index * yStep, rotate: 0 }}
           transition={{ duration: 0.4, delay: index * 0.035 }}
         >
           <CardBack />

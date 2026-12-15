@@ -105,10 +105,18 @@ export default function MultiWindow({
   }
 
   function selectGame(gameId: LobbyGameId) {
+    const variant =
+      gameId === "wojna"
+        ? snapshot.gameConfig?.gameId === "wojna" &&
+          snapshot.gameConfig.variant
+          ? snapshot.gameConfig.variant
+          : "standard"
+        : undefined;
     onSelectGame({
       gameId,
       aiLevel: level,
       playerCount: gameId === "tysiac" ? 3 : 4,
+      ...(variant ? { variant } : {}),
     });
   }
 
@@ -237,6 +245,15 @@ export default function MultiWindow({
               <button
                 type="button"
                 className={`multi-game-btn ${
+                  snapshot.gameConfig?.gameId === "wojna" ? "is-active" : ""
+                }`}
+                onClick={() => selectGame("wojna")}
+              >
+                Wojna
+              </button>
+              <button
+                type="button"
+                className={`multi-game-btn ${
                   snapshot.gameConfig?.gameId === "tysiac" ? "is-active" : ""
                 }`}
                 onClick={() => selectGame("tysiac")}
@@ -257,25 +274,32 @@ export default function MultiWindow({
                 z komunikatem o braku miejsca (Pan zostaje host + 3 gości).
               </p>
             )}
-            <label className="multi-field">
-              <span>Poziom AI</span>
-              <select
-                value={level}
-                onChange={(event) => {
-                  const next = event.target.value as AIDifficulty;
-                  setLevel(next);
-                  if (snapshot.gameConfig) {
-                    onSelectGame({ ...snapshot.gameConfig, aiLevel: next });
-                  }
-                }}
-              >
-                {LEVELS.map((entry) => (
-                  <option key={entry.value} value={entry.value}>
-                    {entry.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {snapshot.gameConfig?.gameId === "wojna" ? (
+              <p className="multi-note">
+                Wojna: wersję talii wybierasz w panelu nowej gry. AI gra
+                automatycznie, bez wyboru poziomu.
+              </p>
+            ) : (
+              <label className="multi-field">
+                <span>Poziom AI</span>
+                <select
+                  value={level}
+                  onChange={(event) => {
+                    const next = event.target.value as AIDifficulty;
+                    setLevel(next);
+                    if (snapshot.gameConfig) {
+                      onSelectGame({ ...snapshot.gameConfig, aiLevel: next });
+                    }
+                  }}
+                >
+                  {LEVELS.map((entry) => (
+                    <option key={entry.value} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {snapshot.error && <p className="multi-error">{snapshot.error}</p>}
             <button
               type="button"

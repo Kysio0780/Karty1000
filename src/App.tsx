@@ -62,6 +62,8 @@ import MultiWindow from "./components/MultiWindow";
 import LobbyStatusButton from "./components/LobbyStatusButton";
 import { isValidRoomCode, normalizeRoomCode } from "./network/roomCode";
 import { sanitizeName } from "./utils/names";
+import { TrophyIcon } from "./components/TrophyIcon";
+import { competitionRanks, trophyRank } from "./utils/trophies";
 import PanTable, { type PanSnapshot } from "./pan/PanTable";
 import { clearSavedPanGame } from "./pan/storage";
 import {
@@ -85,6 +87,9 @@ import {
   type KierkiAction,
   type KierkiGameState,
 } from "./kierki/kierki";
+import WojnaTable, { type WojnaSnapshot } from "./wojna/WojnaTable";
+import { clearSavedWojnaGame } from "./wojna/storage";
+import { createWojnaGame, type WojnaGameState } from "./wojna/wojna";
 import { getGame, type GameId } from "./games/registry";
 import { hasSavedGame, resolveBoot } from "./games/boot";
 import { CardBack, PlayingCard } from "./components/Cards";
@@ -289,6 +294,22 @@ export default function App() {
   const kierkiStateRef = useRef<KierkiGameState | null>(null);
   const [kierkiRound, setKierkiRound] = useState(0);
   const [kierkiSnapshot, setKierkiSnapshot] = useState<KierkiSnapshot | null>(
+    null,
+  );
+  // Wojna (SPEC 18): stan offline z panelu oraz stan sesji saloniku.
+  const [wojnaKey, setWojnaKey] = useState(0);
+  const [wojnaConfig, setWojnaConfig] = useState<{
+    initialState: WojnaGameState;
+    humanSeats: number[];
+  } | null>(null);
+  const [wojnaInProgress, setWojnaInProgress] = useState(false);
+  const [wojnaMode, setWojnaMode] = useState<{
+    role: "host" | "guest";
+    localSeat: number;
+    connected: boolean;
+  } | null>(null);
+  const [wojnaState, setWojnaState] = useState<WojnaGameState | null>(null);
+  const [wojnaSnapshot, setWojnaSnapshot] = useState<WojnaSnapshot | null>(
     null,
   );
   const [stats, setStats] = useState<Stats>(() =>
@@ -678,7 +699,9 @@ export default function App() {
         ? panInProgress || (gameStarted && !startPageOpen)
         : currentGame === "kierki"
           ? kierkiInProgress || (gameStarted && !startPageOpen)
-          : gameStarted && !roundOver;
+          : currentGame === "wojna"
+            ? wojnaInProgress || (gameStarted && !startPageOpen)
+            : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? "Bierzesz lewę"
@@ -904,6 +927,9 @@ export default function App() {
     setKierkiState(null);
     kierkiStateRef.current = null;
     setKierkiInProgress(false);
+    setWojnaMode(null);
+    setWojnaState(null);
+    setWojnaInProgress(false);
     setGameStarted(false);
     setStartPageOpen(true);
     setDialog(null);
@@ -916,7 +942,7 @@ export default function App() {
 
   function handleLobbyGameStart(
     gameId: LobbyGameId,
-    state: GameState | PanGameState | KierkiGameState,
+    state: GameState | PanGameState | KierkiGameState | WojnaGameState,
   ) {
     const snap = lobbyRef.current?.getSnapshot();
     const seat = snap?.selfSeat ?? 0;
@@ -956,7 +982,7 @@ export default function App() {
       });
       setPanInProgress(next.phase === "playing");
       setPanKey((key) => key + 1);
-    } else {
+    } else if (gameId === "kierki") {
       const next = state as KierkiGameState;
       kierkiStateRef.current = next;
       setKierkiState(next);
@@ -969,21 +995,33 @@ export default function App() {
         next.phase === "passing" || next.phase === "playing",
       );
       setKierkiKey((key) => key + 1);
+    } else {
+      const next = state as WojnaGameState;
+      setWojnaState(next);
+      setWojnaMode({
+        role: snap?.isHost ? "host" : "guest",
+        localSeat: seat,
+        connected: true,
+      });
+      setWojnaInProgress(next.phase === "playing");
+      setWojnaKey((key) => key + 1);
     }
   }
 
   function handleLobbyGameState(
     gameId: LobbyGameId,
-    state: GameState | PanGameState | KierkiGameState,
+    state: GameState | PanGameState | KierkiGameState | WojnaGameState,
   ) {
     if (gameId === "tysiac") {
       dispatch({ type: "HYDRATE", state: state as GameState });
     } else if (gameId === "pan") {
       panStateRef.current = state as PanGameState;
       setPanState(state as PanGameState);
-    } else {
+    } else if (gameId === "kierki") {
       kierkiStateRef.current = state as KierkiGameState;
       setKierkiState(state as KierkiGameState);
+    } else {
+      setWojnaState(state as WojnaGameState);
     }
   }
 
@@ -1113,8 +1151,37 @@ export default function App() {
           gameId: id,
           aiLevel: level,
           playerCount: id === "tysiac" ? 3 : 4,
+          ...(id === "wojna"
+            ? { variant: config.variant ?? ("standard" as const) }
+            : {}),
         });
         lobbyRef.current?.startGame();
+        return;
+      }
+      if (id === "wojna") {
+        const human = config.seats[0];
+        const initial = createWojnaGame(
+          Math.random,
+          human.name,
+          config.playerCount,
+          config.variant ?? "standard",
+        );
+        setWojnaConfig({ initialState: initial, humanSeats: [0] });
+        setWojnaMode(null);
+        setWojnaState(null);
+        setWojnaSnapshot(null);
+        setSettings((previous) => ({
+          ...previous,
+          lastGame: "wojna",
+        }));
+        setPendingGame(null);
+        setGameStarted(true);
+        setStartPageOpen(false);
+        setStartNotice("");
+        clearSavedWojnaGame();
+        setTransition({ gameId: "wojna", active: true });
+        setWojnaKey((key) => key + 1);
+        setDialog(null);
         return;
       }
       if (id === "kierki") {
@@ -1927,6 +1994,11 @@ export default function App() {
   const sortedPlayers = [0, 1, 2].sort(
     (a, b) => game.scores[b] - game.scores[a],
   );
+  // Puchary 1–3 wg punktów malejąco (competition ranking: równy wynik = ta sama ranga).
+  const tysiacRanks = competitionRanks(
+    sortedPlayers.map((player) => game.scores[player]),
+    "desc",
+  );
   const recentEvents = [...game.log]
     .reverse()
     .filter((event) => event.round === game.round)
@@ -1947,7 +2019,9 @@ export default function App() {
             ? "PAN. KTO OSTATNI, TEN ZBIERA LITERY."
             : currentGame === "kierki"
               ? "KIERKI. UNIKAJ KIERÓW I DAMY PIK."
-              : DEFAULT_MODAL_EYEBROW
+              : currentGame === "wojna"
+                ? "WOJNA. KTO MA WIĘCEJ KART, TEN WYGRYWA."
+                : DEFAULT_MODAL_EYEBROW
         }
       >
       <div className="app-shell">
@@ -1981,7 +2055,10 @@ export default function App() {
             notice={startNotice}
             roundInProgress={roundInProgress}
             switchBlocked={
-                          isMultiplayer || panMode !== null || kierkiMode !== null
+                          isMultiplayer ||
+                          panMode !== null ||
+                          kierkiMode !== null ||
+                          wojnaMode !== null
                         }
                         difficulty={settings.difficulty}
                         settings={settings}
@@ -2027,7 +2104,7 @@ export default function App() {
                     karty<span className="brand-period">.</span>
                   </div>
                   <span className="topbar-round">
-                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : game.round).padStart(2, "0")}
+                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "wojna" ? (wojnaSnapshot?.battles ?? 0) : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
                     <LobbyStatusButton
@@ -2259,6 +2336,48 @@ export default function App() {
               }
               onSnapshot={setKierkiSnapshot}
               onRoundChange={setKierkiRound}
+            />
+          ) : currentGame === "wojna" ? (
+            <WojnaTable
+              key={wojnaKey}
+              playerName={playerName}
+              speed={settings.speed}
+              onMenu={openStartPage}
+              onProgressChange={setWojnaInProgress}
+              initialState={wojnaConfig?.initialState}
+              initialHumanSeats={wojnaConfig?.humanSeats}
+              link={
+                wojnaMode && wojnaState
+                  ? {
+                      state: wojnaState,
+                      localSeat: wojnaMode.localSeat,
+                      humanSeats: mpHumanSeats,
+                      connected: wojnaMode.connected,
+                      isHost: wojnaMode.role === "host",
+                      onPausedChange: (paused) => {
+                        if (wojnaMode.role === "host") {
+                          lobbyRef.current?.setWojnaPaused(paused);
+                        }
+                      },
+                      onSpeedChange: (speed) => {
+                        if (wojnaMode.role === "host") {
+                          lobbyRef.current?.setWojnaSpeed(speed);
+                        }
+                      },
+                      onStep: () => {
+                        if (wojnaMode.role === "host") {
+                          lobbyRef.current?.stepWojna();
+                        }
+                      },
+                      onRestart: () => {
+                        if (wojnaMode.role === "host") {
+                          lobbyRef.current?.restartWojna();
+                        }
+                      },
+                    }
+                  : undefined
+              }
+              onSnapshot={setWojnaSnapshot}
             />
           ) : (
             <>
@@ -2807,13 +2926,21 @@ export default function App() {
                   <span>PUNKTY</span>
                 </div>
                 <div className="score-list">
-                  {sortedPlayers.map((player, index) => (
+                  {sortedPlayers.map((player, index) => {
+                    const trophy = trophyRank(tysiacRanks[index]);
+                    return (
                     <div
                       className={`score-row ${player === 0 ? "your-score" : ""}`}
                       key={player}
                     >
-                      <span className="score-position">
-                        {String(index + 1).padStart(2, "0")}
+                      <span
+                        className={`score-position ${trophy !== null ? "trophy-slot" : ""}`}
+                      >
+                        {trophy !== null ? (
+                          <TrophyIcon rank={trophy} />
+                        ) : (
+                          String(index + 1).padStart(2, "0")
+                        )}
                       </span>
                       <Avatar
                         player={player}
@@ -2838,7 +2965,8 @@ export default function App() {
                         {game.scores[player]}
                       </strong>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 <div className="score-goal">
                   <Flag size={13} />
@@ -2974,6 +3102,15 @@ export default function App() {
                               value: `${player.score} pkt`,
                               isHuman: player.isHuman,
                             }))
+                        : currentGame === "wojna" && wojnaSnapshot
+                          ? wojnaSnapshot.players.map((player) => ({
+                              name: player.name,
+                              detail: `${player.cards} ${
+                                player.cards === 1 ? "karta" : player.cards < 5 ? "karty" : "kart"
+                              }`,
+                              value: `${player.cards}`,
+                              isHuman: player.isHuman,
+                            }))
                         : sortedPlayers.map((player) => ({
                             name: game.playerNames[player],
                             detail: `${game.scores[player]} pkt`,
@@ -2986,7 +3123,9 @@ export default function App() {
                         ? panSnapshot.events
                         : currentGame === "kierki" && kierkiSnapshot
                           ? kierkiSnapshot.events
-                          : recentEvents.map((event) => ({ text: event.text }))
+                          : currentGame === "wojna" && wojnaSnapshot
+                            ? wojnaSnapshot.events
+                            : recentEvents.map((event) => ({ text: event.text }))
                     }
                     onRules={() => {
                       setInfoOpen(false);
@@ -3057,7 +3196,10 @@ export default function App() {
             onSelectGame={chooseGame}
             gameInProgress={roundInProgress}
             switchBlocked={
-              isMultiplayer || panMode !== null || kierkiMode !== null
+              isMultiplayer ||
+              panMode !== null ||
+              kierkiMode !== null ||
+              wojnaMode !== null
             }
             // Multiplayer
             isMultiplayer={isMultiplayer}

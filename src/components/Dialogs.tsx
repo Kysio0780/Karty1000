@@ -45,6 +45,9 @@ import { PlayingCard } from "./Cards";
 import AppearancePicker from "./AppearancePicker";
 import { PanRulesBody } from "../pan/PanRules";
 import { KierkiRulesBody } from "../kierki/KierkiRules";
+import { WojnaRulesBody } from "../wojna/WojnaRules";
+import { TrophyIcon } from "./TrophyIcon";
+import { competitionRanks, trophyRank } from "../utils/trophies";
 
 export type DialogKind =
   | "rules"
@@ -483,6 +486,17 @@ export default function Dialogs({
         wide
       >
         <KierkiRulesBody onClose={onClose} />
+      </Modal>
+    );
+  if (kind === "rules" && currentGameId === "wojna")
+    return (
+      <Modal
+        title="Wojna: kto ma więcej kart, ten wygrywa."
+        subtitle="2–4 osoby, wersja mini 24 karty albo standard 52 karty. Bitwy rozgrywają się automatycznie, a Ty sterujesz tempem."
+        onClose={onClose}
+        wide
+      >
+        <WojnaRulesBody onClose={onClose} />
       </Modal>
     );
   if (kind === "rules")
@@ -1343,6 +1357,13 @@ export default function Dialogs({
     );
   if (kind === "round" && game.result) {
     const over = game.phase === "gameOver";
+    // Puchary 1-3 tylko w modalu konca partii, rangi wg punktow malejaco (1224).
+    const roundRanks = over
+      ? competitionRanks(
+          game.playerNames.map((_, player) => game.scores[player]),
+          "desc",
+        )
+      : null;
     const bombed = game.result.bombed === true;
     const bombPenalty = bombed ? game.result.changes[game.bidder] : 0;
     return (
@@ -1392,14 +1413,29 @@ export default function Dialogs({
               className={`round-table-row ${player === 0 ? "your-result" : ""}`}
               key={name}
             >
-              <strong>
-                {name}
-                {player === game.bidder && (
-                  <span className="bidder-marker" title="Grający">
-                    <Crown size={12} />
+              <span className="trophy-row-lead">
+                {roundRanks && (
+                  <span
+                    className={`trophy-slot ${trophyRank(roundRanks[player]) !== null ? "has-trophy" : ""}`}
+                  >
+                    {trophyRank(roundRanks[player]) !== null ? (
+                      <TrophyIcon rank={roundRanks[player]} />
+                    ) : (
+                      <span className="trophy-rank">
+                        {String(roundRanks[player]).padStart(2, "0")}
+                      </span>
+                    )}
                   </span>
                 )}
-              </strong>
+                <strong className="trophy-row-name">
+                  {name}
+                  {player === game.bidder && (
+                    <span className="bidder-marker" title="Grający">
+                      <Crown size={12} />
+                    </span>
+                  )}
+                </strong>
+              </span>
               <span>{game.result!.points[player]}</span>
               <span
                 className={

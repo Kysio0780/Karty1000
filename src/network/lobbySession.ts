@@ -37,6 +37,13 @@ import {
   type KierkiGameState,
 } from "../kierki/kierki";
 import { isKierkiGameState } from "../kierki/storage";
+import {
+  createWojnaGame,
+  wojnaReducer,
+  type WojnaGameState,
+  type WojnaVariant,
+} from "../wojna/wojna";
+import { isWojnaGameState } from "../wojna/storage";
 import { sanitizeName } from "../utils/names";
 import {
   createHostRoomHub,
@@ -44,8 +51,12 @@ import {
   type RoomHub,
 } from "./peerRoom";
 
-export type LobbyGameId = "tysiac" | "pan" | "kierki";
-export type LobbyGameState = GameState | PanGameState | KierkiGameState;
+export type LobbyGameId = "tysiac" | "pan" | "kierki" | "wojna";
+export type LobbyGameState =
+  | GameState
+  | PanGameState
+  | KierkiGameState
+  | WojnaGameState;
 export type LobbyStatus = "connecting" | "connected" | "disconnected" | "playing";
 
 export interface LobbyPlayer {
@@ -69,6 +80,8 @@ export interface LobbyGameConfig {
   gameId: LobbyGameId;
   aiLevel: AIDifficulty;
   playerCount: number;
+  /** Wojna: wersja talii wybrana przez gospodarza (przekazywana gościom). */
+  variant?: WojnaVariant;
 }
 
 export interface LobbySnapshot {
@@ -141,6 +154,14 @@ export interface LobbySession {
   sendGameAction: (action: GameAction) => void;
   sendPanAction: (action: PanAction) => void;
   sendKierkiAction: (action: KierkiAction) => void;
+  /** Wojna (tylko host): pauza/wznowienie automatycznych bitew. */
+  setWojnaPaused: (paused: boolean) => void;
+  /** Wojna (tylko host): jedna bitwa ręcznie (gdy pauza). */
+  stepWojna: () => void;
+  /** Wojna (tylko host): tempo x1 / x2. */
+  setWojnaSpeed: (speed: 1 | 2) => void;
+  /** Wojna (tylko host): nowa partia w tym samym składzie i wariancie. */
+  restartWojna: () => void;
   destroy: () => void;
 }
 
@@ -158,6 +179,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   let tysiac: GameState | null = null;
   let pan: PanGameState | null = null;
   let kierki: KierkiGameState | null = null;
+  let wojna: WojnaGameState | null = null;
+  let wojnaPaused = false;
+  let wojnaSpeed: 1 | 2 = 1;
   let timer: number | null = null;
 
   const guests = new Map<string, GuestRecord>();
@@ -439,6 +463,47 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     scheduleKierki();
   }
 
+  function broadcastWojna() {
+    if (!wojna) return;
+    for (const guest of guests.values()) {
+      if (guest.seat < 0 || guest.seat >= wojna.playerCount || !guest.connected) {
+        continue;
+      }
+      hub?.sendTo(guest.id, {
+        type: "state-update",
+        gameId: "wojna",
+        state: wojna,
+      });
+    }
+    config.onGameState?.("wojna", wojna);
+    push();
+  }
+
+  /** Host: automatyczne bitwy Wojny w tempie x1/x2; pauza zatrzymuje timer. */
+  function scheduleWojna() {
+    clearTimer();
+    if (!isHost || !wojna || !started || destroyed) return;
+    if (wojna.phase !== "playing" || wojnaPaused) return;
+    const base = Math.max(650, delayFor("normal"));
+    const delay = Math.max(200, Math.round(base / wojnaSpeed));
+    timer = window.setTimeout(() => {
+      timer = null;
+      if (!wojna || destroyed) return;
+      if (wojna.phase !== "playing" || wojnaPaused) return;
+      wojna = wojnaReducer(wojna, { type: "BATTLE" });
+      broadcastWojna();
+      scheduleWojna();
+    }, delay);
+  }
+
+  function applyWojnaBattle() {
+    if (!isHost || !wojna || !started) return;
+    if (wojna.phase !== "playing") return;
+    wojna = wojnaReducer(wojna, { type: "BATTLE" });
+    broadcastWojna();
+    scheduleWojna();
+  }
+
   function applyTysiac(action: GameAction) {
     if (!tysiac) return;
     const next = gameReducer(tysiac, action);
@@ -609,13 +674,17 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         if (
           message.gameId !== "tysiac" &&
           message.gameId !== "pan" &&
-          message.gameId !== "kierki"
+          message.gameId !== "kierki" &&
+          message.gameId !== "wojna"
         ) {
           return;
         }
         if (message.gameId === "tysiac" && !isGameState(message.state)) return;
         if (message.gameId === "pan" && !isPanGameState(message.state)) return;
         if (message.gameId === "kierki" && !isKierkiGameState(message.state)) {
+          return;
+        }
+        if (message.gameId === "wojna" && !isWojnaGameState(message.state)) {
           return;
         }
         if (typeof message.seat === "number" && message.seat >= 0) {
@@ -631,6 +700,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         if (message.gameId === "tysiac" && !isGameState(message.state)) return;
         if (message.gameId === "pan" && !isPanGameState(message.state)) return;
         if (message.gameId === "kierki" && !isKierkiGameState(message.state)) {
+          return;
+        }
+        if (message.gameId === "wojna" && !isWojnaGameState(message.state)) {
           return;
         }
         config.onGameState?.(message.gameId, message.state);
@@ -676,6 +748,10 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             if (tysiac) scheduleTysiac();
             else if (pan) schedulePan();
             else if (kierki) scheduleKierki();
+            else if (wojna) {
+              if (wojna.phase !== "playing") clearTimer();
+              else scheduleWojna();
+            }
           } else {
             system(`${guest.name} opuścił salonik.`);
           }
@@ -835,7 +911,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           ? "Pan"
           : pendingGame.gameId === "kierki"
             ? "Kierki"
-            : "Tysiąc";
+            : pendingGame.gameId === "wojna"
+              ? `Wojna (${pendingGame.variant === "mini" ? "mini 24" : "standard 52"})`
+              : "Tysiąc";
       system(`Host wybrał grę: ${label}.`);
       push();
     },
@@ -870,6 +948,25 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           (seat) => guestNames[seat - 1] ?? state.playerNames[seat],
         );
         pan = state;
+      } else if (gameConfig.gameId === "wojna") {
+        if (guestNames.length > 3) return;
+        const count = gameConfig.playerCount >= 2 && gameConfig.playerCount <= 4
+          ? gameConfig.playerCount
+          : 4;
+        const variant: WojnaVariant =
+          gameConfig.variant === "mini" ? "mini" : "standard";
+        const state = createWojnaGame(
+          config.random,
+          selfName,
+          count,
+          variant,
+        );
+        state.playerNames = state.playerNames.map(
+          (name, seat) => guestNames[seat - 1] ?? name,
+        );
+        wojna = state;
+        wojnaPaused = false;
+        wojnaSpeed = 1;
       } else {
         if (guestNames.length > 3) return;
         const levels: AIDifficulty[] = Array.from(
@@ -914,6 +1011,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             state: filterKierkiForSeat(kierki, guest.seat),
             seat: guest.seat,
           });
+        } else if (wojna) {
+          hub?.sendTo(guest.id, {
+            type: "game-start",
+            gameId: "wojna",
+            state: wojna,
+            seat: guest.seat,
+          });
         }
       }
       push();
@@ -926,6 +1030,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       } else if (kierki) {
         config.onGameStart?.("kierki", kierki);
         scheduleKierki();
+      } else if (wojna) {
+        config.onGameStart?.("wojna", wojna);
+        scheduleWojna();
       }
     },
     sendGameAction(action: GameAction) {
@@ -951,6 +1058,49 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       } else {
         hub?.send({ type: "kierki-action", action });
       }
+    },
+    setWojnaPaused(paused: boolean) {
+      if (!isHost || destroyed) return;
+      wojnaPaused = paused;
+      if (paused) clearTimer();
+      else scheduleWojna();
+    },
+    stepWojna() {
+      if (!isHost || destroyed) return;
+      if (!wojnaPaused) return;
+      applyWojnaBattle();
+    },
+    setWojnaSpeed(speed: 1 | 2) {
+      if (!isHost || destroyed) return;
+      wojnaSpeed = speed === 2 ? 2 : 1;
+      if (!wojnaPaused) scheduleWojna();
+    },
+    restartWojna() {
+      if (!isHost || destroyed || !wojna) return;
+      const names = [...wojna.playerNames];
+      const count = wojna.playerCount;
+      const variant = wojna.variant;
+      const next = createWojnaGame(config.random, names[0], count, variant);
+      next.playerNames = names;
+      wojna = next;
+      wojnaPaused = false;
+      wojnaSpeed = 1;
+      clearTimer();
+      system("Nowa partia Wojny.");
+      for (const guest of guests.values()) {
+        if (guest.seat < 0 || guest.seat >= next.playerCount || !guest.connected) {
+          continue;
+        }
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "wojna",
+          state: next,
+          seat: guest.seat,
+        });
+      }
+      push();
+      config.onGameStart?.("wojna", next);
+      scheduleWojna();
     },
     destroy() {
       if (destroyed) return;
@@ -987,9 +1137,13 @@ function isGameConfig(value: unknown): value is LobbyGameConfig {
   return (
     (config.gameId === "tysiac" ||
       config.gameId === "pan" ||
-      config.gameId === "kierki") &&
+      config.gameId === "kierki" ||
+      config.gameId === "wojna") &&
     typeof config.playerCount === "number" &&
-    typeof config.aiLevel === "string"
+    typeof config.aiLevel === "string" &&
+    (config.variant === undefined ||
+      config.variant === "mini" ||
+      config.variant === "standard")
   );
 }
 

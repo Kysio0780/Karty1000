@@ -2,7 +2,7 @@
  * Rejestr gier dostępnych w menu. Menu startowe renderuje się z tej tablicy —
  * dodanie gry to nowy wpis, nie zmiana ekranu.
  */
-export type GameId = "tysiac" | "pan" | "kierki";
+export type GameId = "tysiac" | "pan" | "kierki" | "wojna";
 export type GameStatus = "gotowa" | "wkrotce";
 
 export interface GameEntry {
@@ -46,6 +46,16 @@ export const GAMES: GameEntry[] = [
     storageKey: "kierki.table.v1",
     eyebrow: "UNIKAJ KIERÓW I DAMY PIK",
     headline: "Kto najmniej zbierze, ten wygrywa.",
+  },
+  {
+    id: "wojna",
+    name: "Wojna",
+    tagline:
+      "Bij wyższą kartą i zgarniaj stos. Wojna przy remisie, limit 500 bitew. Wersja mini 24 albo standard 52 karty.",
+    status: "gotowa",
+    storageKey: "wojna.table.v1",
+    eyebrow: "KTO MA WIĘCEJ KART, TEN WYGRYWA",
+    headline: "Wojna: bij wyższą kartą.",
   },
 ];
 

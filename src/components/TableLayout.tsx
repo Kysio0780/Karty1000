@@ -89,6 +89,7 @@ export function TableLayout({
         {tableClassName.includes("pan") && <>pan<span>.</span></>}
         {tableClassName.includes("tysiac") && <>tysiąc<span>.</span></>}
         {tableClassName.includes("kierki") && <>kierki<span>.</span></>}
+        {tableClassName.includes("wojna") && <>wojna<span>.</span></>}
         <small>KARTY 1000</small>
       </div>
 
@@ -111,7 +112,9 @@ export function TableLayout({
           ? "PAN"
           : tableClassName.includes("kierki")
             ? "KIERKI"
-            : "TYSIĄC"}
+            : tableClassName.includes("wojna")
+              ? "WOJNA"
+              : "TYSIĄC"}
       </div>
     </motion.div>
   );

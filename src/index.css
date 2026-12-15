@@ -556,6 +556,7 @@ button svg {
 .round-number > svg {
   opacity: 0.8;
 }
+
 .heading-divider {
   height: 12px;
   width: 1px;
@@ -6456,4 +6457,312 @@ body {
   .kierki-actions .button {
     padding: 0 11px;
   }
+}
+
+/* ── Wojna (SPEC 18) ───────────────────────────────────────────────────── */
+.wojna-variant-options {
+  flex-wrap: wrap;
+}
+.config-seat .wojna-config-note {
+  grid-area: diff;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.action-buttons.pan-actions.wojna-actions {
+  bottom: 58px;
+  right: 6px;
+  gap: 6px;
+  max-width: calc(100% - 12px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.wojna-actions .button {
+  min-height: 40px;
+  padding: 0 12px;
+  white-space: nowrap;
+  gap: 6px;
+}
+.wojna-actions .wojna-guest-note {
+  margin: 0;
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+.wojna-hud-status {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Stół Wojny: centrum z odkrytymi kartami bitwy. Dla 4 graczy schodzi poniżej
+   bocznych plakietek compact, żeby nie wchodziły na siebie. */
+.game-table.wojna-table .table-center {
+  top: 34% !important;
+  min-width: 0;
+  width: min(320px, calc(100% - 24px));
+  transform: translateX(-50%);
+}
+.game-table.wojna-table.wojna-players-4 .table-center {
+  top: max(34%, calc(25% + 146px)) !important;
+}
+.game-table.wojna-table .table-watermark {
+  top: 67%;
+}
+.wojna-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.wojna-center .table-eyebrow {
+  margin-bottom: 0;
+  visibility: visible;
+}
+.wojna-battle {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.wojna-battle-seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.wojna-battle-name {
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  line-height: 1.1;
+  color: var(--table-text-dim, #b5c2a7);
+}
+.wojna-battle-cards {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 68px;
+}
+.wojna-battle-card {
+  display: block;
+  width: 48px;
+  height: 68px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+.wojna-battle-card .playing-card {
+  width: 100%;
+  height: 100%;
+}
+.wojna-battle-seat.is-winner .wojna-battle-card {
+  outline: 2px solid var(--gold, #d4b579);
+  outline-offset: 1px;
+  box-shadow: inset 0 0 0 2px #d4b57966;
+}
+.wojna-battle-seat.is-out {
+  opacity: 0.55;
+}
+.wojna-battle-empty {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 68px;
+  border: 1px dashed #cfbc8b55;
+  border-radius: 5px;
+  color: var(--table-text-dim, #b5c2a7);
+}
+.wojna-war-stack {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+.wojna-war-back {
+  display: block;
+  width: 16px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 3px;
+  border: 1px solid #cfbc8b80;
+  background: repeating-linear-gradient(45deg, #184734, #184734 3px, #255c47 3px, #255c47 6px);
+  box-shadow: 0 1px 2px #09271e88;
+}
+.wojna-war-stack .wojna-war-back + .wojna-war-back {
+  margin-left: -11px;
+}
+.wojna-battle-tag {
+  min-height: 11px;
+  font-size: 8px;
+  line-height: 1.1;
+  letter-spacing: 0.4px;
+  color: var(--gold, #d4b579);
+  white-space: nowrap;
+}
+.wojna-caption {
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #14241c99;
+  font-size: 10px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--table-text-dim, #b5c2a7);
+}
+.wojna-stack-count,
+.wojna-seat-count {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(207, 188, 139, 0.3);
+  background: rgba(22, 40, 31, 0.8);
+  color: #cfbc8b;
+  font-size: 9px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.wojna-stack-extra {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.wojna-seat-count {
+  font-size: 10px;
+  font-weight: 600;
+}
+/* Twój stos (zakryty wachlarz na dole stołu). */
+.game-table.wojna-table .wojna-player-hand {
+  position: absolute;
+  left: 50%;
+  bottom: 112px;
+  transform: translateX(-50%);
+  z-index: 8;
+  display: flex;
+  justify-content: center;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
+}
+.wojna-player-hand .hidden-hand.unified {
+  gap: 0;
+  height: auto;
+  padding: 0;
+}
+.wojna-player-hand .hidden-hand.unified .hidden-card {
+  width: 44px;
+  height: 63px;
+}
+.wojna-player-hand .hidden-hand.unified .hidden-card + .hidden-card {
+  margin-left: calc(var(--hh-step, 9px) - 44px);
+}
+.wojna-hand-empty {
+  padding: 8px 12px;
+  border: 1px dashed #cfbc8b66;
+  border-radius: 8px;
+  font-size: 10px;
+  color: var(--table-text-dim, #b5c2a7);
+}
+.wojna-result .pan-result-row.is-winner {
+  border-color: var(--gold, #d4b579);
+  background: #d4b57922;
+}
+.wojna-result .pan-result-row.is-tied {
+  border-color: var(--accent-green, #5c9a7a);
+}
+.wojna-result-cards {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.wojna-result-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 8px 0 12px;
+  font-size: 10px;
+  color: var(--text-subtle);
+}
+.wojna-result-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wojna-result-actions .button {
+  min-height: 40px;
+  flex: 1 1 140px;
+  justify-content: center;
+}
+@media (max-width: 430px) {
+  .game-table.wojna-table .table-center {
+    top: 34% !important;
+    width: calc(100% - 20px);
+  }
+  .game-table.wojna-table.wojna-players-4 .table-center {
+    top: max(34%, calc(25% + 146px)) !important;
+  }
+  .wojna-battle {
+    gap: 4px;
+  }
+  .wojna-battle-name {
+    max-width: 52px;
+  }
+  .wojna-actions .button {
+    padding: 0 10px;
+  }
+  .game-table.wojna-table .wojna-player-hand {
+    bottom: 108px;
+  }
+  .wojna-player-hand .hidden-hand.unified .hidden-card {
+    width: 40px;
+    height: 57px;
+  }
+  .wojna-player-hand .hidden-hand.unified .hidden-card + .hidden-card {
+    margin-left: calc(var(--hh-step, 9px) - 40px);
+  }
+}
+
+/* ── Puchary 1–3 miejsca na listach wyników końca partii ───────────────── */
+.trophy-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+}
+.trophy-icon {
+  display: block;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+.trophy-rank {
+  font-family: var(--serif);
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-subtle);
+}
+.score-position.trophy-slot {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+}
+.trophy-row-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.trophy-row-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

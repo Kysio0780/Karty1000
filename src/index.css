@@ -3573,10 +3573,10 @@ button svg {
 }
 .start-brand-wrap {
   position: relative;
-  /* P2: nad kafelkami menu i nad tłem konfiguracji (1200), ale POD panelem
-     konfiguracji (1210) i modalami (1300) — logo nie rysuje się nad nimi.
-     Dzięki >1200 logo nadal da się kliknąć przy otwartej konfiguracji,
-     a wybór kategorii zamyka konfigurację. */
+  /* P2: nad kafelkami menu, ale POD tłem konfiguracji (1206), panelem
+     konfiguracji (1210) i modalami (1300) — logo jest przygaszone razem z tłem.
+     Pierwszy klik przy otwartej konfiguracji trafia w tło i ją zamyka,
+     drugi otwiera dropdown kategorii. */
   z-index: 1205;
   align-self: flex-start;
   max-width: 100%;
@@ -5503,7 +5503,7 @@ body {
 .config-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: 1206;
   background: rgba(10, 20, 15, 0.45);
 }
 .game-config-panel {
@@ -7126,6 +7126,7 @@ button.connect-cell:focus-visible {
   align-items: center;
   gap: 5px;
   min-width: 0;
+  font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -7148,14 +7149,14 @@ button.connect-cell:focus-visible {
 .connect-human-seat .human-seat-divider {
   display: none;
 }
-.connect-human-seat > .human-status {
+.connect-table .connect-human-seat > .human-status {
   flex: 0 1 auto;
   min-width: 0;
   margin-left: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 9.5px;
+  font-size: 11px;
 }
 .connect-human-seat.your-turn.tone-gold > .human-status {
   color: var(--gold);

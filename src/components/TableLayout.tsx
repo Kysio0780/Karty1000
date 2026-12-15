@@ -4,11 +4,11 @@ import { UsersRound } from "lucide-react";
 import { OpponentBadge, type OpponentBadgeProps } from "./OpponentBadge";
 
 interface TableLayoutProps {
-  /** Łączna liczba osób przy stole (2–4) */
-  playerCount: 2 | 3 | 4;
+  /** Łączna liczba osób przy stole (1–4; 1 = solo w Memory) */
+  playerCount: 1 | 2 | 3 | 4;
   /** Miejsce lokalnego gracza (przy Wi-Fi może być inne niż 0) */
   humanSeat: number;
-  /** Plakietki przeciwników (1–3 elementy) */
+  /** Plakietki przeciwników (0–3 elementy; 0 = solo) */
   opponents: OpponentBadgeProps[];
   /** Gra-specyficzne centrum (stos odkryty / talon / draw pile) */
   center: ReactNode;
@@ -24,6 +24,8 @@ interface TableLayoutProps {
   children?: ReactNode;
   /** CSS klasa dla .game-table (np. "unified tysiac-table") */
   tableClassName?: string;
+  /** Etykieta w lewym dolnym rogu (domyślnie „TWOJE KARTY”) */
+  bottomLeftLabel?: string;
 }
 
 export function TableLayout({
@@ -37,8 +39,9 @@ export function TableLayout({
   status,
   children,
   tableClassName = "",
+  bottomLeftLabel = "TWOJE KARTY",
 }: TableLayoutProps) {
-  const opponentCount = opponents.length as 1 | 2 | 3;
+  const opponentCount = opponents.length as 0 | 1 | 2 | 3;
 
   // Oblicz pozycje przeciwników na podstawie SPEC
   const opponentPositions = getOpponentPositions(opponentCount);
@@ -89,6 +92,7 @@ export function TableLayout({
         {tableClassName.includes("pan") && <>pan<span>.</span></>}
         {tableClassName.includes("tysiac") && <>tysiąc<span>.</span></>}
         {tableClassName.includes("kierki") && <>kierki<span>.</span></>}
+        {tableClassName.includes("memory") && <>memory<span>.</span></>}
         <small>KARTY 1000</small>
       </div>
 
@@ -105,23 +109,28 @@ export function TableLayout({
       {actions}
 
       {/* Etykiety dolne */}
-      <div className="table-bottom-left">TWOJE KARTY</div>
+      <div className="table-bottom-left">{bottomLeftLabel}</div>
       <div className="table-bottom-right">
         {tableClassName.includes("pan")
           ? "PAN"
           : tableClassName.includes("kierki")
             ? "KIERKI"
-            : "TYSIĄC"}
+            : tableClassName.includes("memory")
+              ? "MEMORY"
+              : "TYSIĄC"}
       </div>
     </motion.div>
   );
 }
 
-/** Zwraca pozycje (top, left, transform, variant) dla 1–3 przeciwników wg SPEC v1.1 */
+/** Zwraca pozycje (top, left, transform, variant) dla 0–3 przeciwników wg SPEC v1.1 */
 function getOpponentPositions(
-  count: 1 | 2 | 3,
+  count: 0 | 1 | 2 | 3,
 ): Array<{ top: string; left: string; transform?: string; variant?: "standard" | "compact" }> {
   switch (count) {
+    case 0:
+      // Solo (Memory): brak plakietek przeciwników.
+      return [];
     case 1:
       // 2 gracze: 1 przeciwnik na środku u góry
       return [{ top: "42px", left: "50%", transform: "translateX(-50%)" }];

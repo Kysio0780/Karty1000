@@ -45,6 +45,7 @@ import { PlayingCard } from "./Cards";
 import AppearancePicker from "./AppearancePicker";
 import { PanRulesBody } from "../pan/PanRules";
 import { KierkiRulesBody } from "../kierki/KierkiRules";
+import { MemoryRulesBody } from "../memory/MemoryRules";
 import { TrophyIcon } from "./TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
 
@@ -485,6 +486,17 @@ export default function Dialogs({
         wide
       >
         <KierkiRulesBody onClose={onClose} />
+      </Modal>
+    );
+  if (kind === "rules" && currentGameId === "memory")
+    return (
+      <Modal
+        title="Memory: szukaj pary."
+        subtitle="Odkryj dwie karty tej samej rangi i koloru."
+        onClose={onClose}
+        wide
+      >
+        <MemoryRulesBody onClose={onClose} />
       </Modal>
     );
   if (kind === "rules")

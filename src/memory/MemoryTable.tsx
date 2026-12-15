@@ -1,0 +1,511 @@
+import {
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
+import { ArrowRight, Check, Hand, RotateCcw, UsersRound } from "lucide-react";
+import { type AIDifficulty, type Difficulty } from "../game";
+import { CardBack, PlayingCard } from "../components/Cards";
+import Modal from "../components/Modal";
+import { TableLayout } from "../components/TableLayout";
+import { TrophyIcon } from "../components/TrophyIcon";
+import { getAvatarForPlayer } from "../utils/avatars";
+import { competitionRanks, trophyRank } from "../utils/trophies";
+import {
+  chooseMemoryAIAction,
+  MEMORY_CARD_COUNT,
+  MEMORY_PAIR_COUNT,
+  memoryMatchedCount,
+  memoryReducer,
+  type MemoryAction,
+  type MemoryGameState,
+} from "./memory";
+import { loadMemoryGame, saveMemoryGame } from "./storage";
+
+const speedDelay = { slow: 1500, normal: 900, fast: 350 };
+
+export interface MemorySnapshotPlayer {
+  name: string;
+  pairs: number;
+  attempts: number;
+  isHuman: boolean;
+}
+
+export interface MemorySnapshotEvent {
+  text: string;
+  kind: string;
+}
+
+export interface MemorySnapshot {
+  pairs: number;
+  attempts: number;
+  players: MemorySnapshotPlayer[];
+  events: MemorySnapshotEvent[];
+}
+
+function pairsNoun(count: number): string {
+  if (count === 1) return "para";
+  const lastTwo = count % 100;
+  const last = count % 10;
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return "pary";
+  return "par";
+}
+
+function pairsText(count: number): string {
+  return `${count} ${pairsNoun(count)}`;
+}
+
+export default function MemoryTable({
+  playerName,
+  difficulty,
+  speed = "normal",
+  onNewGame,
+  onMenu,
+  onProgressChange,
+  onSnapshot,
+  link,
+  initialState,
+  initialHumanSeats,
+}: {
+  playerName: string;
+  difficulty: Difficulty;
+  speed?: "slow" | "normal" | "fast";
+  onNewGame: () => void;
+  onMenu?: () => void;
+  onProgressChange?: (inProgress: boolean) => void;
+  onSnapshot?: (snapshot: MemorySnapshot) => void;
+  link?: {
+    state: MemoryGameState;
+    localSeat: number;
+    humanSeats: number[];
+    connected: boolean;
+    send: (action: MemoryAction) => void;
+  };
+  /** Nowa partia z panelu: gotowy stan zamiast wczytywania zapisu. */
+  initialState?: MemoryGameState;
+  initialHumanSeats?: number[];
+}) {
+  const [localState, localDispatch] = useReducer(
+    (previous: MemoryGameState, action: MemoryAction) =>
+      memoryReducer(previous, action),
+    undefined,
+    () => initialState ?? loadMemoryGame(playerName, difficulty),
+  );
+  const state = link ? link.state : localState;
+  const humanSeats = link ? link.humanSeats : (initialHumanSeats ?? [0]);
+  const humanSeat = link ? link.localSeat : (humanSeats[0] ?? 0);
+  const dispatch = useCallback(
+    (action: MemoryAction) => {
+      if (link) link.send(action);
+      else localDispatch(action);
+    },
+    [link],
+  );
+  const [saved, setSaved] = useState(true);
+  const [flashPair, setFlashPair] = useState<number[]>([]);
+  const prevMatchedRef = useRef<Set<number>>(new Set());
+  const solo = state.playerCount <= 1;
+  const online = !link || link.connected;
+  const myTurn =
+    state.phase === "playing" && state.turn === humanSeat && online;
+  const matchedPairs = memoryMatchedCount(state);
+  const hiddenCards = MEMORY_CARD_COUNT - matchedPairs * 2;
+  const recentEvents = [...state.log].slice(-6).reverse();
+  const gameOver = state.phase === "gameOver";
+
+  useEffect(() => {
+    if (link) return;
+    setSaved(saveMemoryGame(localState));
+  }, [localState, link]);
+
+  useEffect(() => {
+    onProgressChange?.(state.phase === "playing" || state.phase === "resolve");
+  }, [state.phase, onProgressChange]);
+
+  useEffect(() => {
+    onSnapshot?.({
+      pairs: matchedPairs,
+      attempts: state.attempts[humanSeat] ?? 0,
+      players: state.playerNames.map((name, player) => ({
+        name,
+        pairs: state.pairs[player],
+        attempts: state.attempts[player] ?? 0,
+        isHuman: player === humanSeat,
+      })),
+      events: state.log.slice(-6).reverse().map((event) => ({
+        text: event.text,
+        kind: event.kind,
+      })),
+    });
+  }, [state, humanSeat, matchedPairs, onSnapshot]);
+
+  // Krótki złoty błysk nowo znalezionej pary (bez animacji przy reduced-motion).
+  useEffect(() => {
+    const matchedNow = new Set<number>();
+    state.cards.forEach((card, index) => {
+      if (card.matched) matchedNow.add(index);
+    });
+    const fresh: number[] = [];
+    matchedNow.forEach((index) => {
+      if (!prevMatchedRef.current.has(index)) fresh.push(index);
+    });
+    prevMatchedRef.current = matchedNow;
+    if (!fresh.length) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    setFlashPair(fresh);
+    const timer = window.setTimeout(() => setFlashPair([]), 500);
+    return () => window.clearTimeout(timer);
+  }, [state.cards]);
+
+  // Offline: AI odkrywa karty w tempie, a po chybieniu próba zamyka się sama.
+  useEffect(() => {
+    if (link) return;
+    if (state.phase === "resolve") {
+      const timer = window.setTimeout(
+        () => localDispatch({ type: "RESOLVE" }),
+        Math.max(650, speedDelay[speed]),
+      );
+      return () => window.clearTimeout(timer);
+    }
+    if (state.phase !== "playing" || state.turn === humanSeat) return;
+    const level = state.aiLevels?.[Math.max(0, state.turn - 1)] ?? "hard";
+    const action = chooseMemoryAIAction(state, state.turn, level);
+    if (!action) return;
+    const timer = window.setTimeout(
+      () => localDispatch(action),
+      Math.max(650, speedDelay[speed]),
+    );
+    return () => window.clearTimeout(timer);
+  }, [state, speed, link, humanSeat]);
+
+  function flip(index: number) {
+    if (!myTurn) return;
+    if (!link && !online) return;
+    dispatch({ type: "FLIP", seat: humanSeat, index });
+  }
+
+  const opponents = Array.from(
+    { length: state.playerCount },
+    (_, seat) => seat,
+  )
+    .filter((seat) => seat !== humanSeat)
+    .map((seat, index) => ({
+      seat: (index + 1) as 1 | 2 | 3,
+      name: state.playerNames[seat],
+      cards: hiddenCards,
+      type: link ? ("remote" as const) : ("ai" as const),
+      difficulty: (link
+        ? undefined
+        : (state.aiLevels?.[Math.max(0, seat - 1)] ?? "hard")) as
+        | AIDifficulty
+        | undefined,
+      active: !gameOver && state.turn === seat,
+      status: null,
+      avatar: getAvatarForPlayer(state.playerNames[seat]),
+      extra: (
+        <span className="memory-pairs-pill">Pary: {state.pairs[seat]}</span>
+      ),
+      variant: "standard" as const,
+      disconnected: link ? !link.connected : false,
+    }));
+
+  const statusLine = (
+    <span className="memory-hud-status">
+      Pary: {matchedPairs} / {MEMORY_PAIR_COUNT}
+      {solo
+        ? ` · Próby: ${state.attempts[0] ?? 0}`
+        : ` · Tura: ${state.playerNames[state.turn]}`}
+    </span>
+  );
+
+  const humanStatus = gameOver
+    ? "Koniec gry"
+    : state.phase === "resolve"
+      ? "Zakrywanie kart…"
+      : myTurn
+        ? "Twój ruch"
+        : `${state.playerNames[state.turn]} myśli…`;
+
+  // Puchary 1–3 w modalu końca gry: pary malejąco, competition ranking.
+  const finalRanks = gameOver
+    ? competitionRanks(state.pairs, "desc")
+    : null;
+  const soloAttempts = state.attempts[0] ?? 0;
+  const resultTitle = gameOver
+    ? solo
+      ? "Koniec gry"
+      : state.winner !== null
+        ? `${state.playerNames[state.winner]} wygrywa Memory!`
+        : "Remis!"
+    : "";
+  const resultSubtitle = gameOver
+    ? solo
+      ? `Wszystkie ${MEMORY_PAIR_COUNT} par znalezione. Próby: ${soloAttempts}.`
+      : state.winner !== null
+        ? `Najwięcej par przy stole: ${state.pairs[state.winner]}.`
+        : "Równa liczba par."
+    : "";
+
+  return (
+    <div className="game-layout">
+      <section className="play-column" aria-label="Stół do gry w Memory">
+        <div className="section-heading">
+          <h2>
+            Twój stolik<span className="table-mode">Memory</span>
+          </h2>
+          <span className="round-number">Gra 01</span>
+        </div>
+
+        <TableLayout
+          playerCount={state.playerCount as 1 | 2 | 3 | 4}
+          humanSeat={humanSeat}
+          opponents={opponents}
+          status={statusLine}
+          bottomLeftLabel="TWOJE PARY"
+          tableClassName={`memory-table memory-count-${state.playerCount}${solo ? " is-solo" : ""}`}
+          center={
+            <div
+              className="memory-grid"
+              role="grid"
+              aria-label="Pole Memory — 24 karty"
+            >
+              {state.cards.map((card, index) => {
+                const picked = state.currentPicks.includes(index);
+                const isFirstPick = picked && state.currentPicks[0] === index;
+                const cellClass = [
+                  "memory-cell",
+                  card.matched ? "is-matched" : "",
+                  flashPair.includes(index) ? "is-pair" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+
+                if (card.revealed || card.matched) {
+                  return (
+                    <div
+                      key={card.id}
+                      className={`${cellClass} is-revealed ${isFirstPick ? "is-first" : ""}`}
+                      data-index={index}
+                    >
+                      <span className="memory-card-inner">
+                        <PlayingCard
+                          card={card}
+                          interactive
+                          disabled={false}
+                        />
+                      </span>
+                    </div>
+                  );
+                }
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    className="memory-cell memory-cell-back"
+                    data-index={index}
+                    onClick={() => flip(index)}
+                    disabled={!myTurn}
+                    aria-label={`Karta ${index + 1}, zakryta`}
+                  >
+                    <span className="memory-card-inner">
+                      <CardBack className="memory-card-back" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          }
+          hand={null}
+          humanSeatNode={
+            <div
+              className={`human-seat memory-human-seat ${myTurn ? "your-turn" : ""}`}
+            >
+              <span className="avatar avatar-0 avatar-small">
+                <Hand size={17} strokeWidth={1.5} />
+              </span>
+              <strong>{state.playerNames[humanSeat]}</strong>
+              <span className="human-seat-divider" />
+              <span className="memory-seat-counters">
+                <span className="memory-count-pill">
+                  Pary: {state.pairs[humanSeat]} / {MEMORY_PAIR_COUNT}
+                </span>
+                {solo && (
+                  <span className="memory-count-pill">
+                    Próby: {soloAttempts}
+                  </span>
+                )}
+              </span>
+              <span className="human-status">{humanStatus}</span>
+            </div>
+          }
+          actions={null}
+        />
+
+        <footer className="table-footer">
+          <span>
+            <Check size={13} />
+            {link
+              ? link.connected
+                ? "Gra przez Wi-Fi — partia nie zapisuje się lokalnie"
+                : "Łączenie przez Wi-Fi…"
+              : saved
+                ? "Twoja partia zapisuje się automatycznie"
+                : "Zapis niedostępny w tej przeglądarce"}
+          </span>
+          <span>Memory: para to ta sama ranga i kolor.</span>
+        </footer>
+      </section>
+
+      <aside className="game-aside" aria-label="Pary i przebieg partii">
+        <section className="score-section">
+          <div className="aside-heading">
+            <h2>Przy stoliku</h2>
+            <UsersRound size={16} />
+          </div>
+          <div className="score-caption">
+            <span>GRACZ</span>
+            <span>PARY</span>
+          </div>
+          <div className="score-list">
+            {state.playerNames.map((name, player) => (
+              <div
+                className={`score-row ${player === humanSeat ? "your-score" : ""}`}
+                key={player}
+              >
+                <span className="score-position">
+                  {String(player + 1).padStart(2, "0")}
+                </span>
+                <div className="score-name">
+                  <strong>
+                    {name}
+                    {player === humanSeat && <span> to Ty</span>}
+                  </strong>
+                  <span className="memory-round-points">
+                    Próby: {state.attempts[player] ?? 0}
+                  </span>
+                </div>
+                <strong className="score-value">{state.pairs[player]}</strong>
+              </div>
+            ))}
+          </div>
+          <div className="score-goal">
+            <FlagIcon />
+            <span>
+              Wszystkie <strong>{MEMORY_PAIR_COUNT} par</strong> kończą grę.
+            </span>
+          </div>
+        </section>
+
+        <section className="activity-section activity-open">
+          <div className="aside-heading">
+            <h2>Przebieg partii</h2>
+          </div>
+          <div className="activity-list" aria-live="polite">
+            {recentEvents.map((event, index) => (
+              <div
+                className={`activity-item event-${event.kind === "pair" || event.kind === "game" ? "meld" : "info"} ${index === 0 ? "latest-event" : ""}`}
+                key={event.id}
+              >
+                <span className="activity-bullet" />
+                <p>{event.text}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="table-tip memory-tip">
+          <span className="eyebrow">JAK GRAĆ</span>
+          <h3>Znajdź parę i odkrywaj dalej.</h3>
+          <p>
+            Para to ta sama ranga i ten sam kolor: czerwone kiery i karo albo
+            czarne piki i trefle. Po trafionej parze odkrywasz kolejne karty.
+            Po chybieniu karty się zakrywają, a tura przechodzi dalej.
+          </p>
+        </section>
+      </aside>
+
+      {gameOver && (
+        <Modal
+          title={resultTitle}
+          subtitle={resultSubtitle}
+          onClose={onNewGame}
+        >
+          <div className="pan-result memory-result">
+            {state.playerNames.map((name, player) => {
+              const rank = finalRanks?.[player] ?? player + 1;
+              const podium = trophyRank(rank);
+              return (
+                <div
+                  className={`pan-result-row ${
+                    state.winner === player ||
+                    (state.winner === null && state.tied.includes(player))
+                      ? "is-winner"
+                      : ""
+                  }`}
+                  key={player}
+                >
+                  <span className="trophy-row-lead">
+                    <span
+                      className={`trophy-slot ${podium !== null ? "has-trophy" : ""}`}
+                    >
+                      {podium !== null ? (
+                        <TrophyIcon rank={rank} />
+                      ) : (
+                        <span className="trophy-rank">
+                          {String(rank).padStart(2, "0")}
+                        </span>
+                      )}
+                    </span>
+                    <span className="trophy-row-name">{name}</span>
+                  </span>
+                  <span className="memory-result-points">
+                    <strong>{pairsText(state.pairs[player])}</strong>
+                    {solo && (
+                      <small>Próby: {state.attempts[player] ?? 0}</small>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="memory-modal-actions">
+            <button
+              type="button"
+              className="button button-green modal-primary"
+              onClick={onNewGame}
+            >
+              Nowa gra <RotateCcw size={15} />
+            </button>
+            {onMenu && (
+              <button
+                type="button"
+                className="button button-outline modal-primary"
+                onClick={onMenu}
+              >
+                Menu <ArrowRight size={15} />
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function FlagIcon() {
+  return (
+    <svg
+      width="13"
+      height="13"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden="true"
+    >
+      <path d="M5 21V4m0 0h11l-2 4 2 4H5" />
+    </svg>
+  );
+}

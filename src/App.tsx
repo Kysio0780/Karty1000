@@ -87,6 +87,13 @@ import {
   type KierkiAction,
   type KierkiGameState,
 } from "./kierki/kierki";
+import MemoryTable, { type MemorySnapshot } from "./memory/MemoryTable";
+import { clearSavedMemoryGame } from "./memory/storage";
+import {
+  createMemoryGame,
+  type MemoryAction,
+  type MemoryGameState,
+} from "./memory/memory";
 import { getGame, type GameId } from "./games/registry";
 import { hasSavedGame, resolveBoot } from "./games/boot";
 import { CardBack, PlayingCard } from "./components/Cards";
@@ -291,6 +298,23 @@ export default function App() {
   const kierkiStateRef = useRef<KierkiGameState | null>(null);
   const [kierkiRound, setKierkiRound] = useState(0);
   const [kierkiSnapshot, setKierkiSnapshot] = useState<KierkiSnapshot | null>(
+    null,
+  );
+  // Memory (SPEC 19): stan offline z panelu oraz stan sesji saloniku.
+  const [memoryKey, setMemoryKey] = useState(0);
+  const [memoryConfig, setMemoryConfig] = useState<{
+    initialState: MemoryGameState;
+    humanSeats: number[];
+  } | null>(null);
+  const [memoryInProgress, setMemoryInProgress] = useState(false);
+  const [memoryMode, setMemoryMode] = useState<{
+    role: "host" | "guest";
+    localSeat: 0 | 1 | 2 | 3;
+    connected: boolean;
+  } | null>(null);
+  const [memoryState, setMemoryState] = useState<MemoryGameState | null>(null);
+  const memoryStateRef = useRef<MemoryGameState | null>(null);
+  const [memorySnapshot, setMemorySnapshot] = useState<MemorySnapshot | null>(
     null,
   );
   const [stats, setStats] = useState<Stats>(() =>
@@ -680,7 +704,9 @@ export default function App() {
         ? panInProgress || (gameStarted && !startPageOpen)
         : currentGame === "kierki"
           ? kierkiInProgress || (gameStarted && !startPageOpen)
-          : gameStarted && !roundOver;
+          : currentGame === "memory"
+            ? memoryInProgress || (gameStarted && !startPageOpen)
+            : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? "Bierzesz lewę"
@@ -906,6 +932,10 @@ export default function App() {
     setKierkiState(null);
     kierkiStateRef.current = null;
     setKierkiInProgress(false);
+    setMemoryMode(null);
+    setMemoryState(null);
+    memoryStateRef.current = null;
+    setMemoryInProgress(false);
     setGameStarted(false);
     setStartPageOpen(true);
     setDialog(null);
@@ -918,7 +948,7 @@ export default function App() {
 
   function handleLobbyGameStart(
     gameId: LobbyGameId,
-    state: GameState | PanGameState | KierkiGameState,
+    state: GameState | PanGameState | KierkiGameState | MemoryGameState,
   ) {
     const snap = lobbyRef.current?.getSnapshot();
     const seat = snap?.selfSeat ?? 0;
@@ -971,12 +1001,23 @@ export default function App() {
         next.phase === "passing" || next.phase === "playing",
       );
       setKierkiKey((key) => key + 1);
+    } else if (gameId === "memory") {
+      const next = state as MemoryGameState;
+      memoryStateRef.current = next;
+      setMemoryState(next);
+      setMemoryMode({
+        role: snap?.isHost ? "host" : "guest",
+        localSeat: seat as 0 | 1 | 2 | 3,
+        connected: true,
+      });
+      setMemoryInProgress(next.phase === "playing" || next.phase === "resolve");
+      setMemoryKey((key) => key + 1);
     }
   }
 
   function handleLobbyGameState(
     gameId: LobbyGameId,
-    state: GameState | PanGameState | KierkiGameState,
+    state: GameState | PanGameState | KierkiGameState | MemoryGameState,
   ) {
     if (gameId === "tysiac") {
       dispatch({ type: "HYDRATE", state: state as GameState });
@@ -986,6 +1027,9 @@ export default function App() {
     } else if (gameId === "kierki") {
       kierkiStateRef.current = state as KierkiGameState;
       setKierkiState(state as KierkiGameState);
+    } else if (gameId === "memory") {
+      memoryStateRef.current = state as MemoryGameState;
+      setMemoryState(state as MemoryGameState);
     }
   }
 
@@ -1117,6 +1161,38 @@ export default function App() {
           playerCount: id === "tysiac" ? 3 : 4,
         });
         lobbyRef.current?.startGame();
+        return;
+      }
+      if (id === "memory") {
+        const human = config.seats[0];
+        const ai = config.seats.slice(1);
+        const level = ai[0]?.difficulty ?? settings.difficulty;
+        const seatLevels = ai.map((seat) => seat.difficulty);
+        const initial = createMemoryGame(
+          Math.random,
+          human.name,
+          level,
+          config.playerCount,
+          seatLevels,
+        );
+        memoryStateRef.current = null;
+        setMemoryConfig({ initialState: initial, humanSeats: [0] });
+        setMemoryMode(null);
+        setMemoryState(null);
+        setMemoryInProgress(false);
+        setSettings((previous) => ({
+          ...previous,
+          difficulty: level,
+          lastGame: "memory",
+        }));
+        setPendingGame(null);
+        setGameStarted(true);
+        setStartPageOpen(false);
+        setStartNotice("");
+        clearSavedMemoryGame();
+        setTransition({ gameId: "memory", active: true });
+        setMemoryKey((key) => key + 1);
+        setDialog(null);
         return;
       }
       if (id === "kierki") {
@@ -1277,6 +1353,35 @@ export default function App() {
     if (lobbyRef.current && mpViaLobby) {
       lobbyRef.current.sendKierkiAction(action);
     }
+  }
+
+  /** Akcje Memory w saloniku (offline MemoryTable woła lokalny reducer sam). */
+  function memorySendAction(action: MemoryAction) {
+    if (lobbyRef.current && mpViaLobby) {
+      lobbyRef.current.sendMemoryAction(action);
+    }
+  }
+
+  /** „Nowa gra" w Memory offline: restart z tymi samymi miejscami i poziomami AI. */
+  function restartMemoryGame() {
+    if (lobbyRef.current || memoryMode) {
+      openStartPage();
+      return;
+    }
+    const source = memoryStateRef.current ?? memoryConfig?.initialState ?? null;
+    const next = createMemoryGame(
+      Math.random,
+      playerName,
+      source?.aiDifficulty ?? settings.difficulty,
+      source?.playerCount ?? 1,
+      source?.aiLevels ?? [],
+    );
+    memoryStateRef.current = null;
+    setMemoryConfig({ initialState: next, humanSeats: [0] });
+    setMemoryState(null);
+    setMemoryInProgress(false);
+    clearSavedMemoryGame();
+    setMemoryKey((key) => key + 1);
   }
 
   function panHostCreate(name: string) {
@@ -1954,7 +2059,9 @@ export default function App() {
             ? "PAN. KTO OSTATNI, TEN ZBIERA LITERY."
             : currentGame === "kierki"
               ? "KIERKI. UNIKAJ KIERÓW I DAMY PIK."
-              : DEFAULT_MODAL_EYEBROW
+              : currentGame === "memory"
+                ? "MEMORY. ZNAJDŹ WSZYSTKIE PARY."
+                : DEFAULT_MODAL_EYEBROW
         }
       >
       <div className="app-shell">
@@ -1990,7 +2097,8 @@ export default function App() {
             switchBlocked={
                           isMultiplayer ||
                           panMode !== null ||
-                          kierkiMode !== null
+                          kierkiMode !== null ||
+                          memoryMode !== null
                         }
                         difficulty={settings.difficulty}
                         settings={settings}
@@ -2036,7 +2144,7 @@ export default function App() {
                     karty<span className="brand-period">.</span>
                   </div>
                   <span className="topbar-round">
-                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : game.round).padStart(2, "0")}
+                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
                     <LobbyStatusButton
@@ -2245,6 +2353,30 @@ export default function App() {
                             onSnapshot={setPanSnapshot}
                             onRoundChange={setPanRound}
                           />
+          ) : currentGame === "memory" ? (
+            <MemoryTable
+              key={memoryKey}
+              playerName={playerName}
+              difficulty={settings.difficulty}
+              speed={settings.speed}
+              onNewGame={memoryMode ? openStartPage : restartMemoryGame}
+              onMenu={openStartPage}
+              onProgressChange={setMemoryInProgress}
+              initialState={memoryConfig?.initialState}
+              initialHumanSeats={memoryConfig?.humanSeats}
+              link={
+                memoryMode && memoryState
+                  ? {
+                      state: memoryState,
+                      localSeat: memoryMode.localSeat,
+                      humanSeats: mpHumanSeats,
+                      connected: memoryMode.connected,
+                      send: memorySendAction,
+                    }
+                  : undefined
+              }
+              onSnapshot={setMemorySnapshot}
+            />
           ) : currentGame === "kierki" ? (
             <KierkiTable
               key={kierkiKey}
@@ -2992,6 +3124,16 @@ export default function App() {
                               value: `${player.score} pkt`,
                               isHuman: player.isHuman,
                             }))
+                        : currentGame === "memory" && memorySnapshot
+                          ? memorySnapshot.players.map((player) => ({
+                              name: player.name,
+                              detail:
+                                memorySnapshot.players.length === 1
+                                  ? `Próby: ${player.attempts}`
+                                  : `${player.pairs === 1 ? "1 para" : `${player.pairs} par`}`,
+                              value: `${player.pairs}`,
+                              isHuman: player.isHuman,
+                            }))
                         : sortedPlayers.map((player) => ({
                             name: game.playerNames[player],
                             detail: `${game.scores[player]} pkt`,
@@ -3004,7 +3146,9 @@ export default function App() {
                         ? panSnapshot.events
                         : currentGame === "kierki" && kierkiSnapshot
                           ? kierkiSnapshot.events
-                          : recentEvents.map((event) => ({ text: event.text }))
+                          : currentGame === "memory" && memorySnapshot
+                            ? memorySnapshot.events
+                            : recentEvents.map((event) => ({ text: event.text }))
                     }
                     onRules={() => {
                       setInfoOpen(false);
@@ -3077,7 +3221,8 @@ export default function App() {
             switchBlocked={
               isMultiplayer ||
               panMode !== null ||
-              kierkiMode !== null
+              kierkiMode !== null ||
+              memoryMode !== null
             }
             // Multiplayer
             isMultiplayer={isMultiplayer}

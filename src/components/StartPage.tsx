@@ -153,11 +153,15 @@ export default function StartPage({
         const count =
           id === "kierki"
             ? 4
-            : lobbyHost
-              ? id === "pan"
+            : id === "memory"
+              ? lobbyHost
                 ? 4
-                : 3
-              : 3;
+                : 1
+              : lobbyHost
+                ? id === "pan"
+                  ? 4
+                  : 3
+                : 3;
         const seats: GameSeatConfig[] = [
           { name: name || "Gracz", mode: "human", difficulty: level },
         ];
@@ -386,11 +390,13 @@ export default function StartPage({
                                 <div className="config-field">
                                   <span className="config-label">Liczba graczy</span>
                                   <div className="config-options">
-                                    {(activeGame.id === "pan"
-                                      ? [2, 3, 4]
-                                      : activeGame.id === "kierki"
-                                        ? [4]
-                                        : [3]
+                                    {(activeGame.id === "memory"
+                                      ? [1, 2, 3, 4]
+                                      : activeGame.id === "pan"
+                                        ? [2, 3, 4]
+                                        : activeGame.id === "kierki"
+                                          ? [4]
+                                          : [3]
                                     ).map((count) => (
                                       <button
                                         key={count}
@@ -418,6 +424,11 @@ export default function StartPage({
                                   ) : activeGame.id === "kierki" ? (
                                     <p className="config-note">
                                       Kierki gra się zawsze na 4 osoby.
+                                    </p>
+                                  ) : activeGame.id === "memory" ? (
+                                    <p className="config-note">
+                                      Memory: od 1 do 4 osób. Solo to jeden
+                                      gracz bez przeciwników.
                                     </p>
                                   ) : null}
                                 </div>
@@ -483,18 +494,29 @@ export default function StartPage({
                                   ))}
                                 </div>
 
+                                {activeGame.id === "memory" &&
+                                  config.playerCount === 1 && (
+                                    <p className="config-note">
+                                      Tryb solo: grasz sam, bez AI.
+                                    </p>
+                                  )}
+
                                 <p className="config-note">
                                   {lobbyHost
                                     ? activeGame.id === "tysiac"
                                       ? "Tysiąc: trzy miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
                                       : activeGame.id === "kierki"
                                         ? "Kierki: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
-                                        : "Pan: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
+                                        : activeGame.id === "memory"
+                                          ? "Memory: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
+                                          : "Pan: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
                                     : activeGame.id === "tysiac"
                                       ? "Tysiąc: trzy miejsca, jedno Twoje i dwaj przeciwnicy AI. Przeciwnik człowiek wymaga zmiany silnika."
                                       : activeGame.id === "kierki"
                                         ? "Kierki: cztery miejsca, jedno Twoje i trzej przeciwnicy AI."
-                                        : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
+                                        : activeGame.id === "memory"
+                                          ? "Memory: jedno miejsce Twoje, pozostałe AI z wybranym poziomem. Więcej osób zagrasz w saloniku przez Wi-Fi."
+                                          : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
                                 </p>
 
                                 <button

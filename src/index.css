@@ -6497,3 +6497,277 @@ body {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* ── Gra „Memory" (memory.table.v1, SPEC 19) ─────────────────────── */
+.game-table.memory-table {
+  --memory-card-w: clamp(40px, 10.5vw, 46px);
+  --memory-gap: 5px;
+}
+.game-table.memory-table .table-watermark {
+  z-index: 1;
+}
+.game-table.memory-table .table-center {
+  top: 34% !important;
+  min-width: 0;
+  max-width: calc(100% - 8px);
+}
+.memory-grid {
+  display: grid;
+  grid-template-columns: repeat(4, var(--memory-card-w));
+  column-gap: var(--memory-gap);
+  row-gap: var(--memory-gap);
+  justify-items: center;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+  transform-origin: 50% 50%;
+  animation: memory-grid-in 0.32s ease both;
+}
+@keyframes memory-grid-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.memory-cell {
+  position: relative;
+  display: block;
+  width: var(--memory-card-w);
+  height: calc(var(--memory-card-w) * 1.451);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  color: inherit;
+  perspective: 800px;
+  -webkit-tap-highlight-color: transparent;
+}
+button.memory-cell {
+  cursor: pointer;
+}
+button.memory-cell:disabled {
+  cursor: default;
+}
+button.memory-cell:focus-visible {
+  outline: 2px solid var(--gold, #d4b579);
+  outline-offset: 2px;
+}
+.memory-cell .memory-card-inner {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  transform-style: preserve-3d;
+  transition:
+    transform 0.32s ease,
+    opacity 0.3s ease,
+    filter 0.3s ease;
+}
+.memory-cell .card-back,
+.memory-cell .playing-card {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+}
+.memory-cell .card-back svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.memory-cell.is-revealed .memory-card-inner {
+  animation: memory-flip-in 0.32s ease both;
+}
+@keyframes memory-flip-in {
+  0% {
+    transform: rotateY(90deg);
+    opacity: 0.6;
+  }
+  100% {
+    transform: rotateY(0deg);
+    opacity: 1;
+  }
+}
+.memory-cell.is-first {
+  box-shadow: 0 0 0 2px var(--gold, #d4b579);
+  z-index: 3;
+}
+.memory-cell.is-pair {
+  animation: memory-pair-flash 0.5s ease;
+  z-index: 2;
+}
+@keyframes memory-pair-flash {
+  0% {
+    box-shadow: 0 0 0 2px var(--gold, #d4b579);
+  }
+  60% {
+    box-shadow: 0 0 0 4px var(--gold, #d4b579);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.memory-cell.is-matched .memory-card-inner {
+  opacity: 0.35;
+  filter: grayscale(0.6);
+}
+.memory-cell.is-matched .playing-card,
+.memory-cell.is-revealed .playing-card {
+  pointer-events: none;
+}
+.memory-cell.is-matched,
+.memory-cell.is-revealed {
+  cursor: default;
+}
+.memory-pairs-pill,
+.memory-count-pill {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(207, 188, 139, 0.35);
+  background: rgba(22, 40, 31, 0.8);
+  color: #e8e2cc;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  line-height: 1.25;
+}
+.memory-hud-status {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.memory-human-seat {
+  gap: 6px;
+}
+.memory-human-seat strong {
+  max-width: 76px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.memory-human-seat .human-seat-divider {
+  display: none;
+}
+.memory-seat-counters {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-left: auto;
+}
+.memory-human-seat > .human-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+}
+.memory-round-points {
+  display: block;
+  font-size: 10px;
+  color: var(--text-subtle);
+}
+.memory-result-points {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+.memory-result-points small {
+  font-size: 10px;
+  color: var(--text-subtle);
+}
+.memory-result .pan-result-row.is-winner {
+  border-color: var(--accent-green);
+}
+.memory-modal-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.memory-modal-actions .modal-primary {
+  flex: 1 1 0;
+  min-height: 44px;
+}
+.memory-tip {
+  border-top: 1px solid var(--line);
+}
+@media (min-width: 521px) and (max-width: 940px) {
+  .game-table.memory-table {
+    --memory-card-w: 48px;
+    --memory-gap: 8px;
+  }
+}
+@media (min-width: 941px) {
+  .game-table.memory-table {
+    --memory-card-w: 60px;
+    --memory-gap: 8px;
+  }
+  .memory-grid {
+    grid-template-columns: repeat(6, var(--memory-card-w));
+  }
+}
+@media (min-width: 941px) and (max-height: 860px) {
+  .game-table.memory-table {
+    --memory-card-w: 54px;
+  }
+}
+/* 4 graczy: dwie boczne plakietki są niżej — siatka 6×4 i niżej, bez nakładki. */
+.game-table.memory-table.memory-count-4 .memory-grid {
+  grid-template-columns: repeat(6, var(--memory-card-w));
+}
+.game-table.memory-table.memory-count-4 .table-center {
+  top: 45% !important;
+}
+@media (max-height: 700px) {
+  .game-table.memory-table .table-center {
+    top: max(34%, 196px) !important;
+  }
+  .memory-grid {
+    grid-template-columns: repeat(6, var(--memory-card-w));
+  }
+  .game-table.memory-table.memory-count-4 {
+    --memory-gap: 2px;
+  }
+  .game-table.memory-table.memory-count-4 .table-center {
+    top: calc(25% + 146px) !important;
+  }
+  .game-table.memory-table.memory-count-4 .memory-grid {
+    grid-template-columns: repeat(8, var(--memory-card-w));
+  }
+}
+@media (min-width: 941px) and (max-height: 700px) {
+  .game-table.memory-table {
+    --memory-card-w: 43px;
+  }
+  .game-table.memory-table.memory-count-4 {
+    --memory-card-w: 42px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .memory-grid,
+  .memory-cell.is-revealed .memory-card-inner,
+  .memory-cell.is-pair {
+    animation: none;
+  }
+  .memory-cell .memory-card-inner {
+    transition: none;
+  }
+}

@@ -4881,6 +4881,16 @@ body {
 .opponent-badge.compact .opponent-extra {
   margin-top: 2px;
 }
+/* Memory: plakietka bez licznika i ikon kart (tylko nagłówek + „Pary: n”).
+   Wyższa specyficzność, żeby zdjąć stałą wysokość 146/140 px z reguł wyżej. */
+.opponent-badge.no-cards,
+.opponent-badge.solo.no-cards,
+.opponent-badge.compact.no-cards {
+  height: auto;
+  min-height: 0;
+  padding-bottom: 7px;
+  justify-content: center;
+}
 /* ── Środek stołu i ręka ─────────────────────────────────────────────── */
 .table-center {
   top: 30%;

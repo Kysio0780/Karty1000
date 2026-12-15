@@ -209,6 +209,8 @@ export default function MemoryTable({
       ),
       variant: "standard" as const,
       disconnected: link ? !link.connected : false,
+      // Memory: na plakietce tylko „Pary: n” (bez liczby i ikon kart).
+      showCards: false,
     }));
 
   const statusLine = (

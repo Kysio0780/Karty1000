@@ -30,6 +30,8 @@ export interface OpponentBadgeProps {
   recipient?: boolean;
   /** Kierunek ozdobnej strzałki odbiorcy: ku środkowi stołu */
   recipientArrow?: "down" | "left" | "right";
+  /** Pokazuj licznik i zakryte karty (domyślnie tak; Memory ukrywa karty) */
+  showCards?: boolean;
 }
 
 export function OpponentBadge({
@@ -46,9 +48,11 @@ export function OpponentBadge({
   disconnected = false,
   recipient = false,
   recipientArrow,
+  showCards = true,
 }: OpponentBadgeProps) {
   const className = [
     "opponent-badge",
+    !showCards && "no-cards",
     variant !== "standard" && variant,
     active && "is-active",
     status === "declared" && "declared",
@@ -82,7 +86,11 @@ export function OpponentBadge({
   return (
     <section
       className={className}
-      aria-label={`${name}: ${cards} kart, ${typeLabel}`}
+      aria-label={
+        showCards
+          ? `${name}: ${cards} kart, ${typeLabel}`
+          : `${name}: ${typeLabel}`
+      }
     >
       <div className="opponent-badge-head">
         {/* Plakietka zawsze dotyczy przeciwnika: AI i gość Wi-Fi dostają
@@ -94,14 +102,18 @@ export function OpponentBadge({
           {/* Slot statusu zawsze w DOM (pusty span) — stała wysokość, zero skoków (projekt plakietek §2). */}
           <span className="opponent-status">{statusText ?? ""}</span>
         </div>
-        <span className="seat-score" title="Liczba kart">
-          {cards}
-        </span>
+        {showCards && (
+          <span className="seat-score" title="Liczba kart">
+            {cards}
+          </span>
+        )}
       </div>
-      <UnifiedHiddenHand
-        count={cards}
-        size={variant === "compact" ? "compact" : variant === "solo" ? "solo" : "standard"}
-      />
+      {showCards && (
+        <UnifiedHiddenHand
+          count={cards}
+          size={variant === "compact" ? "compact" : variant === "solo" ? "solo" : "standard"}
+        />
+      )}
       {status === "declared" && (
         <span className="declaration-badge">
           PAN!

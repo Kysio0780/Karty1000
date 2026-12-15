@@ -6358,6 +6358,11 @@ body {
     padding: 4px 10px;
     max-width: 152px;
   }
+  /* Wąski stół: pigułka szersza od kolumny pass-info nie poszerza jej ramki
+     (14 px z każdej strony), więc ramka nie wchodzi na plakietki (360/390). */
+  .kierki-pass-caption {
+    margin-inline: -14px;
+  }
   .kierki-actions .button {
     padding: 0 11px;
   }

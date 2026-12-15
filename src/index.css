@@ -3279,6 +3279,34 @@ button svg {
     display: none;
   }
 }
+/* Ekran ładowania (pierwsze uruchomienie): pełny ekran nad menu, bez skipu */
+.splash-video {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: #0b0d10;
+}
+.splash-video video {
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+  object-fit: cover;
+  background: #0b0d10;
+}
+@media (min-width: 768px) {
+  .splash-video video {
+    object-fit: contain;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash-video {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -6263,6 +6291,65 @@ body {
   border: 1px solid #b2c0a355;
   background: #123d2e66;
   color: var(--table-text, #f1ead6);
+}
+/* Ikonka wskazuje odbiorcę: obrót wg kierunku przekazywania (SPEC 17a). */
+.kierki-pass-icon svg {
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+.kierki-pass-icon.is-right svg {
+  transform: rotate(0deg);
+}
+.kierki-pass-icon.is-left svg {
+  transform: rotate(180deg);
+}
+.kierki-pass-icon.is-across svg {
+  transform: rotate(-90deg);
+}
+.kierki-pass-icon.is-none {
+  opacity: 0.5;
+}
+.kierki-pass-icon.is-none svg {
+  transform: none;
+}
+/* Delikatny ruch w stronę odbiorcy: tylko szersze ekrany i bez reduce-motion
+   (na <=430 px ikonka obraca się w miejscu, żeby nie wchodzić na plakietki). */
+@media (min-width: 431px) and (prefers-reduced-motion: no-preference) {
+  .kierki-pass-icon.is-left {
+    animation: kierki-pass-nudge-left 1.8s ease-in-out infinite;
+  }
+  .kierki-pass-icon.is-across {
+    animation: kierki-pass-nudge-up 1.8s ease-in-out infinite;
+  }
+  .kierki-pass-icon.is-right {
+    animation: kierki-pass-nudge-right 1.8s ease-in-out infinite;
+  }
+}
+@keyframes kierki-pass-nudge-left {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-4px) scale(1.04);
+  }
+}
+@keyframes kierki-pass-nudge-up {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.04);
+  }
+}
+@keyframes kierki-pass-nudge-right {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(4px) scale(1.04);
+  }
 }
 .kierki-pass-info strong {
   font-family: var(--serif);

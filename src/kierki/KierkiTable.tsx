@@ -397,7 +397,10 @@ export default function KierkiTable({
               </span>
               {state.phase === "passing" ? (
                 <div className="kierki-pass-info">
-                  <span className="kierki-pass-icon">
+                  <span
+                    className={`kierki-pass-icon is-${state.passDirection}`}
+                    aria-hidden="true"
+                  >
                     <Send size={20} />
                   </span>
                   <strong>

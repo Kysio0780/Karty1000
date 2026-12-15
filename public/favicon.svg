@@ -10,28 +10,15 @@
       <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.04"/>
       <stop offset="1" stop-color="#000000" stop-opacity="0.22"/>
     </radialGradient>
-    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fffdf5"/>
-      <stop offset="1" stop-color="#e8e0c8"/>
-    </linearGradient>
   </defs>
   <rect x="0" y="0" width="512" height="512" fill="url(#felt)"/>
   <rect x="0" y="0" width="512" height="512" fill="url(#feltLight)"/>
-  <g id="romby">
-    <rect x="123" y="123" width="104" height="104" rx="12" fill="#000000" opacity="0.28" transform="rotate(45 175 175)"/>
-    <rect x="116" y="116" width="104" height="104" rx="12" fill="url(#tile)" transform="rotate(45 168 168)"/>
-    <text x="172" y="169" font-family="DejaVu Sans, sans-serif" font-size="92" fill="#111827" text-anchor="middle" dominant-baseline="central">&#9827;</text>
-
-    <rect x="299" y="123" width="104" height="104" rx="12" fill="#000000" opacity="0.28" transform="rotate(45 351 175)"/>
-    <rect x="292" y="116" width="104" height="104" rx="12" fill="url(#tile)" transform="rotate(45 344 168)"/>
-    <text x="344" y="169" font-family="DejaVu Sans, sans-serif" font-size="92" fill="#dc2626" text-anchor="middle" dominant-baseline="central">&#9829;</text>
-
-    <rect x="123" y="299" width="104" height="104" rx="12" fill="#000000" opacity="0.28" transform="rotate(45 175 351)"/>
-    <rect x="116" y="292" width="104" height="104" rx="12" fill="url(#tile)" transform="rotate(45 168 344)"/>
-    <text x="168" y="345" font-family="DejaVu Sans, sans-serif" font-size="92" fill="#111827" text-anchor="middle" dominant-baseline="central">&#9824;</text>
-
-    <rect x="299" y="299" width="104" height="104" rx="12" fill="#000000" opacity="0.28" transform="rotate(45 351 351)"/>
-    <rect x="292" y="292" width="104" height="104" rx="12" fill="url(#tile)" transform="rotate(45 344 344)"/>
-    <text x="344" y="345" font-family="DejaVu Sans, sans-serif" font-size="92" fill="#dc2626" text-anchor="middle" dominant-baseline="central">&#9830;</text>
-  </g>
+  <text x="176" y="177" font-family="DejaVu Sans, sans-serif" font-size="198" fill="#000000" opacity="0.30" text-anchor="middle" dominant-baseline="central">&#9827;</text>
+  <text x="170" y="169" font-family="DejaVu Sans, sans-serif" font-size="198" fill="#111827" text-anchor="middle" dominant-baseline="central">&#9827;</text>
+  <text x="350" y="177" font-family="DejaVu Sans, sans-serif" font-size="198" fill="#000000" opacity="0.30" text-anchor="middle" dominant-baseline="central">&#9829;</text>
+  <text x="344" y="169" font-family="DejaVu Sans, sans-serif" font-size="198" fill="#dc2626" text-anchor="middle" dominant-baseline="central">&#9829;</text>
+  <text x="174" y="353" font-family="DejaVu Sans, sans-serif" font-size="198" fill="#000000" opacity="0.30" text-anchor="middle" dominant-baseline="central">&#9824;</text>
+  <text x="168" y="345" font-family="DejaVu Sans, sans-serif" font-size="198" fill="#111827" text-anchor="middle" dominant-baseline="central">&#9824;</text>
+  <text x="350" y="353" font-family="DejaVu Sans, sans-serif" font-size="218" fill="#000000" opacity="0.30" text-anchor="middle" dominant-baseline="central">&#9830;</text>
+  <text x="344" y="345" font-family="DejaVu Sans, sans-serif" font-size="218" fill="#dc2626" text-anchor="middle" dominant-baseline="central">&#9830;</text>
 </svg>

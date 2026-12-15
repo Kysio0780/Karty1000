@@ -96,6 +96,7 @@ import StartPage, {
   type GameConfig,
   type WifiEntry,
 } from "./components/StartPage";
+import { SplashVideo } from "./components/SplashVideo";
 import SuitIcon from "./components/SuitIcon";
 import { TableLayout } from "./components/TableLayout";
 import {
@@ -234,6 +235,8 @@ export default function App() {
   }, []);
   const [gameStarted, setGameStarted] = useState(boot.screen === "table");
   const [startPageOpen, setStartPageOpen] = useState(boot.screen === "start");
+  // Ekran ładowania (wideo) tylko przy pierwszym uruchomieniu sesji; powroty z gier bez powtórki.
+  const [splash, setSplash] = useState(true);
   const [startNotice, setStartNotice] = useState("");
   // Wideo przejścia przed planszą gry (po kliknięciu "Nowa gra").
   const [transition, setTransition] = useState<{
@@ -1953,6 +1956,7 @@ export default function App() {
           <strong>Obróć telefon</strong>
           <span>Gra działa tylko w pionie</span>
         </div>
+        {splash && <SplashVideo onDone={() => setSplash(false)} />}
         {transition.active && transition.gameId && (
           <TransitionVideo onDone={onTransitionDone} />
         )}

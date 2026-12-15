@@ -127,6 +127,9 @@ export function PanRulesBody({ onClose }: { onClose: () => void }) {
                 literę: najpierw {PAN_LETTERS[0]}, potem {PAN_LETTERS[1]}, potem{" "}
                 {PAN_LETTERS[2]}. Jeśli ostatnią kartę wyłoży gracz, a wszyscy
                 pozostali już wyszli, rozdanie kończy się bez litery.
+                Rozdanie ma też limit 300 ruchów (wyłożeń i wzięć kart):
+                po jego osiągnięciu kończy się remisem, bez litery dla
+                nikogo, a partia toczy się dalej.
               </p>
             </div>
           </section>

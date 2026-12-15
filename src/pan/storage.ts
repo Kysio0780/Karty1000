@@ -13,6 +13,7 @@ import {
 import {
   createPanGame,
   PAN_LETTERS,
+  PAN_MAX_MOVES_PER_ROUND,
   PAN_MIN_PLAYERS,
   PAN_MAX_PLAYERS,
   type PanEvent,
@@ -106,6 +107,15 @@ export function isPanGameState(value: unknown): value is PanGameState {
     Number(value.round) < 1
   )
     return false;
+  // roundMoves: pole dodane z limitem 300 ruchów. Stare zapisy bez tego pola
+  // zostają ważne (loadPanGame ustawia wtedy 0); błędna wartość odrzuca zapis.
+  if (
+    value.roundMoves !== undefined &&
+    (!Number.isInteger(value.roundMoves) ||
+      Number(value.roundMoves) < 0 ||
+      Number(value.roundMoves) > PAN_MAX_MOVES_PER_ROUND)
+  )
+    return false;
   if (
     !Array.isArray(value.letters) ||
     value.letters.length !== playerCount ||
@@ -141,7 +151,13 @@ export function loadPanGame(
     const raw = localStorage.getItem(PAN_GAME_KEY);
     if (raw) {
       const saved: unknown = JSON.parse(raw);
-      if (isPanGameState(saved)) return saved;
+      if (isPanGameState(saved)) {
+        // Migracja starych zapisów sprzed pola roundMoves (brak = 0 ruchów).
+        if (typeof (saved as { roundMoves?: unknown }).roundMoves !== "number") {
+          saved.roundMoves = 0;
+        }
+        return saved;
+      }
     }
   } catch {
     /* Uszkodzony zapis Pana nie może blokować nowej partii. */

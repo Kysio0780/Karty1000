@@ -32,6 +32,7 @@ import {
   panStackTop,
   panTakeCount,
   PAN_LETTERS,
+  PAN_MAX_MOVES_PER_ROUND,
   type PanAction,
   type PanGameState,
 } from "./pan";
@@ -228,6 +229,14 @@ export default function PanTable({
   const topValue = panRankValue(topCard.rank);
   const recentEvents = [...state.log].slice(-6).reverse();
   const roundOver = state.phase !== "playing";
+  // Licznik ruchów rozdania (starsze zapisy bez pola traktujemy jak 0).
+  const movesInRound = Math.min(
+    state.roundMoves ?? 0,
+    PAN_MAX_MOVES_PER_ROUND,
+  );
+  const roundHitMoveLimit =
+    state.result?.letter === null &&
+    (state.roundMoves ?? 0) >= PAN_MAX_MOVES_PER_ROUND;
   const opponentSeats = Array.from(
     { length: state.playerCount },
     (_, seat) => seat,
@@ -265,12 +274,16 @@ export default function PanTable({
         : "Koniec partii."
       : state.result?.letter !== null && state.result?.letter !== undefined
       ? `${state.playerNames[state.result.letter]} dostaje literę ${PAN_LETTERS[Math.max(0, state.result.letterIndex)]}.`
+      : roundHitMoveLimit
+      ? `Limit ${PAN_MAX_MOVES_PER_ROUND} ruchów — rozdanie bez liter (remis).`
       : "Rozdanie bez litery.";
   const resultSubtitle =
     state.phase === "gameOver"
       ? "Ktoś zebrał komplet P-A-N. Czas na nową partię."
       : state.result?.letter !== null && state.result?.letter !== undefined
       ? `Rozdanie ${state.round} rozstrzygnięte. Litery zostają przy graczach do końca partii.`
+      : roundHitMoveLimit
+      ? `Rozdanie ${state.round} przerwane po ${PAN_MAX_MOVES_PER_ROUND} ruchach — nikt nie dostaje litery, gramy dalej.`
       : `Rozdanie ${state.round} skończyło się bez litery — wszyscy wyszli z kart.`;
 
   // Build opponents array for TableLayout
@@ -306,6 +319,15 @@ export default function PanTable({
           playerCount={state.playerCount as 2 | 3 | 4}
           humanSeat={humanSeat}
           opponents={opponents}
+          status={
+            <span
+              className="pan-moves-count"
+              aria-label="Rozdanie i ruchy w tym rozdaniu"
+            >
+              Rozdanie {String(state.round).padStart(2, "0")} · Ruchy:{" "}
+              {movesInRound}/{PAN_MAX_MOVES_PER_ROUND}
+            </span>
+          }
           center={
             <div className="pan-stack-center">
               <span className="table-eyebrow">WIERZCH STOSU</span>

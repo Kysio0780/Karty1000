@@ -30,6 +30,8 @@ export const PAN_HEART_NINE = "hearts-9";
 export const PAN_DEFAULT_PLAYER_COUNT = 3;
 export const PAN_MIN_PLAYERS = 2;
 export const PAN_MAX_PLAYERS = 4;
+/** Limit ruchów (PLAY/TAKE) w jednym rozdaniu. Po jego osiągnięciu rozdanie kończy się bez liter (remis). */
+export const PAN_MAX_MOVES_PER_ROUND = 300;
 const PAN_TAKE_COUNT = 3;
 const PAN_LOG_LIMIT = 100;
 
@@ -64,6 +66,8 @@ export interface PanGameState {
   /** Gracz, który miał 9♥ i otworzył rozdanie. */
   starter: number;
   round: number;
+  /** Liczba ruchów (PLAY/TAKE) wykonanych w bieżącym rozdaniu; reset przy nowym rozdaniu. */
+  roundMoves: number;
   /** Litery P-A-N zebrane w partii (0–3 na gracza). */
   letters: number[];
   log: PanEvent[];
@@ -216,13 +220,16 @@ export function panCanPlay(state: PanGameState, player: number): boolean {
 function endRound(
   state: PanGameState,
   loser: number | null,
+  reason: "empty" | "limit" = "empty",
 ): PanGameState {
   if (loser === null) {
     state.phase = "roundEnd";
     state.result = { letter: null, letterIndex: -1 };
     addEvent(
       state,
-      "Wszyscy wyszli z kart — rozdanie bez litery.",
+      reason === "limit"
+        ? `Limit ${PAN_MAX_MOVES_PER_ROUND} ruchów — rozdanie bez liter (remis).`
+        : "Wszyscy wyszli z kart — rozdanie bez litery.",
       "letter",
     );
     return state;
@@ -275,6 +282,9 @@ function afterMove(state: PanGameState, mover: number): PanGameState {
   const othersEmpty = others.every(({ hand }) => hand.length === 0);
   if (moverHasCards && othersEmpty) return endRound(state, mover);
   if (!moverHasCards && othersEmpty) return endRound(state, null);
+  if (state.roundMoves >= PAN_MAX_MOVES_PER_ROUND) {
+    return endRound(state, null, "limit");
+  }
   state.turn = nextPlayerWithCards(state.hands, mover);
   if (state.hands[state.turn].length === 0) {
     // Teoretycznie niemożliwe; zabezpieczenie przed zablokowanym stołem.
@@ -315,6 +325,9 @@ export function panReducer(
     action.player >= state.playerCount
   )
     return previous;
+
+  // Licznik ruchów rozdania: tylko PLAY/TAKE (NEXT_ROUND i nielegalne akcje nie liczą).
+  state.roundMoves = (state.roundMoves ?? 0) + 1;
 
   if (action.type === "PLAY") {
     const play = panLegalPlays(state, action.player).find(
@@ -402,6 +415,7 @@ function dealPanRound(
     turn: nextPlayerWithCards(hands, starter),
     starter,
     round,
+    roundMoves: 0,
     letters: [...letters],
     log: [],
     eventId: 0,

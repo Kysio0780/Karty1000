@@ -37,6 +37,8 @@ import {
   type PanGameState,
 } from "./pan";
 import { loadPanGame, savePanGame } from "./storage";
+import { TrophyIcon } from "../components/TrophyIcon";
+import { competitionRanks, trophyRank } from "../utils/trophies";
 
 const speedDelay = { slow: 1500, normal: 900, fast: 350 };
 
@@ -267,6 +269,12 @@ export default function PanTable({
     dispatch({ type: "NEXT_ROUND" });
   }
 
+  // Puchary 1–3 tylko w modalu końca PARTII (gameOver): litery rosnąco
+  // (mniej liter = lepiej), competition ranking (remis = ta sama ranga).
+  const panFinalRanks =
+    state.phase === "gameOver"
+      ? competitionRanks(state.letters, "asc")
+      : null;
   const resultTitle =
     state.phase === "gameOver"
       ? state.winner !== null
@@ -576,7 +584,22 @@ export default function PanTable({
                 className={`pan-result-row ${player === state.result?.letter ? "is-loser" : ""}`}
                 key={player}
               >
-                <span>{name}</span>
+                <span className="trophy-row-lead">
+                  {panFinalRanks && (
+                    <span
+                      className={`trophy-slot ${trophyRank(panFinalRanks[player]) !== null ? "has-trophy" : ""}`}
+                    >
+                      {trophyRank(panFinalRanks[player]) !== null ? (
+                        <TrophyIcon rank={panFinalRanks[player]} />
+                      ) : (
+                        <span className="trophy-rank">
+                          {String(panFinalRanks[player]).padStart(2, "0")}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                  <span className="trophy-row-name">{name}</span>
+                </span>
                 <PanLetters letters={state.letters[player]} />
               </div>
             ))}

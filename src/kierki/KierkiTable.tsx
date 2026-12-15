@@ -40,6 +40,8 @@ import {
   type KierkiGameState,
 } from "./kierki";
 import { loadKierkiGame, saveKierkiGame } from "./storage";
+import { TrophyIcon } from "../components/TrophyIcon";
+import { competitionRanks, trophyRank } from "../utils/trophies";
 
 const speedDelay = { slow: 1500, normal: 900, fast: 350 };
 
@@ -304,6 +306,12 @@ export default function KierkiTable({
   }
 
   const result = state.result;
+  // Puchary 1–3 tylko w modalu końca PARTII: punkty karne rosnąco (mniej = lepiej),
+  // competition ranking (równy wynik = ta sama ranga).
+  const finalRanks =
+    state.phase === "gameOver"
+      ? competitionRanks(state.scores, "asc")
+      : null;
   const resultTitle =
     state.phase === "gameOver"
       ? state.winner !== null
@@ -664,11 +672,26 @@ export default function KierkiTable({
                 } ${result.shot === player ? "is-shot" : ""}`}
                 key={player}
               >
-                <span>
-                  {name}
-                  {state.phase === "gameOver" && state.winner === player
-                    ? " — wygrywa"
-                    : ""}
+                <span className="trophy-row-lead">
+                  {finalRanks && (
+                    <span
+                      className={`trophy-slot ${trophyRank(finalRanks[player]) !== null ? "has-trophy" : ""}`}
+                    >
+                      {trophyRank(finalRanks[player]) !== null ? (
+                        <TrophyIcon rank={finalRanks[player]} />
+                      ) : (
+                        <span className="trophy-rank">
+                          {String(finalRanks[player]).padStart(2, "0")}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                  <span className="trophy-row-name">
+                    {name}
+                    {state.phase === "gameOver" && state.winner === player
+                      ? " — wygrywa"
+                      : ""}
+                  </span>
                 </span>
                 <span className="kierki-result-points">
                   <small>

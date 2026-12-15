@@ -45,6 +45,14 @@ import {
   type MemoryGameState,
 } from "../memory/memory";
 import { isMemoryGameState } from "../memory/storage";
+import {
+  chooseConnectAIAction,
+  createConnectGame,
+  connectReducer,
+  type ConnectAction,
+  type ConnectGameState,
+} from "../connect/connect";
+import { isConnectGameState } from "../connect/storage";
 import { sanitizeName } from "../utils/names";
 import {
   createHostRoomHub,
@@ -52,12 +60,13 @@ import {
   type RoomHub,
 } from "./peerRoom";
 
-export type LobbyGameId = "tysiac" | "pan" | "kierki" | "memory";
+export type LobbyGameId = "tysiac" | "pan" | "kierki" | "memory" | "connect";
 export type LobbyGameState =
   | GameState
   | PanGameState
   | KierkiGameState
-  | MemoryGameState;
+  | MemoryGameState
+  | ConnectGameState;
 export type LobbyStatus = "connecting" | "connected" | "disconnected" | "playing";
 
 export interface LobbyPlayer {
@@ -128,6 +137,7 @@ type LobbyMessage =
   | { type: "pan-action"; action: PanAction }
   | { type: "kierki-action"; action: KierkiAction }
   | { type: "memory-action"; action: MemoryAction }
+  | { type: "connect-action"; action: ConnectAction }
   | { type: "rename"; name: string }
   | { type: "join-declined"; reason?: string };
 
@@ -155,6 +165,7 @@ export interface LobbySession {
   sendPanAction: (action: PanAction) => void;
   sendKierkiAction: (action: KierkiAction) => void;
   sendMemoryAction: (action: MemoryAction) => void;
+  sendConnectAction: (action: ConnectAction) => void;
   destroy: () => void;
 }
 
@@ -173,6 +184,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   let pan: PanGameState | null = null;
   let kierki: KierkiGameState | null = null;
   let memory: MemoryGameState | null = null;
+  let connect: ConnectGameState | null = null;
   let timer: number | null = null;
 
   const guests = new Map<string, GuestRecord>();
@@ -287,6 +299,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     }
     if (memory?.aiLevels?.[Math.max(0, seat - 1)]) {
       return memory.aiLevels[Math.max(0, seat - 1)] as AIDifficulty;
+    }
+    if (connect?.aiLevels?.[Math.max(0, seat - 1)]) {
+      return connect.aiLevels[Math.max(0, seat - 1)] as AIDifficulty;
     }
     return pendingGame?.aiLevel ?? "hard";
   }
@@ -510,6 +525,55 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     scheduleMemory();
   }
 
+  function broadcastConnect() {
+    if (!connect) return;
+    const publicState = filterConnectForGuest(connect);
+    for (const guest of guests.values()) {
+      if (guest.seat < 0 || guest.seat >= connect.playerCount || !guest.connected) {
+        continue;
+      }
+      hub?.sendTo(guest.id, {
+        type: "state-update",
+        gameId: "connect",
+        state: publicState,
+      });
+    }
+    config.onGameState?.("connect", connect);
+    push();
+  }
+
+  /** Host: AI Connect (np. po rozłączeniu gościa) wrzuca żeton w tempie. */
+  function scheduleConnect() {
+    clearTimer();
+    if (!isHost || !connect || !started) return;
+    if (connect.phase !== "playing") return;
+    const seat = connect.turn;
+    if (humanSeats().has(seat)) return;
+    const action = chooseConnectAIAction(
+      connect,
+      seat,
+      aiLevelForSeat(seat),
+      config.random,
+    );
+    if (!action) return;
+    timer = window.setTimeout(() => {
+      timer = null;
+      if (!connect || destroyed) return;
+      connect = connectReducer(connect, action);
+      broadcastConnect();
+      scheduleConnect();
+    }, Math.max(650, delayFor("normal")));
+  }
+
+  function applyConnect(action: ConnectAction) {
+    if (!connect) return;
+    const next = connectReducer(connect, action);
+    if (next === connect) return;
+    connect = next;
+    broadcastConnect();
+    scheduleConnect();
+  }
+
   function applyKierki(action: KierkiAction) {
     if (!kierki) return;
     const next = kierkiReducer(kierki, action, config.random);
@@ -557,6 +621,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     // RESOLVE zamyka host po timerze; gość może tylko odkrywać karty ze swojego miejsca.
     if (action.type === "RESOLVE") return false;
     return action.type === "FLIP" && Number.isInteger(action.seat) && action.seat === seat;
+  }
+
+  function ownsConnect(action: ConnectAction, seat: number): boolean {
+    return (
+      action.type === "DROP" &&
+      Number.isInteger(action.seat) &&
+      action.seat === seat
+    );
   }
 
 
@@ -642,6 +714,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         applyMemory(message.action);
         return;
       }
+      case "connect-action": {
+        const guest = guests.get(guestId);
+        if (!guest || !connect || guest.seat < 0) return;
+        if (!ownsConnect(message.action, guest.seat)) return;
+        applyConnect(message.action);
+        return;
+      }
       default:
         return;
     }
@@ -703,7 +782,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           message.gameId !== "tysiac" &&
           message.gameId !== "pan" &&
           message.gameId !== "kierki" &&
-          message.gameId !== "memory"
+          message.gameId !== "memory" &&
+          message.gameId !== "connect"
         ) {
           return;
         }
@@ -713,6 +793,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           return;
         }
         if (message.gameId === "memory" && !isMemoryGameState(message.state)) {
+          return;
+        }
+        if (message.gameId === "connect" && !isConnectGameState(message.state)) {
           return;
         }
         if (typeof message.seat === "number" && message.seat >= 0) {
@@ -731,6 +814,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           return;
         }
         if (message.gameId === "memory" && !isMemoryGameState(message.state)) {
+          return;
+        }
+        if (message.gameId === "connect" && !isConnectGameState(message.state)) {
           return;
         }
         config.onGameState?.(message.gameId, message.state);
@@ -777,6 +863,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             else if (pan) schedulePan();
             else if (kierki) scheduleKierki();
             else if (memory) scheduleMemory();
+            else if (connect) scheduleConnect();
           } else {
             system(`${guest.name} opuścił salonik.`);
           }
@@ -910,25 +997,42 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       // SPEC K9: limit egzekwujemy przy wyborze gry, nie tylko blokadą przycisku.
       // Tysiąc = host + 2 gości, więc nadmiarowy (ostatnio przyjęty) gość
       // dostaje jasny powód i wraca do menu; Pan zostaje na host + 3.
-      const wanted = next.gameId === "tysiac" ? 2 : 3;
+      const wanted =
+        next.gameId === "tysiac" ? 2 : next.gameId === "connect" ? 1 : 3;
+      const limitLabel =
+        next.gameId === "tysiac"
+          ? "Tysiąc: host + maks. 2 gości."
+          : next.gameId === "connect"
+            ? "Connect: host + maks. 1 gość."
+            : "";
       const list = [...guests.values()];
       if (list.length > wanted) {
         for (const guest of list.slice(wanted)) {
           hub?.sendTo(guest.id, {
             type: "join-declined",
-            reason: `Tysiąc: host + maks. 2 gości. ${guest.name}, brak miejsca przy tym stole.`,
+            reason: `${limitLabel} ${guest.name}, brak miejsca przy tym stole.`,
           });
           guests.delete(guest.id);
           const idToClose = guest.id;
           window.setTimeout(() => hub?.closeGuest(idToClose), 400);
-          system(`${guest.name} opuścił salonik — Tysiąc ma 3 miejsca.`);
+          system(
+            `${guest.name} opuścił salonik — ${
+              next.gameId === "connect"
+                ? "Connect ma 2 miejsca."
+                : "Tysiąc ma 3 miejsca."
+            }`,
+          );
         }
       }
       error = "";
       [...guests.values()].forEach((guest, index) => {
         guest.seat = index + 1;
       });
-      pendingGame = { ...next, playerCount: next.gameId === "tysiac" ? 3 : 4 };
+      pendingGame = {
+        ...next,
+        playerCount:
+          next.gameId === "tysiac" ? 3 : next.gameId === "connect" ? 2 : 4,
+      };
       broadcastPlayers();
       hub?.send({ type: "game-select", config: pendingGame });
       const label =
@@ -938,7 +1042,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             ? "Kierki"
             : pendingGame.gameId === "memory"
               ? "Memory"
-              : "Tysiąc";
+              : pendingGame.gameId === "connect"
+                ? "Connect"
+                : "Tysiąc";
       system(`Host wybrał grę: ${label}.`);
       push();
     },
@@ -973,6 +1079,17 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           (seat) => guestNames[seat - 1] ?? state.playerNames[seat],
         );
         pan = state;
+      } else if (gameConfig.gameId === "connect") {
+        if (guestNames.length > 1) return;
+        const levels: AIDifficulty[] = [gameConfig.aiLevel];
+        const state = createConnectGame(
+          config.random,
+          selfName,
+          gameConfig.aiLevel,
+          levels,
+        );
+        state.playerNames = [selfName, guestNames[0] ?? state.playerNames[1]];
+        connect = state;
       } else if (gameConfig.gameId === "memory") {
         if (guestNames.length > 3) return;
         const levels: AIDifficulty[] = Array.from(
@@ -1041,6 +1158,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             state: filterMemoryForGuest(memory),
             seat: guest.seat,
           });
+        } else if (connect) {
+          hub?.sendTo(guest.id, {
+            type: "game-start",
+            gameId: "connect",
+            state: filterConnectForGuest(connect),
+            seat: guest.seat,
+          });
         }
       }
       push();
@@ -1056,6 +1180,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       } else if (memory) {
         config.onGameStart?.("memory", memory);
         scheduleMemory();
+      } else if (connect) {
+        config.onGameStart?.("connect", connect);
+        scheduleConnect();
       }
     },
     sendGameAction(action: GameAction) {
@@ -1088,6 +1215,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         applyMemory(action);
       } else if (action.type !== "RESOLVE") {
         hub?.send({ type: "memory-action", action });
+      }
+    },
+    sendConnectAction(action: ConnectAction) {
+      if (destroyed) return;
+      if (isHost) {
+        applyConnect(action);
+      } else {
+        hub?.send({ type: "connect-action", action });
       }
     },
     destroy() {
@@ -1138,6 +1273,11 @@ function filterMemoryForGuest(state: MemoryGameState): MemoryGameState {
   return filtered;
 }
 
+/** Stan Connect dla gościa: plansza jest publiczna, wysyłamy kopię. */
+function filterConnectForGuest(state: ConnectGameState): ConnectGameState {
+  return structuredClone(state);
+}
+
 function isGameConfig(value: unknown): value is LobbyGameConfig {
   if (typeof value !== "object" || value === null) return false;
   const config = value as Partial<LobbyGameConfig>;
@@ -1145,7 +1285,8 @@ function isGameConfig(value: unknown): value is LobbyGameConfig {
     (config.gameId === "tysiac" ||
       config.gameId === "pan" ||
       config.gameId === "kierki" ||
-      config.gameId === "memory") &&
+      config.gameId === "memory" ||
+      config.gameId === "connect") &&
     typeof config.playerCount === "number" &&
     typeof config.aiLevel === "string"
   );

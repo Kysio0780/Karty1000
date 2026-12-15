@@ -32,6 +32,8 @@ export interface OpponentBadgeProps {
   recipientArrow?: "down" | "left" | "right";
   /** Pokazuj licznik i zakryte karty (domyślnie tak; Memory ukrywa karty) */
   showCards?: boolean;
+  /** Kolor ramki aktywnej plakietki (Connect: żółty/czerwony żeton) */
+  activeTone?: "gold" | "danger";
 }
 
 export function OpponentBadge({
@@ -49,12 +51,14 @@ export function OpponentBadge({
   recipient = false,
   recipientArrow,
   showCards = true,
+  activeTone,
 }: OpponentBadgeProps) {
   const className = [
     "opponent-badge",
     !showCards && "no-cards",
     variant !== "standard" && variant,
     active && "is-active",
+    active && activeTone && `active-tone-${activeTone}`,
     status === "declared" && "declared",
     disconnected && "disconnected",
     recipient && "is-recipient",

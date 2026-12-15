@@ -2,7 +2,7 @@
  * Rejestr gier dostępnych w menu. Menu startowe renderuje się z tej tablicy —
  * dodanie gry to nowy wpis, nie zmiana ekranu.
  */
-export type GameId = "tysiac" | "pan" | "kierki" | "memory";
+export type GameId = "tysiac" | "pan" | "kierki" | "memory" | "connect";
 export type GameStatus = "gotowa" | "wkrotce";
 /** Kategoria menu głównego (SPEC 20): wybór z logo filtruje listę gier. */
 export type GameCategory = "karty" | "kosci" | "inne";
@@ -73,6 +73,17 @@ export const GAMES: GameEntry[] = [
     storageKey: "memory.table.v1",
     eyebrow: "ZNAJDŹ WSZYSTKIE PARY",
     headline: "Pamięć to połowa sukcesu.",
+  },
+  {
+    id: "connect",
+    name: "Connect",
+    tagline:
+      "Wrzucaj żetony i ułóż cztery w linii. Klasyczna plansza 7×6.",
+    status: "gotowa",
+    category: "inne",
+    storageKey: "connect.table.v1",
+    eyebrow: "CZTERY W LINII",
+    headline: "Cztery żetony, jedna wygrana.",
   },
 ];
 

@@ -46,6 +46,7 @@ import AppearancePicker from "./AppearancePicker";
 import { PanRulesBody } from "../pan/PanRules";
 import { KierkiRulesBody } from "../kierki/KierkiRules";
 import { MemoryRulesBody } from "../memory/MemoryRules";
+import { ConnectRulesBody } from "../connect/ConnectRules";
 import { TrophyIcon } from "./TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
 
@@ -497,6 +498,17 @@ export default function Dialogs({
         wide
       >
         <MemoryRulesBody onClose={onClose} />
+      </Modal>
+    );
+  if (kind === "rules" && currentGameId === "connect")
+    return (
+      <Modal
+        title="Connect: ułóż cztery w linii."
+        subtitle="Wrzucaj żetony do kolumn planszy 7×6. Kto pierwszy ułoży cztery w linii, wygrywa."
+        onClose={onClose}
+        wide
+      >
+        <ConnectRulesBody onClose={onClose} />
       </Modal>
     );
   if (kind === "rules")

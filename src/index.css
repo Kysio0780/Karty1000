@@ -1709,7 +1709,7 @@ button svg {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: 1300; /* P2: modale zawsze nad logo kategorii (1205) i panelem konfiguracji (1210) */
   background: var(--backdrop);
   backdrop-filter: blur(5px);
   display: flex;
@@ -3573,9 +3573,11 @@ button svg {
 }
 .start-brand-wrap {
   position: relative;
-  /* Nad tłem konfiguracji gry (z-index 1200), żeby logo mogło zmienić kategorię
-     także przy otwartej konfiguracji — wtedy panel konfiguracji się zamyka. */
-  z-index: 1215;
+  /* P2: nad kafelkami menu i nad tłem konfiguracji (1200), ale POD panelem
+     konfiguracji (1210) i modalami (1300) — logo nie rysuje się nad nimi.
+     Dzięki >1200 logo nadal da się kliknąć przy otwartej konfiguracji,
+     a wybór kategorii zamyka konfigurację. */
+  z-index: 1205;
   align-self: flex-start;
   max-width: 100%;
 }
@@ -6945,6 +6947,266 @@ button.memory-cell:focus-visible {
     animation: none;
   }
   .memory-cell .memory-card-inner {
+    transition: none;
+  }
+}
+
+/* ── Gra „Connect" (connect.table.v1, SPEC 21 / 21a) ─────────────────── */
+.game-table.connect-table {
+  --cell: 40px;
+}
+.game-table.connect-table .table-watermark {
+  z-index: 1;
+}
+.game-table.connect-table .table-center {
+  top: 43% !important;
+  min-width: 0;
+  max-width: calc(100% - 8px);
+  z-index: 4;
+}
+.connect-board {
+  display: grid;
+  grid-template-columns: repeat(7, var(--cell));
+  grid-template-rows: repeat(6, var(--cell));
+  gap: 4px;
+  padding: 8px;
+  align-content: center;
+  justify-content: center;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: content-box;
+  border-radius: 12px;
+  background: var(--deep-green);
+  border: 1px solid var(--green);
+  margin: 0 auto;
+  position: relative;
+}
+.connect-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--cell);
+  height: var(--cell);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-sizing: border-box;
+  background: var(--bg-soft);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+button.connect-cell {
+  cursor: pointer;
+}
+button.connect-cell:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--connect-turn-color, var(--gold));
+}
+.connect-cell.is-col-active {
+  background: var(--hover-wash);
+  box-shadow: inset 0 0 0 2px var(--connect-turn-color, var(--gold));
+}
+.connect-hole {
+  display: block;
+  width: calc(var(--cell) - 12px);
+  height: calc(var(--cell) - 12px);
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.connect-cell.is-full {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.connect-cell.is-full .connect-hole {
+  background: var(--deep-green);
+}
+.connect-token {
+  display: block;
+  width: calc(var(--cell) - 8px);
+  height: calc(var(--cell) - 8px);
+  border-radius: 50%;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.connect-token-yellow {
+  background: var(--gold);
+}
+.connect-token-red {
+  background: var(--danger);
+}
+.connect-token.is-dropping {
+  animation: connect-drop 0.38s cubic-bezier(0.4, 0, 0.9, 0.5);
+}
+@keyframes connect-drop {
+  from {
+    transform: translateY(calc(-1 * var(--fall)));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.connect-cell.is-shake {
+  animation: connect-shake 0.15s linear;
+}
+@keyframes connect-shake {
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+.connect-cell.is-winning {
+  box-shadow: 0 0 0 3px var(--gold);
+  z-index: 2;
+  animation: connect-win-pulse 0.6s ease 1;
+}
+@keyframes connect-win-pulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.connect-board.is-over .connect-cell:not(.is-winning) .connect-token {
+  opacity: 0.6;
+}
+.connect-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(207, 188, 139, 0.35);
+  background: rgba(22, 40, 31, 0.8);
+  color: #e8e2cc;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  line-height: 1.25;
+}
+.connect-chip-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+.connect-chip-yellow {
+  background: var(--gold);
+}
+.connect-chip-red {
+  background: var(--danger);
+}
+.connect-hud-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.connect-table .opponent-badge.is-active.active-tone-gold {
+  border-color: var(--gold);
+}
+.connect-table .opponent-badge.is-active.active-tone-danger {
+  border-color: var(--danger);
+}
+.connect-human-seat {
+  gap: 6px;
+}
+.connect-human-seat strong {
+  max-width: 76px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.connect-human-seat .human-seat-divider {
+  display: none;
+}
+.connect-human-seat > .human-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+}
+.connect-human-seat.your-turn.tone-gold > .human-status {
+  color: var(--gold);
+}
+.connect-human-seat.your-turn.tone-danger > .human-status {
+  color: var(--danger);
+}
+.connect-result .pan-result-row.is-winner {
+  border-color: var(--accent-green);
+}
+.connect-result-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-body);
+}
+.connect-score-row .connect-result-color {
+  display: inline-flex;
+  margin-top: 2px;
+}
+.connect-modal-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.connect-modal-actions .modal-primary {
+  flex: 1 1 0;
+  min-height: 44px;
+}
+.connect-tip {
+  border-top: 1px solid var(--line);
+}
+@media (min-width: 431px) {
+  .game-table.connect-table {
+    --cell: 44px;
+  }
+}
+@media (min-width: 768px) {
+  .game-table.connect-table {
+    --cell: 48px;
+  }
+}
+@media (min-width: 941px) {
+  .game-table.connect-table {
+    --cell: 52px;
+  }
+}
+@media (max-height: 700px) {
+  .game-table.connect-table .table-center {
+    top: 44% !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .connect-token.is-dropping,
+  .connect-cell.is-shake,
+  .connect-cell.is-winning {
+    animation: none;
+  }
+  .connect-token {
     transition: none;
   }
 }

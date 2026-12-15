@@ -94,6 +94,16 @@ import {
   type MemoryAction,
   type MemoryGameState,
 } from "./memory/memory";
+import ConnectTable, { type ConnectSnapshot } from "./connect/ConnectTable";
+import {
+  clearSavedConnectGame,
+  loadSavedConnectGame,
+} from "./connect/storage";
+import {
+  createConnectGame,
+  type ConnectAction,
+  type ConnectGameState,
+} from "./connect/connect";
 import { getGame, type GameId } from "./games/registry";
 import { hasSavedGame, resolveBoot } from "./games/boot";
 import { CardBack, PlayingCard } from "./components/Cards";
@@ -315,6 +325,25 @@ export default function App() {
   const [memoryState, setMemoryState] = useState<MemoryGameState | null>(null);
   const memoryStateRef = useRef<MemoryGameState | null>(null);
   const [memorySnapshot, setMemorySnapshot] = useState<MemorySnapshot | null>(
+    null,
+  );
+  // Connect (SPEC 21): stan offline z panelu oraz stan sesji saloniku.
+  const [connectKey, setConnectKey] = useState(0);
+  const [connectConfig, setConnectConfig] = useState<{
+    initialState: ConnectGameState;
+    humanSeats: number[];
+  } | null>(null);
+  const [connectInProgress, setConnectInProgress] = useState(false);
+  const [connectMode, setConnectMode] = useState<{
+    role: "host" | "guest";
+    localSeat: 0 | 1;
+    connected: boolean;
+  } | null>(null);
+  const [connectState, setConnectState] = useState<ConnectGameState | null>(
+    null,
+  );
+  const connectStateRef = useRef<ConnectGameState | null>(null);
+  const [connectSnapshot, setConnectSnapshot] = useState<ConnectSnapshot | null>(
     null,
   );
   const [stats, setStats] = useState<Stats>(() =>
@@ -706,7 +735,9 @@ export default function App() {
           ? kierkiInProgress || (gameStarted && !startPageOpen)
           : currentGame === "memory"
             ? memoryInProgress || (gameStarted && !startPageOpen)
-            : gameStarted && !roundOver;
+            : currentGame === "connect"
+              ? connectInProgress || (gameStarted && !startPageOpen)
+              : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? "Bierzesz lewę"
@@ -936,6 +967,10 @@ export default function App() {
     setMemoryState(null);
     memoryStateRef.current = null;
     setMemoryInProgress(false);
+    setConnectMode(null);
+    setConnectState(null);
+    connectStateRef.current = null;
+    setConnectInProgress(false);
     setGameStarted(false);
     setStartPageOpen(true);
     setDialog(null);
@@ -948,7 +983,12 @@ export default function App() {
 
   function handleLobbyGameStart(
     gameId: LobbyGameId,
-    state: GameState | PanGameState | KierkiGameState | MemoryGameState,
+    state:
+      | GameState
+      | PanGameState
+      | KierkiGameState
+      | MemoryGameState
+      | ConnectGameState,
   ) {
     const snap = lobbyRef.current?.getSnapshot();
     const seat = snap?.selfSeat ?? 0;
@@ -1012,12 +1052,28 @@ export default function App() {
       });
       setMemoryInProgress(next.phase === "playing" || next.phase === "resolve");
       setMemoryKey((key) => key + 1);
+    } else if (gameId === "connect") {
+      const next = state as ConnectGameState;
+      connectStateRef.current = next;
+      setConnectState(next);
+      setConnectMode({
+        role: snap?.isHost ? "host" : "guest",
+        localSeat: seat as 0 | 1,
+        connected: true,
+      });
+      setConnectInProgress(next.phase === "playing");
+      setConnectKey((key) => key + 1);
     }
   }
 
   function handleLobbyGameState(
     gameId: LobbyGameId,
-    state: GameState | PanGameState | KierkiGameState | MemoryGameState,
+    state:
+      | GameState
+      | PanGameState
+      | KierkiGameState
+      | MemoryGameState
+      | ConnectGameState,
   ) {
     if (gameId === "tysiac") {
       dispatch({ type: "HYDRATE", state: state as GameState });
@@ -1030,6 +1086,9 @@ export default function App() {
     } else if (gameId === "memory") {
       memoryStateRef.current = state as MemoryGameState;
       setMemoryState(state as MemoryGameState);
+    } else if (gameId === "connect") {
+      connectStateRef.current = state as ConnectGameState;
+      setConnectState(state as ConnectGameState);
     }
   }
 
@@ -1158,9 +1217,44 @@ export default function App() {
         lobbyRef.current?.selectGame({
           gameId: id,
           aiLevel: level,
-          playerCount: id === "tysiac" ? 3 : 4,
+          playerCount: id === "tysiac" ? 3 : id === "connect" ? 2 : 4,
         });
         lobbyRef.current?.startGame();
+        return;
+      }
+      if (id === "connect") {
+        const human = config.seats[0];
+        const ai = config.seats.slice(1);
+        const level = ai[0]?.difficulty ?? settings.difficulty;
+        const seatLevels = ai.map((seat) => seat.difficulty);
+        // Zapis po powrocie/reloadzie: rozpoczęta partia Connect (co najmniej
+        // jeden żeton, w toku) jest kontynuowana zamiast nowej.
+        const saved = loadSavedConnectGame();
+        const resumable =
+          saved && saved.phase === "playing" && saved.moveCount > 0
+            ? saved
+            : null;
+        const initial =
+          resumable ??
+          createConnectGame(Math.random, human.name, level, seatLevels);
+        connectStateRef.current = null;
+        setConnectConfig({ initialState: initial, humanSeats: [0] });
+        setConnectMode(null);
+        setConnectState(null);
+        setConnectInProgress(false);
+        setSettings((previous) => ({
+          ...previous,
+          difficulty: level,
+          lastGame: "connect",
+        }));
+        setPendingGame(null);
+        setGameStarted(true);
+        setStartPageOpen(false);
+        setStartNotice("");
+        if (!resumable) clearSavedConnectGame();
+        setTransition({ gameId: "connect", active: true });
+        setConnectKey((key) => key + 1);
+        setDialog(null);
         return;
       }
       if (id === "memory") {
@@ -1382,6 +1476,34 @@ export default function App() {
     setMemoryInProgress(false);
     clearSavedMemoryGame();
     setMemoryKey((key) => key + 1);
+  }
+
+  /** Akcje Connect w saloniku (offline ConnectTable woła lokalny reducer sam). */
+  function connectSendAction(action: ConnectAction) {
+    if (lobbyRef.current && mpViaLobby) {
+      lobbyRef.current.sendConnectAction(action);
+    }
+  }
+
+  /** „Nowa partia" w Connect offline: nowe losowanie pierwszego gracza. */
+  function restartConnectGame() {
+    if (lobbyRef.current || connectMode) {
+      openStartPage();
+      return;
+    }
+    const source = connectStateRef.current ?? connectConfig?.initialState ?? null;
+    const next = createConnectGame(
+      Math.random,
+      playerName,
+      source?.aiDifficulty ?? settings.difficulty,
+      source?.aiLevels ?? [],
+    );
+    connectStateRef.current = null;
+    setConnectConfig({ initialState: next, humanSeats: [0] });
+    setConnectState(null);
+    setConnectInProgress(false);
+    clearSavedConnectGame();
+    setConnectKey((key) => key + 1);
   }
 
   function panHostCreate(name: string) {
@@ -2061,7 +2183,9 @@ export default function App() {
               ? "KIERKI. UNIKAJ KIERÓW I DAMY PIK."
               : currentGame === "memory"
                 ? "MEMORY. ZNAJDŹ WSZYSTKIE PARY."
-                : DEFAULT_MODAL_EYEBROW
+                : currentGame === "connect"
+                  ? "CONNECT. UŁÓŻ CZTERY W LINII."
+                  : DEFAULT_MODAL_EYEBROW
         }
       >
       <div className="app-shell">
@@ -2098,7 +2222,8 @@ export default function App() {
                           isMultiplayer ||
                           panMode !== null ||
                           kierkiMode !== null ||
-                          memoryMode !== null
+                          memoryMode !== null ||
+                          connectMode !== null
                         }
                         difficulty={settings.difficulty}
                         settings={settings}
@@ -2144,7 +2269,7 @@ export default function App() {
                     karty<span className="brand-period">.</span>
                   </div>
                   <span className="topbar-round">
-                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : game.round).padStart(2, "0")}
+                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
                     <LobbyStatusButton
@@ -2353,6 +2478,30 @@ export default function App() {
                             onSnapshot={setPanSnapshot}
                             onRoundChange={setPanRound}
                           />
+          ) : currentGame === "connect" ? (
+            <ConnectTable
+              key={connectKey}
+              playerName={playerName}
+              difficulty={settings.difficulty}
+              speed={settings.speed}
+              onNewGame={connectMode ? openStartPage : restartConnectGame}
+              onMenu={openStartPage}
+              onProgressChange={setConnectInProgress}
+              initialState={connectConfig?.initialState}
+              initialHumanSeats={connectConfig?.humanSeats}
+              link={
+                connectMode && connectState
+                  ? {
+                      state: connectState,
+                      localSeat: connectMode.localSeat,
+                      humanSeats: mpHumanSeats,
+                      connected: connectMode.connected,
+                      send: connectSendAction,
+                    }
+                  : undefined
+              }
+              onSnapshot={setConnectSnapshot}
+            />
           ) : currentGame === "memory" ? (
             <MemoryTable
               key={memoryKey}
@@ -3124,6 +3273,16 @@ export default function App() {
                               value: `${player.score} pkt`,
                               isHuman: player.isHuman,
                             }))
+                        : currentGame === "connect" && connectSnapshot
+                          ? connectSnapshot.players.map((player) => ({
+                              name: player.name,
+                              detail:
+                                player.color === "yellow"
+                                  ? "żółte żetony"
+                                  : "czerwone żetony",
+                              value: `${player.tokens}`,
+                              isHuman: player.isHuman,
+                            }))
                         : currentGame === "memory" && memorySnapshot
                           ? memorySnapshot.players.map((player) => ({
                               name: player.name,
@@ -3148,7 +3307,9 @@ export default function App() {
                           ? kierkiSnapshot.events
                           : currentGame === "memory" && memorySnapshot
                             ? memorySnapshot.events
-                            : recentEvents.map((event) => ({ text: event.text }))
+                            : currentGame === "connect" && connectSnapshot
+                              ? connectSnapshot.events
+                              : recentEvents.map((event) => ({ text: event.text }))
                     }
                     onRules={() => {
                       setInfoOpen(false);
@@ -3222,7 +3383,8 @@ export default function App() {
               isMultiplayer ||
               panMode !== null ||
               kierkiMode !== null ||
-              memoryMode !== null
+              memoryMode !== null ||
+              connectMode !== null
             }
             // Multiplayer
             isMultiplayer={isMultiplayer}

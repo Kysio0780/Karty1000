@@ -260,17 +260,19 @@ export default function StartPage({
         // Tysiąc 3): miejsca połączonych osób + AI. Offline: Kierki zawsze 4,
         // Tysiąc i Pan bez zmian (3 miejsca).
         const count =
-          id === "kierki"
-            ? 4
-            : id === "memory"
-              ? lobbyHost
-                ? 4
-                : 1
-              : lobbyHost
-                ? id === "pan"
+          id === "connect"
+            ? 2
+            : id === "kierki"
+              ? 4
+              : id === "memory"
+                ? lobbyHost
                   ? 4
-                  : 3
-                : 3;
+                  : 1
+                : lobbyHost
+                  ? id === "pan"
+                    ? 4
+                    : 3
+                  : 3;
         const seats: GameSeatConfig[] = [
           { name: name || "Gracz", mode: "human", difficulty: level },
         ];
@@ -348,7 +350,8 @@ export default function StartPage({
         (seat.mode === "human" || seat.difficulty),
     ) &&
     (activeGame?.id !== "tysiac" || config.playerCount === 3) &&
-    (activeGame?.id !== "kierki" || config.playerCount === 4);
+    (activeGame?.id !== "kierki" || config.playerCount === 4) &&
+    (activeGame?.id !== "connect" || config.playerCount === 2);
 
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;
@@ -633,7 +636,9 @@ export default function StartPage({
                                         ? [2, 3, 4]
                                         : activeGame.id === "kierki"
                                           ? [4]
-                                          : [3]
+                                          : activeGame.id === "connect"
+                                            ? [2]
+                                            : [3]
                                     ).map((count) => (
                                       <button
                                         key={count}
@@ -643,7 +648,8 @@ export default function StartPage({
                                         disabled={
                                           lobbyHost ||
                                           (activeGame.id === "tysiac" && count !== 3) ||
-                                          (activeGame.id === "kierki" && count !== 4)
+                                          (activeGame.id === "kierki" && count !== 4) ||
+                                          (activeGame.id === "connect" && count !== 2)
                                         }
                                       >
                                         {count}
@@ -661,6 +667,10 @@ export default function StartPage({
                                   ) : activeGame.id === "kierki" ? (
                                     <p className="config-note">
                                       Kierki gra się zawsze na 4 osoby.
+                                    </p>
+                                  ) : activeGame.id === "connect" ? (
+                                    <p className="config-note">
+                                      Connect gra się na 2 osoby.
                                     </p>
                                   ) : activeGame.id === "memory" ? (
                                     <p className="config-note">
@@ -744,14 +754,18 @@ export default function StartPage({
                                       ? "Tysiąc: trzy miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
                                       : activeGame.id === "kierki"
                                         ? "Kierki: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
-                                        : activeGame.id === "memory"
+                                        : activeGame.id === "connect"
+                                          ? "Connect: dwa miejsca — Twoje i połączonego gościa; wolne miejsce zajmuje AI."
+                                          : activeGame.id === "memory"
                                           ? "Memory: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
                                           : "Pan: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
                                     : activeGame.id === "tysiac"
                                       ? "Tysiąc: trzy miejsca, jedno Twoje i dwaj przeciwnicy AI. Przeciwnik człowiek wymaga zmiany silnika."
                                       : activeGame.id === "kierki"
                                         ? "Kierki: cztery miejsca, jedno Twoje i trzej przeciwnicy AI."
-                                        : activeGame.id === "memory"
+                                        : activeGame.id === "connect"
+                                          ? "Connect: dwa miejsca — Twoje i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w saloniku przez Wi-Fi."
+                                          : activeGame.id === "memory"
                                           ? "Memory: jedno miejsce Twoje, pozostałe AI z wybranym poziomem. Więcej osób zagrasz w saloniku przez Wi-Fi."
                                           : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
                                 </p>

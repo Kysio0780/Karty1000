@@ -93,6 +93,7 @@ export function TableLayout({
         {tableClassName.includes("tysiac") && <>tysiąc<span>.</span></>}
         {tableClassName.includes("kierki") && <>kierki<span>.</span></>}
         {tableClassName.includes("memory") && <>memory<span>.</span></>}
+        {tableClassName.includes("connect") && <>connect<span>.</span></>}
         <small>KARTY 1000</small>
       </div>
 
@@ -117,7 +118,9 @@ export function TableLayout({
             ? "KIERKI"
             : tableClassName.includes("memory")
               ? "MEMORY"
-              : "TYSIĄC"}
+              : tableClassName.includes("connect")
+                ? "CONNECT"
+                : "TYSIĄC"}
       </div>
     </motion.div>
   );

@@ -2354,6 +2354,7 @@ export default function App() {
                       humanSeats: mpHumanSeats,
                       connected: wojnaMode.connected,
                       isHost: wojnaMode.role === "host",
+                      paused: lobby?.wojnaPaused ?? false,
                       onPausedChange: (paused) => {
                         if (wojnaMode.role === "host") {
                           lobbyRef.current?.setWojnaPaused(paused);

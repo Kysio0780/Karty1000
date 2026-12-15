@@ -96,6 +96,8 @@ export interface LobbySnapshot {
   gameConfig: LobbyGameConfig | null;
   started: boolean;
   error: string;
+  /** Wojna: wspolny stan pauzy (host decyduje, goscie tylko widza). */
+  wojnaPaused: boolean;
 }
 
 export interface LobbySessionConfig {
@@ -123,8 +125,8 @@ type LobbyMessage =
   | { type: "chat"; id: string; from?: string; text: string; at: number }
   | { type: "system"; id: string; text: string; at: number }
   | { type: "game-select"; config: LobbyGameConfig }
-  | { type: "game-start"; gameId: LobbyGameId; state: LobbyGameState; seat?: number }
-  | { type: "state-update"; gameId: LobbyGameId; state: LobbyGameState }
+  | { type: "game-start"; gameId: LobbyGameId; state: LobbyGameState; seat?: number; paused?: boolean }
+  | { type: "state-update"; gameId: LobbyGameId; state: LobbyGameState; paused?: boolean }
   | { type: "action"; action: GameAction }
   | { type: "pan-action"; action: PanAction }
   | { type: "kierki-action"; action: KierkiAction }
@@ -234,6 +236,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       gameConfig: pendingGame,
       started,
       error,
+      wojnaPaused,
     };
   }
 
@@ -473,10 +476,22 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         type: "state-update",
         gameId: "wojna",
         state: wojna,
+        paused: wojnaPaused,
       });
     }
     config.onGameState?.("wojna", wojna);
     push();
+  }
+
+  /** Host: po bitwie z wojna automat zatrzymuje sie (wspolny stan pauzy). */
+  function afterWojnaBattle() {
+    if (!wojna) return;
+    if (wojna.phase === "playing" && wojna.battle?.war === true) {
+      wojnaPaused = true;
+      clearTimer();
+    }
+    broadcastWojna();
+    scheduleWojna();
   }
 
   /** Host: automatyczne bitwy Wojny w tempie x1/x2; pauza zatrzymuje timer. */
@@ -491,8 +506,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       if (!wojna || destroyed) return;
       if (wojna.phase !== "playing" || wojnaPaused) return;
       wojna = wojnaReducer(wojna, { type: "BATTLE" });
-      broadcastWojna();
-      scheduleWojna();
+      afterWojnaBattle();
     }, delay);
   }
 
@@ -500,8 +514,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     if (!isHost || !wojna || !started) return;
     if (wojna.phase !== "playing") return;
     wojna = wojnaReducer(wojna, { type: "BATTLE" });
-    broadcastWojna();
-    scheduleWojna();
+    afterWojnaBattle();
   }
 
   function applyTysiac(action: GameAction) {
@@ -692,6 +705,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         }
         started = true;
         status = "playing";
+        if (message.gameId === "wojna") {
+          wojnaPaused = message.paused === true;
+        }
         push();
         config.onGameStart?.(message.gameId, message.state);
         return;
@@ -704,6 +720,12 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         }
         if (message.gameId === "wojna" && !isWojnaGameState(message.state)) {
           return;
+        }
+        if (message.gameId === "wojna" && typeof message.paused === "boolean") {
+          if (wojnaPaused !== message.paused) {
+            wojnaPaused = message.paused;
+            push();
+          }
         }
         config.onGameState?.(message.gameId, message.state);
         return;
@@ -1017,6 +1039,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             gameId: "wojna",
             state: wojna,
             seat: guest.seat,
+            paused: wojnaPaused,
           });
         }
       }
@@ -1063,7 +1086,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       if (!isHost || destroyed) return;
       wojnaPaused = paused;
       if (paused) clearTimer();
-      else scheduleWojna();
+      broadcastWojna();
+      if (!paused) scheduleWojna();
     },
     stepWojna() {
       if (!isHost || destroyed) return;
@@ -1096,6 +1120,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           gameId: "wojna",
           state: next,
           seat: guest.seat,
+          paused: false,
         });
       }
       push();

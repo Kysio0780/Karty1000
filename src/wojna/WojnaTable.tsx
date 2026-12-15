@@ -86,6 +86,8 @@ export default function WojnaTable({
     humanSeats: number[];
     connected: boolean;
     isHost: boolean;
+    /** Wspolny stan pauzy z saloniku (host decyduje, goscie tylko widza). */
+    paused?: boolean;
     onPausedChange?: (paused: boolean) => void;
     onSpeedChange?: (speed: 1 | 2) => void;
     onStep?: () => void;
@@ -113,9 +115,12 @@ export default function WojnaTable({
   const state = link ? link.state : localState;
   const humanSeat = link ? link.localSeat : (initialHumanSeats?.[0] ?? 0);
   const [saved, setSaved] = useState(true);
-  const [paused, setPaused] = useState(false);
+  const [localPaused, setLocalPaused] = useState(false);
+  const paused = link?.paused ?? localPaused;
   const [pace, setPace] = useState<1 | 2>(1);
   const handRef = useRef<HTMLDivElement>(null);
+  // Numer bitwy, po ktorej auto-pauza juz zadzialala (Graj nie pauzuje w kolko).
+  const autoPausedBattleRef = useRef<number | null>(null);
 
   const canControl = !link || link.isHost;
   const online = !link || link.connected;
@@ -150,6 +155,16 @@ export default function WojnaTable({
     });
   }, [state, humanSeat, onSnapshot]);
 
+  // Offline: bitwa zakonczona wojna (takze zagniezdzona) zatrzymuje automat.
+  useEffect(() => {
+    if (link || !playing) return;
+    const warBattle = state.battle?.war === true;
+    if (!warBattle) return;
+    if (autoPausedBattleRef.current === state.battlesDone) return;
+    autoPausedBattleRef.current = state.battlesDone;
+    setLocalPaused(true);
+  }, [link, playing, state.battle, state.battlesDone]);
+
   // Offline: automatyczne bitwy w tempie x1/x2; pauza zatrzymuje timer.
   useEffect(() => {
     if (link) return;
@@ -165,14 +180,14 @@ export default function WojnaTable({
   function togglePause() {
     if (!canControl || !playing) return;
     const next = !paused;
-    setPaused(next);
+    setLocalPaused(next);
     if (link) link.onPausedChange?.(next);
   }
 
   function handleStep() {
     if (!canControl || !playing) return;
     if (!paused) {
-      setPaused(true);
+      setLocalPaused(true);
       if (link) link.onPausedChange?.(true);
     }
     if (link) link.onStep?.();
@@ -187,7 +202,8 @@ export default function WojnaTable({
   }
 
   function handleRestart() {
-    setPaused(false);
+    autoPausedBattleRef.current = null;
+    setLocalPaused(false);
     setPace(1);
     if (link) {
       link.onPausedChange?.(false);
@@ -258,10 +274,10 @@ export default function WojnaTable({
     ? "Łączenie przez Wi-Fi…"
     : !playing
       ? "Koniec partii"
-      : !canControl
-        ? "Host steruje tempem"
-        : paused
-          ? "Pauza — bitwy wstrzymane"
+      : paused
+        ? "Pauza — bitwy wstrzymane"
+        : !canControl
+          ? "Host steruje tempem"
           : pace === 2
             ? "Bitwy trwają (×2)"
             : "Bitwy trwają";
@@ -485,10 +501,12 @@ export default function WojnaTable({
               <p>
                 {!playing
                   ? "Zobacz wynik i zagraj jeszcze raz."
-                  : !canControl
-                    ? "Host steruje tempem. Możesz obserwować bitwy."
-                    : paused
+                  : paused
+                    ? canControl
                       ? "Kliknij Graj, aby wznowić, albo Krok, aby rozegrać jedną bitwę."
+                      : "Host wznowi bitwy przyciskiem Graj albo rozegra jedną Krok."
+                    : !canControl
+                      ? "Host steruje tempem. Możesz obserwować bitwy."
                       : "Karty odkrywają się same. Możesz wstrzymać bitwy, zrobić krok albo zmienić tempo."}
               </p>
             </div>

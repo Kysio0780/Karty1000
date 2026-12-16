@@ -54,6 +54,7 @@ import { createLoopbackTransport, createWebRtcTransport, isSdpPayload, type Tran
 import { createPeerTransport } from "./network/peerTransport";
 import {
   createLobbySession,
+  lobbyPlayerCountFor,
   type LobbyGameConfig,
   type LobbyGameId,
   type LobbySnapshot,
@@ -918,9 +919,10 @@ export default function App() {
   }
   /** „Nowa gra": strona startowa (w trakcie partii najpierw potwierdzenie). */
   function openStartPage() {
-    // W sesji saloniku „nowa gra" = koniec saloniku (host jest źródłem prawdy).
+    // SPEC 23: w salonie „nowa gra"/powrót po partii NIE zrywa połączenia —
+    // wszyscy wracają do tego samego pokoju (host wybiera kolejną grę).
     if (lobbyRef.current) {
-      endLobbySession("Salonik zakończony.");
+      returnToLobbyFromGame();
       return;
     }
     setStartNotice("");
@@ -938,7 +940,7 @@ export default function App() {
   /** Potwierdzone „Wyjdź": kończy partię i wraca na stronę startową. */
   function exitToLobby() {
     if (lobbyRef.current) {
-      leaveLobby();
+      returnToLobbyFromGame();
       return;
     }
     setGameStarted(false);
@@ -965,6 +967,59 @@ export default function App() {
       queue.splice(index, 0, current);
     }
     setPendingJoins([...queue]);
+  }
+
+  /** SPEC 23: czyści lokalny widok partii, ale zostawia sesję saloniku. */
+  function resetLocalGameView() {
+    setMultiOpen(false);
+    setMpViaLobby(false);
+    setIsMultiplayer(false);
+    setIsHost(false);
+    setMpConnected(false);
+    setMpHumanSeats([0]);
+    setPanHumanSeats([0, 1]);
+    setPendingGuestId(null);
+    setPendingJoinName(null);
+    pendingJoinQueueRef.current = [];
+    setPendingJoins([]);
+    setPendingGame(null);
+    setPanMode(null);
+    setPanInProgress(false);
+    setKierkiMode(null);
+    setKierkiState(null);
+    kierkiStateRef.current = null;
+    setKierkiInProgress(false);
+    setMemoryMode(null);
+    setMemoryState(null);
+    memoryStateRef.current = null;
+    setMemoryInProgress(false);
+    setConnectMode(null);
+    setConnectState(null);
+    connectStateRef.current = null;
+    setConnectInProgress(false);
+    setStatkiMode(null);
+    setStatkiState(null);
+    statkiStateRef.current = null;
+    setStatkiInProgress(false);
+    setGameStarted(false);
+    setStartPageOpen(true);
+    setDialog(null);
+    clearSavedGame();
+  }
+
+  /** SPEC 23: powrót do saloniku po partii (host wysyła, gość prosi hosta). */
+  function returnToLobbyFromGame() {
+    const session = lobbyRef.current;
+    resetLocalGameView();
+    setStartNotice("");
+    if (session) session.returnToLobby();
+  }
+
+  /** Gość: host wrócił do saloniku — pokaż salonik bez zrywania połączenia. */
+  function handleLobbyReturned() {
+    if (lobbyLeavingRef.current) return;
+    resetLocalGameView();
+    setStartNotice("");
   }
 
   /** Kończy salonik i wraca na stronę startową z komunikatem. */
@@ -1168,6 +1223,7 @@ export default function App() {
       },
       onGameStart: handleLobbyGameStart,
       onGameState: handleLobbyGameState,
+      onLobbyReturn: handleLobbyReturned,
       onHostLeft: () => {
         if (!lobbyLeavingRef.current) {
           endLobbySession("Połączenie z gospodarzem zakończone. Wracasz do menu.");
@@ -1207,6 +1263,18 @@ export default function App() {
 
   function startLobbyGame() {
     lobbyRef.current?.startGame();
+  }
+
+  function setLobbyLineup(guestIds: string[]) {
+    lobbyRef.current?.setLineup(guestIds);
+  }
+
+  function readyLobby() {
+    lobbyRef.current?.setReady();
+  }
+
+  function cancelLobbyCountdown() {
+    lobbyRef.current?.cancelCountdown();
   }
 
   function sendLobbyChat(text: string) {
@@ -1265,8 +1333,7 @@ export default function App() {
         lobbyRef.current?.selectGame({
           gameId: id,
           aiLevel: level,
-          playerCount:
-            id === "tysiac" ? 3 : id === "connect" || id === "statki" ? 2 : 4,
+          playerCount: lobbyPlayerCountFor(id, config.playerCount),
           fleetVariant:
             id === "statki"
               ? (config.fleetVariant ?? "classic")
@@ -2349,6 +2416,9 @@ export default function App() {
             onLeave={leaveLobby}
             onSelectGame={selectLobbyGame}
             onStartGame={startLobbyGame}
+            onReady={readyLobby}
+            onCancelCountdown={cancelLobbyCountdown}
+            onSetLineup={setLobbyLineup}
           />
         )}
         {startPageOpen ? (
@@ -2395,6 +2465,10 @@ export default function App() {
                           onSendChat: sendLobbyChat,
                           onResolveJoin: (guestId, admit) =>
                             resolveJoinRequest(admit, guestId),
+                          onSelectGame: selectLobbyGame,
+                          onSetLineup: setLobbyLineup,
+                          onReady: readyLobby,
+                          onCancelCountdown: cancelLobbyCountdown,
                         }}
                       />
         ) : (

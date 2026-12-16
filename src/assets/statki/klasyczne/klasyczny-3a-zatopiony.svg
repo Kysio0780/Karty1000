@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 320 120" width="320" height="120">
+<path d="M9.0 9.0 L100.0 9.0 L200.0 9.0 L271.7 9.0 L304.5 50.0 L271.7 91.0 L200.0 91.0 L100.0 91.0 L9.0 91.0 Z" fill="#5b636d"/>
+<path d="M18.0 18.0 L100.0 18.0 L200.0 18.0 L267.3 18.0 L292.9 50.0 L267.3 82.0 L200.0 82.0 L100.0 82.0 L18.0 82.0 Z" fill="#454c54" stroke="#2e343b" stroke-width="4" stroke-linejoin="round"/>
+<g transform="translate(52 50) rotate(0)"><rect x="-20" y="-13" width="40" height="26" rx="7" fill="#2e343b"/><rect x="-20" y="-13" width="14" height="26" rx="7" fill="#6b5a33"/></g>
+<g transform="translate(150 50) rotate(0)"><rect x="-32" y="-24" width="64" height="48" rx="9" fill="#39414a" stroke="#2e343b" stroke-width="5"/><rect x="18" y="-18" width="8" height="36" rx="3" fill="#101317"/><circle cx="-16" cy="0" r="8" fill="none" stroke="#555f6a" stroke-width="4"/><line x1="-16" y1="0" x2="-16" y2="-34" stroke="#2e343b" stroke-width="4"/></g>
+<g transform="translate(248 50) rotate(0)"><circle r="15" fill="#2e343b"/><rect x="8" y="-4" width="22" height="8" rx="3" fill="#2e343b"/><circle r="6" fill="#6b5a33"/></g>
+
+
+<ellipse cx="50" cy="58" rx="30" ry="16" fill="#000" opacity="0.30"/>
+<path d="M50 5 C63 24 61 40 50 50 C39 40 37 24 50 5 Z" fill="#e85d1f"/><path d="M50 19 C57 30 56 38 50 45 C44 38 43 30 50 19 Z" fill="#ffb020"/><path d="M50 27 C53 34 52 38 50 41 C48 38 47 34 50 27 Z" fill="#ffe08a"/>
+<ellipse cx="170" cy="72" rx="30" ry="16" fill="#000" opacity="0.30"/>
+<path d="M170 15 C184 37 183 55 170 66 C157 55 156 37 170 15 Z" fill="#e85d1f"/><path d="M170 32 C178 44 177 53 170 60 C163 53 162 44 170 32 Z" fill="#ffb020"/><path d="M170 41 C174 48 173 52 170 56 C167 52 166 48 170 41 Z" fill="#ffe08a"/>
+<ellipse cx="232" cy="74" rx="30" ry="16" fill="#000" opacity="0.30"/>
+<path d="M232 14 C248 38 246 58 232 70 C218 58 216 38 232 14 Z" fill="#e85d1f"/><path d="M232 32 C241 46 240 56 232 64 C224 56 223 46 232 32 Z" fill="#ffb020"/><path d="M232 42 C236 50 235 55 232 59 C229 55 228 50 232 42 Z" fill="#ffe08a"/>
+</svg>

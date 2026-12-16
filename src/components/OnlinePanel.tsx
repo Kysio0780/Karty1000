@@ -28,7 +28,7 @@ function statusLabel(status: LobbySnapshot["status"]): string {
 }
 
 function seatLabel(seat: number): string {
-  return seat >= 0 ? `Miejsce ${seat + 1}` : "Lobby";
+  return seat >= 0 ? `Miejsce ${seat + 1}` : "W saloniku";
 }
 
 function playerStatus(
@@ -38,7 +38,13 @@ function playerStatus(
   if (!player.connected) {
     return snapshot.status === "disconnected" ? "Rozłączono" : "Łączenie…";
   }
-  return snapshot.status === "playing" ? "Gra w toku" : "Połączono";
+  if (snapshot.status === "playing") {
+    return player.seat >= 0 ? "Gra w toku" : "Obserwator";
+  }
+  if (snapshot.match) {
+    return player.seat >= 0 ? "Poczekalnia meczu" : "W saloniku";
+  }
+  return "Połączony";
 }
 
 /**
@@ -294,9 +300,19 @@ export default function OnlinePanel({
         )}
       </div>
 
-      {!isHost && !snapshot.started && (
+      {snapshot.match ? (
+        <p className="multi-note" role="status">
+          Trwa odliczanie startu (30 s). Przypisani gracze potwierdzają
+          „Gotowy” na stronie startowej; niegotowych zastąpi AI.
+        </p>
+      ) : snapshot.spectating ? (
+        <p className="multi-note" role="status">
+          Gra w toku — jesteś w saloniku jako obserwator. Po zakończeniu partii
+          wracacie razem do saloniku.
+        </p>
+      ) : !isHost && !snapshot.started ? (
         <p className="multi-note">Gospodarz wybiera grę i warianty.</p>
-      )}
+      ) : null}
 
       <div className="multi-chat">
         <span className="multi-section-label">Czat</span>

@@ -109,6 +109,78 @@ export interface LobbyGameConfig {
   fleetVariant?: StatkiFleetVariant;
 }
 
+/** SPEC 23: długość odliczania startu meczu (pokaźny „Gotowy”). */
+export const LOBBY_COUNTDOWN_MS = 30000;
+
+export interface LobbyMatchSeatInfo {
+  seat: number;
+  name: string;
+  ready: boolean;
+}
+
+/** Stan poczekalni meczu (odliczanie 30 s) widziany przez gracza. */
+export interface LobbyMatchInfo {
+  gameId: LobbyGameId;
+  seats: LobbyMatchSeatInfo[];
+  /** Lokalny znacznik czasu (ms) końca odliczania — do tykania w UI. */
+  deadline: number;
+  totalMs: number;
+  selfSeat: number;
+  selfInMatch: boolean;
+  selfReady: boolean;
+}
+
+/** Maksymalna liczba miejsc (ludzie + AI) w grze saloniku. */
+export function lobbyGameMaxSeats(gameId: LobbyGameId): number {
+  switch (gameId) {
+    case "tysiac":
+      return 3;
+    case "connect":
+    case "statki":
+      return 2;
+    default:
+      return 4;
+  }
+}
+
+/**
+ * Liczba miejsc gry respektowana w saloniku: Tysiąc = 3, Kierki = 4,
+ * Connect/Statki = 2 (stałe), Pan = 2–4, Memory = 1–4.
+ */
+export function lobbyPlayerCountFor(
+  gameId: LobbyGameId,
+  requested?: number,
+): number {
+  const wanted =
+    typeof requested === "number" && Number.isFinite(requested)
+      ? Math.round(requested)
+      : undefined;
+  if (gameId === "tysiac") return 3;
+  if (gameId === "kierki") return 4;
+  if (gameId === "connect" || gameId === "statki") return 2;
+  if (gameId === "memory") {
+    return Math.min(4, Math.max(1, wanted ?? 4));
+  }
+  return Math.min(4, Math.max(2, wanted ?? 4));
+}
+
+export function lobbyGameLabel(gameId: LobbyGameId): string {
+  switch (gameId) {
+    case "pan":
+      return "Pan";
+    case "kierki":
+      return "Kierki";
+    case "memory":
+      return "Memory";
+    case "connect":
+      return "Connect";
+    case "statki":
+      return "Statki";
+    default:
+      return "Tysiąc";
+  }
+}
+
 export interface LobbySnapshot {
   isHost: boolean;
   code: string;
@@ -121,6 +193,10 @@ export interface LobbySnapshot {
   gameConfig: LobbyGameConfig | null;
   started: boolean;
   error: string;
+  /** SPEC 23: trwające odliczanie startu (poczekalnia meczu) albo null. */
+  match: LobbyMatchInfo | null;
+  /** SPEC 23: trwa partia, w której ten gracz nie bierze udziału (obserwator). */
+  spectating: boolean;
 }
 
 export interface LobbySessionConfig {
@@ -139,6 +215,8 @@ export interface LobbySessionConfig {
   onDeclined?: (reason: string) => void;
   onError?: (message: string) => void;
   onRoomReady?: (code: string) => void;
+  /** Gość: host wrócił do saloniku po partii (albo odwołał mecz) — pokaż salonik. */
+  onLobbyReturn?: () => void;
 }
 
 type LobbyMessage =
@@ -157,7 +235,30 @@ type LobbyMessage =
   | { type: "connect-action"; action: ConnectAction }
   | { type: "statki-action"; action: StatkiAction }
   | { type: "rename"; name: string }
-  | { type: "join-declined"; reason?: string };
+  | { type: "join-declined"; reason?: string }
+  | {
+      type: "match-state";
+      match: {
+        seats: LobbyMatchSeatInfo[];
+        totalMs: number;
+        remainingMs: number;
+      } | null;
+      config: LobbyGameConfig | null;
+      youSeat: number;
+    }
+  | { type: "match-cancel"; reason?: string }
+  | { type: "player-ready" }
+  | { type: "lobby-return" }
+  | {
+      type: "lobby-sync";
+      players: LobbyPlayer[];
+      started: boolean;
+      status: LobbyStatus;
+      config: LobbyGameConfig | null;
+      you: string;
+      youSeat: number;
+    }
+  | { type: "request-lobby" };
 
 const MAX_GUESTS = 3;
 const MAX_CHAT = 200;
@@ -178,7 +279,15 @@ export interface LobbySession {
   rename: (name: string) => void;
   sendChat: (text: string) => void;
   selectGame: (config: LobbyGameConfig) => void;
+  /** Host: wybiera gości do składu najbliższego meczu (kolejność = miejsca 2..N). */
+  setLineup: (guestIds: string[]) => void;
   startGame: () => void;
+  /** Gracz przypisany do meczu: „Gotowy” w odliczaniu 30 s. */
+  setReady: () => void;
+  /** Host: przerwanie odliczania i powrót do wyboru składu. */
+  cancelCountdown: () => void;
+  /** Powrót do saloniku po partii bez zrywania połączenia (host wysyła, gość prosi). */
+  returnToLobby: () => void;
   sendGameAction: (action: GameAction) => void;
   sendPanAction: (action: PanAction) => void;
   sendKierkiAction: (action: KierkiAction) => void;
@@ -206,6 +315,30 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   let connect: ConnectGameState | null = null;
   let statki: StatkiGameState | null = null;
   let timer: number | null = null;
+
+  interface HostMatchSeat {
+    seat: number;
+    guestId: string | null;
+    name: string;
+    ready: boolean;
+  }
+  interface HostMatch {
+    config: LobbyGameConfig;
+    seats: HostMatchSeat[];
+    deadline: number;
+  }
+  interface GuestMatch {
+    config: LobbyGameConfig;
+    seats: LobbyMatchSeatInfo[];
+    totalMs: number;
+    localDeadline: number;
+  }
+  let hostMatch: HostMatch | null = null;
+  let guestMatch: GuestMatch | null = null;
+  let countdownTimer: number | null = null;
+  /** Kolejność gości w składzie (id); pusta = automatycznie wg kolejności wejścia. */
+  let lineup: string[] = [];
+  let lineupManual = false;
 
   const guests = new Map<string, GuestRecord>();
   const pending = new Map<string, string>();
@@ -244,6 +377,38 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   /** Lista graczy widziana przez gościa (przysyłana przez hosta). */
   let guestPlayers: LobbyPlayer[] = [];
 
+  function matchInfo(): LobbyMatchInfo | null {
+    if (isHost) {
+      if (!hostMatch) return null;
+      return {
+        gameId: hostMatch.config.gameId,
+        seats: hostMatch.seats.map((entry) => ({
+          seat: entry.seat,
+          name: entry.name,
+          ready: entry.ready,
+        })),
+        deadline: hostMatch.deadline,
+        totalMs: LOBBY_COUNTDOWN_MS,
+        selfSeat: 0,
+        selfInMatch: hostMatch.seats.some((entry) => entry.seat === 0),
+        selfReady: hostMatch.seats.some(
+          (entry) => entry.seat === 0 && entry.ready,
+        ),
+      };
+    }
+    if (!guestMatch) return null;
+    const mine = guestMatch.seats.find((entry) => entry.seat === selfSeat);
+    return {
+      gameId: guestMatch.config.gameId,
+      seats: guestMatch.seats.map((entry) => ({ ...entry })),
+      deadline: guestMatch.localDeadline,
+      totalMs: guestMatch.totalMs,
+      selfSeat,
+      selfInMatch: !!mine,
+      selfReady: mine?.ready ?? false,
+    };
+  }
+
   function snapshot(): LobbySnapshot {
     return {
       isHost,
@@ -257,6 +422,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       gameConfig: pendingGame,
       started,
       error,
+      match: matchInfo(),
+      spectating: started && !isHost && selfSeat < 0,
     };
   }
 
@@ -333,9 +500,342 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     }
   }
 
+  function clearCountdownTimer() {
+    if (countdownTimer !== null) {
+      window.clearTimeout(countdownTimer);
+      countdownTimer = null;
+    }
+  }
+
+  function humanSlotsFor(config: LobbyGameConfig): number {
+    return Math.max(
+      0,
+      lobbyPlayerCountFor(config.gameId, config.playerCount) - 1,
+    );
+  }
+
+  function connectedGuestIds(): string[] {
+    return [...guests.values()]
+      .filter((guest) => guest.connected !== false)
+      .map((guest) => guest.id);
+  }
+
+  /**
+   * Rozdaje miejsca gościom wg listy `lineup` (kolejność = miejsca 2..N).
+   * `fill` = automatycznie dobierz kolejnych gości na wolne miejsca; bez
+   * `fill` respektujemy jawny wybór hosta (pozostali są obserwatorami).
+   */
+  function materializeLineup(fill: boolean) {
+    const limit = pendingGame ? humanSlotsFor(pendingGame) : 0;
+    const chosen = lineup.filter((id) => guests.has(id)).slice(0, limit);
+    if (fill) {
+      for (const id of connectedGuestIds()) {
+        if (chosen.length >= limit) break;
+        if (!chosen.includes(id)) chosen.push(id);
+      }
+    }
+    lineup = chosen;
+    for (const guest of guests.values()) guest.seat = -1;
+    chosen.forEach((id, index) => {
+      const guest = guests.get(id);
+      if (guest) guest.seat = index + 1;
+    });
+  }
+
+  function broadcastMatchState() {
+    if (!isHost) return;
+    if (!hostMatch) {
+      for (const guest of guests.values()) {
+        hub?.sendTo(guest.id, {
+          type: "match-state",
+          match: null,
+          config: pendingGame,
+          youSeat: guest.seat >= 0 ? guest.seat : -1,
+        });
+      }
+      return;
+    }
+    const remainingMs = Math.max(0, hostMatch.deadline - Date.now());
+    const seats = hostMatch.seats.map((entry) => ({
+      seat: entry.seat,
+      name: entry.name,
+      ready: entry.ready,
+    }));
+    for (const guest of guests.values()) {
+      const entry = hostMatch.seats.find((seat) => seat.guestId === guest.id);
+      hub?.sendTo(guest.id, {
+        type: "match-state",
+        match: { seats, totalMs: LOBBY_COUNTDOWN_MS, remainingMs },
+        config: hostMatch.config,
+        youSeat: entry ? entry.seat : -1,
+      });
+    }
+  }
+
+  /** Przerwanie odliczania: wszyscy wracają do wyboru składu w saloniku. */
+  function abortCountdown(reason?: string, silent = false) {
+    if (!isHost) return;
+    clearCountdownTimer();
+    if (!hostMatch) return;
+    hostMatch = null;
+    if (!silent) {
+      for (const guest of guests.values()) {
+        hub?.sendTo(guest.id, { type: "match-cancel", reason });
+      }
+      if (reason) system(reason);
+    }
+    push();
+  }
+
+  function checkAllReady() {
+    if (!isHost || !hostMatch || started) return;
+    if (!hostMatch.seats.every((entry) => entry.ready)) return;
+    clearCountdownTimer();
+    hostMatch = null;
+    system("Wszyscy gotowi — startujemy!");
+    beginMatch();
+  }
+
+  /** Timeout 30 s: niegotowi goście wypadają z meczu (ich miejsca zajmuje AI). */
+  function handleCountdownTimeout() {
+    if (!isHost || destroyed || !hostMatch || started) return;
+    const current = hostMatch;
+    for (const entry of current.seats) {
+      if (entry.seat === 0 || entry.ready) continue;
+      const guest = entry.guestId ? guests.get(entry.guestId) : undefined;
+      if (guest) {
+        guest.seat = -1;
+        lineup = lineup.filter((id) => id !== guest.id);
+        system(
+          `${guest.name} nie potwierdził gotowości w 30 s — miejsce ${entry.seat + 1} zajmuje AI.`,
+        );
+      }
+    }
+    // Gospodarza nie zastępujemy AI: jeśli nie kliknął „Gotowy”, i tak gra.
+    hostMatch = null;
+    pendingGame = { ...current.config };
+    broadcastPlayers();
+    beginMatch();
+  }
+
+  /** SPEC 23: koniec partii wraca do saloniku bez zrywania połączenia. */
+  function hostReturnToLobby() {
+    if (!isHost || destroyed) return;
+    if (hostMatch) {
+      abortCountdown();
+    }
+    if (!started) {
+      push();
+      return;
+    }
+    clearTimer();
+    clearCountdownTimer();
+    hostMatch = null;
+    tysiac = null;
+    pan = null;
+    kierki = null;
+    memory = null;
+    connect = null;
+    statki = null;
+    started = false;
+    status = "connected";
+    error = "";
+    pendingGame = null;
+    lineup = [];
+    lineupManual = false;
+    for (const guest of guests.values()) guest.seat = -1;
+    selfSeat = 0;
+    for (const guest of guests.values()) {
+      hub?.sendTo(guest.id, { type: "lobby-return" });
+    }
+    system(
+      "Koniec partii — wracamy do saloniku. Host wybierze kolejną grę.",
+    );
+    broadcastPlayers();
+    push();
+  }
+
   function delayFor(kind: "talon" | "normal"): number {
     const base = kind === "talon" ? 1400 : 950;
     return Math.max(base, speedDelay[config.speed()]);
+  }
+
+  /** Tworzy partię i wysyła game-start przypisanym; obserwatorzy zostają w saloniku. */
+  function beginMatch() {
+    if (!isHost || destroyed || started || !pendingGame) return;
+    const gameConfig = { ...pendingGame };
+    const slots = lobbyPlayerCountFor(gameConfig.gameId, gameConfig.playerCount);
+    pendingGame = { ...gameConfig, playerCount: slots };
+    const bySeat = new Map<number, string>();
+    for (const guest of guests.values()) {
+      if (guest.seat >= 1 && guest.seat < slots && guest.connected) {
+        bySeat.set(guest.seat, guest.name);
+      }
+    }
+    const guestName = (seat: number): string | undefined => bySeat.get(seat);
+    if (gameConfig.gameId === "tysiac") {
+      const state = createGame(config.random, selfName, gameConfig.aiLevel);
+      state.playerNames = [
+        selfName,
+        guestName(1) ?? state.playerNames[1],
+        guestName(2) ?? state.playerNames[2],
+      ];
+      tysiac = state;
+    } else if (gameConfig.gameId === "pan") {
+      const levels: AIDifficulty[] = Array.from(
+        { length: 3 },
+        () => gameConfig.aiLevel,
+      );
+      const state = createPanGame(
+        config.random,
+        selfName,
+        gameConfig.aiLevel,
+        4,
+        levels,
+      );
+      state.playerNames = [0, 1, 2, 3].map(
+        (seat) =>
+          (seat === 0 ? selfName : guestName(seat)) ?? state.playerNames[seat],
+      );
+      pan = state;
+    } else if (gameConfig.gameId === "connect") {
+      const levels: AIDifficulty[] = [gameConfig.aiLevel];
+      const state = createConnectGame(
+        config.random,
+        selfName,
+        gameConfig.aiLevel,
+        levels,
+      );
+      state.playerNames = [selfName, guestName(1) ?? state.playerNames[1]];
+      connect = state;
+    } else if (gameConfig.gameId === "statki") {
+      const state = createStatkiGame(
+        config.random,
+        selfName,
+        gameConfig.aiLevel,
+        [gameConfig.aiLevel],
+        { pvp: true, variant: gameConfig.fleetVariant ?? "classic" },
+      );
+      state.playerNames = [selfName, guestName(1) ?? state.playerNames[1]];
+      statki = state;
+    } else if (gameConfig.gameId === "memory") {
+      const levels: AIDifficulty[] = Array.from(
+        { length: 3 },
+        () => gameConfig.aiLevel,
+      );
+      const state = createMemoryGame(
+        config.random,
+        selfName,
+        gameConfig.aiLevel,
+        4,
+        levels,
+      );
+      state.playerNames = [0, 1, 2, 3].map(
+        (seat) =>
+          (seat === 0 ? selfName : guestName(seat)) ?? state.playerNames[seat],
+      );
+      memory = state;
+    } else {
+      const levels: AIDifficulty[] = Array.from(
+        { length: 3 },
+        () => gameConfig.aiLevel,
+      );
+      const state = createKierkiGame(
+        config.random,
+        selfName,
+        gameConfig.aiLevel,
+        levels,
+      );
+      state.playerNames = [0, 1, 2, 3].map(
+        (seat) =>
+          (seat === 0 ? selfName : guestName(seat)) ?? state.playerNames[seat],
+      );
+      kierki = state;
+    }
+    started = true;
+    status = "playing";
+    clearCountdownTimer();
+    hostMatch = null;
+    system("Gra się rozpoczyna.");
+    broadcastPlayers();
+    for (const guest of guests.values()) {
+      const seated = guest.seat >= 1 && guest.seat < slots;
+      if (!seated) {
+        // Obserwator / gracz zastąpiony przez AI zostaje w saloniku.
+        hub?.sendTo(guest.id, {
+          type: "lobby-sync",
+          players: players(),
+          started: true,
+          status: "playing",
+          config: pendingGame,
+          you: guest.id,
+          youSeat: -1,
+        });
+        continue;
+      }
+      if (tysiac) {
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "tysiac",
+          state: filterStateForClient(tysiac, guest.seat),
+          seat: guest.seat,
+        });
+      } else if (pan) {
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "pan",
+          state: filterPanForSeat(pan, guest.seat),
+          seat: guest.seat,
+        });
+      } else if (kierki) {
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "kierki",
+          state: filterKierkiForSeat(kierki, guest.seat),
+          seat: guest.seat,
+        });
+      } else if (memory) {
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "memory",
+          state: filterMemoryForGuest(memory),
+          seat: guest.seat,
+        });
+      } else if (connect) {
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "connect",
+          state: filterConnectForGuest(connect),
+          seat: guest.seat,
+        });
+      } else if (statki) {
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "statki",
+          state: filterStatkiForSeat(statki, guest.seat),
+          seat: guest.seat,
+        });
+      }
+    }
+    push();
+    if (tysiac) {
+      config.onGameStart?.("tysiac", tysiac);
+      scheduleTysiac();
+    } else if (pan) {
+      config.onGameStart?.("pan", pan);
+      schedulePan();
+    } else if (kierki) {
+      config.onGameStart?.("kierki", kierki);
+      scheduleKierki();
+    } else if (memory) {
+      config.onGameStart?.("memory", memory);
+      scheduleMemory();
+    } else if (connect) {
+      config.onGameStart?.("connect", connect);
+      scheduleConnect();
+    } else if (statki) {
+      config.onGameStart?.("statki", statki);
+    }
   }
 
   function broadcastTysiac() {
@@ -701,7 +1201,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         if (started) {
           hub?.sendTo(guestId, {
             type: "join-declined",
-            reason: "Gra już się rozpoczęła — dołączysz po jej zakończeniu.",
+            reason: "Gra w toku — dołączysz po jej zakończeniu, salonik zostaje otwarty.",
           });
           window.setTimeout(() => hub?.closeGuest(guestId), 300);
           return;
@@ -743,7 +1243,31 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         const guest = guests.get(guestId);
         if (!guest) return;
         guest.name = sanitizeName(message.name, guest.name);
+        if (hostMatch) {
+          const entry = hostMatch.seats.find((seat) => seat.guestId === guestId);
+          if (entry) entry.name = guest.name;
+          broadcastMatchState();
+        }
         broadcastPlayers();
+        return;
+      }
+      case "player-ready": {
+        const guest = guests.get(guestId);
+        if (!guest || !hostMatch || started) return;
+        const entry = hostMatch.seats.find(
+          (seat) => seat.guestId === guestId && seat.seat === guest.seat,
+        );
+        if (!entry || entry.ready) return;
+        entry.ready = true;
+        system(`${guest.name} jest gotowy.`);
+        broadcastMatchState();
+        checkAllReady();
+        return;
+      }
+      case "request-lobby": {
+        const guest = guests.get(guestId);
+        if (!guest) return;
+        if (started || hostMatch) hostReturnToLobby();
         return;
       }
       case "action": {
@@ -872,10 +1396,95 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         if (typeof message.seat === "number" && message.seat >= 0) {
           selfSeat = message.seat;
         }
+        guestMatch = null;
         started = true;
         status = "playing";
         push();
         config.onGameStart?.(message.gameId, message.state);
+        return;
+      }
+      case "match-state": {
+        if (isGameConfig(message.config)) pendingGame = message.config;
+        if (typeof message.youSeat === "number") selfSeat = message.youSeat;
+        if (message.match === null) {
+          guestMatch = null;
+          push();
+          return;
+        }
+        if (!message.match || !Array.isArray(message.match.seats)) return;
+        if (!isGameConfig(message.config)) return;
+        const seats: LobbyMatchSeatInfo[] = message.match.seats
+          .filter(
+            (entry) =>
+              entry &&
+              Number.isInteger(entry.seat) &&
+              entry.seat >= 0 &&
+              typeof entry.name === "string",
+          )
+          .map((entry) => ({
+            seat: entry.seat,
+            name: entry.name,
+            ready: !!entry.ready,
+          }));
+        const remaining =
+          typeof message.match.remainingMs === "number"
+            ? Math.max(0, Math.min(LOBBY_COUNTDOWN_MS, message.match.remainingMs))
+            : LOBBY_COUNTDOWN_MS;
+        const total =
+          typeof message.match.totalMs === "number" && message.match.totalMs > 0
+            ? message.match.totalMs
+            : LOBBY_COUNTDOWN_MS;
+        guestMatch = {
+          config: message.config,
+          seats,
+          totalMs: total,
+          localDeadline: Date.now() + remaining,
+        };
+        if (status === "connecting") status = "connected";
+        push();
+        return;
+      }
+      case "match-cancel": {
+        guestMatch = null;
+        push();
+        return;
+      }
+      case "lobby-return": {
+        guestMatch = null;
+        started = false;
+        status = "connected";
+        pendingGame = null;
+        selfSeat = -1;
+        error = "";
+        push();
+        config.onLobbyReturn?.();
+        return;
+      }
+      case "lobby-sync": {
+        if (!Array.isArray(message.players)) return;
+        guestPlayers = message.players.filter(
+          (player) =>
+            player &&
+            typeof player.id === "string" &&
+            typeof player.name === "string",
+        );
+        if (typeof message.you === "string" && message.you) selfId = message.you;
+        const mine = guestPlayers.find((player) => player.id === selfId);
+        if (mine) selfName = mine.name;
+        if (typeof message.youSeat === "number") selfSeat = message.youSeat;
+        else if (mine) selfSeat = mine.seat;
+        started = !!message.started;
+        status =
+          message.status === "playing" ||
+          message.status === "connected" ||
+          message.status === "disconnected"
+            ? message.status
+            : started
+              ? "playing"
+              : "connected";
+        guestMatch = null;
+        pendingGame = isGameConfig(message.config) ? message.config : null;
+        push();
         return;
       }
       case "state-update": {
@@ -928,20 +1537,44 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           pending.delete(guestId);
           const guest = guests.get(guestId);
           if (!guest) return;
-          const seat = guest.seat;
+          const name = guest.name;
+          const seatedInGame = guest.seat >= 1;
           guests.delete(guestId);
+          lineup = lineup.filter((id) => id !== guestId);
+          if (hostMatch) {
+            const assigned = hostMatch.seats.some(
+              (entry) => entry.guestId === guestId,
+            );
+            if (assigned) {
+              // Wyjście przypisanego gracza w trakcie odliczania przerywa
+              // odliczanie i wraca wszystkich do wyboru składu.
+              abortCountdown(
+                `${name} opuścił salonik — odliczanie przerwane, wracamy do wyboru składu.`,
+              );
+            } else {
+              system(`${name} opuścił salonik.`);
+            }
+            if (pendingGame && !lineupManual) materializeLineup(true);
+            broadcastPlayers();
+            broadcastMatchState();
+            return;
+          }
           if (started) {
-            // Gra toczy się dalej: miejsce przechodzi pod AI, reszta gra.
-            system(`${guest.name} rozłączył się — jego miejsce przejmuje AI.`);
+            if (seatedInGame) {
+              // Gra toczy się dalej: miejsce przechodzi pod AI, reszta gra.
+              system(`${name} rozłączył się — jego miejsce przejmuje AI.`);
+            } else {
+              system(`${name} (obserwator) opuścił salonik.`);
+            }
             if (tysiac) scheduleTysiac();
             else if (pan) schedulePan();
             else if (kierki) scheduleKierki();
             else if (memory) scheduleMemory();
             else if (connect) scheduleConnect();
           } else {
-            system(`${guest.name} opuścił salonik.`);
+            system(`${name} opuścił salonik.`);
           }
-          void seat;
+          if (pendingGame && !lineupManual) materializeLineup(true);
           broadcastPlayers();
         },
         onError: (message: string) => {
@@ -1013,7 +1646,12 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       });
       if (status === "connecting") status = "connected";
       system(`${name} dołączył do saloniku.`);
+      if (pendingGame) {
+        if (!lineupManual) materializeLineup(true);
+        hub?.sendTo(guestId, { type: "game-select", config: pendingGame });
+      }
       broadcastPlayers();
+      if (hostMatch) broadcastMatchState();
     },
     rejectGuest(guestId: string) {
       if (!isHost || destroyed) return;
@@ -1028,6 +1666,11 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       if (destroyed) return;
       selfName = sanitizeName(name, selfName);
       if (isHost) {
+        if (hostMatch) {
+          const entry = hostMatch.seats.find((seat) => seat.guestId === null);
+          if (entry) entry.name = selfName;
+          broadcastMatchState();
+        }
         broadcastPlayers();
       } else {
         hub?.send({ type: "rename", name: selfName });
@@ -1068,230 +1711,120 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     selectGame(next: LobbyGameConfig) {
       if (!isHost || destroyed || started) return;
       if (!isGameConfig(next)) return;
-      // SPEC K9: limit egzekwujemy przy wyborze gry, nie tylko blokadą przycisku.
-      // Tysiąc = host + 2 gości, więc nadmiarowy (ostatnio przyjęty) gość
-      // dostaje jasny powód i wraca do menu; Pan zostaje na host + 3.
-      const wanted =
-        next.gameId === "tysiac"
-          ? 2
-          : next.gameId === "connect" || next.gameId === "statki"
-            ? 1
-            : 3;
-      const limitLabel =
-        next.gameId === "tysiac"
-          ? "Tysiąc: host + maks. 2 gości."
-          : next.gameId === "connect"
-            ? "Connect: host + maks. 1 gość."
-            : next.gameId === "statki"
-              ? "Statki: host + maks. 1 gość."
-              : "";
-      const list = [...guests.values()];
-      if (list.length > wanted) {
-        for (const guest of list.slice(wanted)) {
-          hub?.sendTo(guest.id, {
-            type: "join-declined",
-            reason: `${limitLabel} ${guest.name}, brak miejsca przy tym stole.`,
-          });
-          guests.delete(guest.id);
-          const idToClose = guest.id;
-          window.setTimeout(() => hub?.closeGuest(idToClose), 400);
-          system(
-            `${guest.name} opuścił salonik — ${
-              next.gameId === "connect"
-                ? "Connect ma 2 miejsca."
-                : next.gameId === "statki"
-                  ? "Statki mają 2 miejsca."
-                  : "Tysiąc ma 3 miejsca."
-            }`,
-          );
-        }
+      if (hostMatch) {
+        // Zmiana gry/ustawień w trakcie odliczania przerywa je i wraca do wyboru.
+        abortCountdown("Host zmienił ustawienia gry — odliczanie przerwane.");
       }
+      const playerCount = lobbyPlayerCountFor(next.gameId, next.playerCount);
       error = "";
-      [...guests.values()].forEach((guest, index) => {
-        guest.seat = index + 1;
-      });
       pendingGame = {
-        ...next,
-        playerCount:
-          next.gameId === "tysiac"
-            ? 3
-            : next.gameId === "connect" || next.gameId === "statki"
-              ? 2
-              : 4,
+        gameId: next.gameId,
+        aiLevel: next.aiLevel,
+        playerCount,
+        fleetVariant:
+          next.gameId === "statki" ? next.fleetVariant ?? "classic" : undefined,
       };
+      // Ręczny skład hosta zostaje (bez dopełniania); automatyczny dopełniamy.
+      materializeLineup(!lineupManual);
       broadcastPlayers();
       hub?.send({ type: "game-select", config: pendingGame });
-      const label =
-        pendingGame.gameId === "pan"
-          ? "Pan"
-          : pendingGame.gameId === "kierki"
-            ? "Kierki"
-            : pendingGame.gameId === "memory"
-              ? "Memory"
-              : pendingGame.gameId === "connect"
-                ? "Connect"
-                : pendingGame.gameId === "statki"
-                  ? "Statki"
-                  : "Tysiąc";
-      system(`Host wybrał grę: ${label}.`);
+      system(
+        `Host wybrał grę: ${lobbyGameLabel(pendingGame.gameId)} (${playerCount} ${
+          playerCount === 1 ? "miejsce" : "miejsca"
+        }).`,
+      );
+      push();
+    },
+    setLineup(guestIds: string[]) {
+      if (!isHost || destroyed || started || hostMatch) return;
+      const chosen: string[] = [];
+      for (const id of guestIds) {
+        if (guests.has(id) && !chosen.includes(id)) chosen.push(id);
+      }
+      const limit = pendingGame ? humanSlotsFor(pendingGame) : MAX_GUESTS;
+      lineup = chosen.slice(0, Math.max(0, limit));
+      lineupManual = true;
+      if (pendingGame) {
+        materializeLineup(false);
+        broadcastPlayers();
+        hub?.send({ type: "game-select", config: pendingGame });
+      }
       push();
     },
     startGame() {
-      if (!isHost || destroyed || started || !pendingGame) return;
-      const gameConfig = pendingGame;
-      const seats = [...guests.values()].filter((guest) => guest.seat >= 0);
-      const guestNames = seats.map((guest) => guest.name);
-      if (gameConfig.gameId === "tysiac") {
-        if (guestNames.length > 2) return;
-        const state = createGame(config.random, selfName, gameConfig.aiLevel);
-        state.playerNames = [
-          selfName,
-          guestNames[0] ?? state.playerNames[1],
-          guestNames[1] ?? state.playerNames[2],
-        ];
-        tysiac = state;
-      } else if (gameConfig.gameId === "pan") {
-        if (guestNames.length > 3) return;
-        const levels: AIDifficulty[] = Array.from(
-          { length: 3 },
-          () => gameConfig.aiLevel,
-        );
-        const state = createPanGame(
-          config.random,
-          selfName,
-          gameConfig.aiLevel,
-          4,
-          levels,
-        );
-        state.playerNames = [0, 1, 2, 3].map(
-          (seat) => guestNames[seat - 1] ?? state.playerNames[seat],
-        );
-        pan = state;
-      } else if (gameConfig.gameId === "connect") {
-        if (guestNames.length > 1) return;
-        const levels: AIDifficulty[] = [gameConfig.aiLevel];
-        const state = createConnectGame(
-          config.random,
-          selfName,
-          gameConfig.aiLevel,
-          levels,
-        );
-        state.playerNames = [selfName, guestNames[0] ?? state.playerNames[1]];
-        connect = state;
-      } else if (gameConfig.gameId === "statki") {
-        if (guestNames.length > 1) return;
-        const state = createStatkiGame(
-          config.random,
-          selfName,
-          gameConfig.aiLevel,
-          [gameConfig.aiLevel],
-          { pvp: true, variant: gameConfig.fleetVariant ?? "classic" },
-        );
-        state.playerNames = [selfName, guestNames[0] ?? state.playerNames[1]];
-        statki = state;
-      } else if (gameConfig.gameId === "memory") {
-        if (guestNames.length > 3) return;
-        const levels: AIDifficulty[] = Array.from(
-          { length: 3 },
-          () => gameConfig.aiLevel,
-        );
-        const state = createMemoryGame(
-          config.random,
-          selfName,
-          gameConfig.aiLevel,
-          4,
-          levels,
-        );
-        state.playerNames = [0, 1, 2, 3].map(
-          (seat) => guestNames[seat - 1] ?? state.playerNames[seat],
-        );
-        memory = state;
-      } else {
-        if (guestNames.length > 3) return;
-        const levels: AIDifficulty[] = Array.from(
-          { length: 3 },
-          () => gameConfig.aiLevel,
-        );
-        const state = createKierkiGame(
-          config.random,
-          selfName,
-          gameConfig.aiLevel,
-          levels,
-        );
-        state.playerNames = [0, 1, 2, 3].map(
-          (seat) => guestNames[seat - 1] ?? state.playerNames[seat],
-        );
-        kierki = state;
-      }
-      started = true;
-      status = "playing";
-      system("Gra się rozpoczyna.");
+      if (!isHost || destroyed || started || !pendingGame || hostMatch) return;
+      // Zawsze świeży przydział miejsc wg składu.
+      materializeLineup(!lineupManual);
+      const gameConfig: LobbyGameConfig = {
+        ...pendingGame,
+        playerCount: lobbyPlayerCountFor(
+          pendingGame.gameId,
+          pendingGame.playerCount,
+        ),
+      };
+      pendingGame = gameConfig;
       broadcastPlayers();
-      for (const guest of guests.values()) {
-        if (guest.seat < 0) continue;
-        if (tysiac) {
-          hub?.sendTo(guest.id, {
-            type: "game-start",
-            gameId: "tysiac",
-            state: filterStateForClient(tysiac, guest.seat),
-            seat: guest.seat,
-          });
-        } else if (pan) {
-          hub?.sendTo(guest.id, {
-            type: "game-start",
-            gameId: "pan",
-            state: filterPanForSeat(pan, guest.seat),
-            seat: guest.seat,
-          });
-        } else if (kierki) {
-          hub?.sendTo(guest.id, {
-            type: "game-start",
-            gameId: "kierki",
-            state: filterKierkiForSeat(kierki, guest.seat),
-            seat: guest.seat,
-          });
-        } else if (memory) {
-          hub?.sendTo(guest.id, {
-            type: "game-start",
-            gameId: "memory",
-            state: filterMemoryForGuest(memory),
-            seat: guest.seat,
-          });
-        } else if (connect) {
-          hub?.sendTo(guest.id, {
-            type: "game-start",
-            gameId: "connect",
-            state: filterConnectForGuest(connect),
-            seat: guest.seat,
-          });
-        } else if (statki) {
-          hub?.sendTo(guest.id, {
-            type: "game-start",
-            gameId: "statki",
-            state: filterStatkiForSeat(statki, guest.seat),
-            seat: guest.seat,
-          });
-        }
+      const slots = gameConfig.playerCount;
+      const seated = [...guests.values()].filter(
+        (guest) =>
+          guest.seat >= 1 && guest.seat < slots && guest.connected,
+      );
+      if (seated.length <= 0) {
+        // Tylko gospodarz (lub sami obserwatorzy): bez odliczania, start od razu.
+        beginMatch();
+        return;
       }
+      hostMatch = {
+        config: gameConfig,
+        seats: [
+          { seat: 0, guestId: null, name: selfName, ready: false },
+          ...seated.map((guest) => ({
+            seat: guest.seat,
+            guestId: guest.id,
+            name: guest.name,
+            ready: false,
+          })),
+        ],
+        deadline: Date.now() + LOBBY_COUNTDOWN_MS,
+      };
+      countdownTimer = window.setTimeout(() => {
+        countdownTimer = null;
+        handleCountdownTimeout();
+      }, LOBBY_COUNTDOWN_MS);
+      system(
+        `Odliczanie startu (${LOBBY_COUNTDOWN_MS / 1000} s): każdy przypisany gracz klika „Gotowy”. Kto nie zdąży, jego miejsce zajmie AI.`,
+      );
+      broadcastMatchState();
       push();
-      if (tysiac) {
-        config.onGameStart?.("tysiac", tysiac);
-        scheduleTysiac();
-      } else if (pan) {
-        config.onGameStart?.("pan", pan);
-        schedulePan();
-      } else if (kierki) {
-        config.onGameStart?.("kierki", kierki);
-        scheduleKierki();
-      } else if (memory) {
-        config.onGameStart?.("memory", memory);
-        scheduleMemory();
-      } else if (connect) {
-        config.onGameStart?.("connect", connect);
-        scheduleConnect();
-      } else if (statki) {
-        config.onGameStart?.("statki", statki);
+    },
+    setReady() {
+      if (destroyed) return;
+      if (isHost) {
+        if (!hostMatch || started) return;
+        const entry = hostMatch.seats.find((seat) => seat.guestId === null);
+        if (!entry || entry.ready) return;
+        entry.ready = true;
+        system(`${selfName} jest gotowy.`);
+        broadcastMatchState();
+        checkAllReady();
+        return;
       }
+      if (guestMatch && guestMatch.seats.some((seat) => seat.seat === selfSeat)) {
+        hub?.send({ type: "player-ready" });
+      }
+    },
+    cancelCountdown() {
+      if (!isHost || destroyed) return;
+      if (!hostMatch) return;
+      abortCountdown("Odliczanie przerwane — wracamy do wyboru gry i składu.");
+    },
+    returnToLobby() {
+      if (destroyed) return;
+      if (!isHost) {
+        hub?.send({ type: "request-lobby" });
+        return;
+      }
+      hostReturnToLobby();
     },
     sendGameAction(action: GameAction) {
       if (destroyed) return;
@@ -1345,6 +1878,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       if (destroyed) return;
       destroyed = true;
       clearTimer();
+      clearCountdownTimer();
+      hostMatch = null;
+      guestMatch = null;
       hub?.destroy();
       hub = null;
     },

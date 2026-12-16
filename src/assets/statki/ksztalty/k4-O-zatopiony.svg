@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 220 220" width="220" height="220">
+<path d="M9.0 9.0 L100.0 9.0 L171.7 9.0 L204.5 50.0 L166.2 97.8 L188.6 191.0 L100.0 191.0 L9.0 191.0 L9.0 100.0 Z" fill="#5b636d"/>
+<path d="M18.0 18.0 L100.0 18.0 L167.3 18.0 L192.9 50.0 L156.4 95.6 L177.2 182.0 L100.0 182.0 L18.0 182.0 L18.0 100.0 Z" fill="#454c54" stroke="#2e343b" stroke-width="4" stroke-linejoin="round"/>
+<g transform="translate(50 52) rotate(90)"><rect x="-20" y="-13" width="40" height="26" rx="7" fill="#2e343b"/><rect x="-20" y="-13" width="14" height="26" rx="7" fill="#6b5a33"/></g>
+<g transform="translate(102 98) rotate(0)"><rect x="-31" y="-23" width="62" height="46" rx="9" fill="#39414a" stroke="#2e343b" stroke-width="5"/><rect x="17" y="-17" width="8" height="34" rx="3" fill="#101317"/><circle cx="-16" cy="0" r="8" fill="none" stroke="#555f6a" stroke-width="4"/><line x1="-16" y1="0" x2="-16" y2="-33" stroke="#2e343b" stroke-width="4"/></g>
+<g transform="translate(158 150) rotate(0)"><circle r="15" fill="#2e343b"/><rect x="8" y="-4" width="22" height="8" rx="3" fill="#2e343b"/><circle r="6" fill="#6b5a33"/></g>
+
+<ellipse cx="50" cy="58" rx="30" ry="16" fill="#000" opacity="0.30"/>
+<path d="M50 5 C63 24 61 40 50 50 C39 40 37 24 50 5 Z" fill="#e85d1f"/><path d="M50 19 C57 30 56 38 50 45 C44 38 43 30 50 19 Z" fill="#ffb020"/><path d="M50 27 C53 34 52 38 50 41 C48 38 47 34 50 27 Z" fill="#ffe08a"/>
+<ellipse cx="170" cy="72" rx="30" ry="16" fill="#000" opacity="0.30"/>
+<path d="M170 15 C184 37 183 55 170 66 C157 55 156 37 170 15 Z" fill="#e85d1f"/><path d="M170 32 C178 44 177 53 170 60 C163 53 162 44 170 32 Z" fill="#ffb020"/><path d="M170 41 C174 48 173 52 170 56 C167 52 166 48 170 41 Z" fill="#ffe08a"/>
+<ellipse cx="32" cy="174" rx="30" ry="16" fill="#000" opacity="0.30"/>
+<path d="M32 114 C48 138 46 158 32 170 C18 158 16 138 32 114 Z" fill="#e85d1f"/><path d="M32 132 C41 146 40 156 32 164 C24 156 23 146 32 132 Z" fill="#ffb020"/><path d="M32 142 C36 150 35 155 32 159 C29 155 28 150 32 142 Z" fill="#ffe08a"/>
+<ellipse cx="160" cy="150" rx="30" ry="16" fill="#000" opacity="0.30"/>
+<path d="M160 97 C173 116 171 132 160 142 C149 132 147 116 160 97 Z" fill="#e85d1f"/><path d="M160 111 C167 122 166 130 160 137 C154 130 153 122 160 111 Z" fill="#ffb020"/><path d="M160 119 C163 126 162 130 160 133 C158 130 157 126 160 119 Z" fill="#ffe08a"/>
+</svg>

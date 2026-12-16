@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 320 220" width="320" height="220">
+<path d="M109.0 9.0 L200.0 9.0 L271.7 9.0 L304.5 50.0 L271.7 91.0 L191.0 91.0 L191.0 191.0 L100.0 191.0 L9.0 191.0 L9.0 109.0 L109.0 109.0 Z" fill="#8d97a3"/>
+<path d="M118.0 18.0 L200.0 18.0 L267.3 18.0 L292.9 50.0 L267.3 82.0 L182.0 82.0 L182.0 182.0 L100.0 182.0 L18.0 182.0 L18.0 118.0 L118.0 118.0 Z" fill="#aeb9c3" stroke="#525b65" stroke-width="4" stroke-linejoin="round"/>
+<g transform="translate(150 150) rotate(0)"><rect x="-20" y="-13" width="40" height="26" rx="7" fill="#333b44"/><rect x="-20" y="-13" width="14" height="26" rx="7" fill="#d9a441"/></g>
+<g transform="translate(148 78) rotate(0)"><rect x="-32" y="-24" width="64" height="48" rx="9" fill="#dde4ea" stroke="#525b65" stroke-width="5"/><rect x="18" y="-18" width="8" height="36" rx="3" fill="#151a1f"/><circle cx="-16" cy="0" r="8" fill="none" stroke="#d9a441" stroke-width="4"/><line x1="-16" y1="0" x2="-16" y2="-34" stroke="#333b44" stroke-width="4"/></g>
+<g transform="translate(252 50) rotate(0)"><circle r="15" fill="#333b44"/><rect x="8" y="-4" width="22" height="8" rx="3" fill="#333b44"/><circle r="6" fill="#d9a441"/></g>
+<g transform="translate(52 150) rotate(180)"><circle r="15" fill="#333b44"/><rect x="8" y="-4" width="22" height="8" rx="3" fill="#333b44"/><circle r="6" fill="#d9a441"/></g>
+</svg>

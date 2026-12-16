@@ -7632,7 +7632,7 @@ button.connect-cell:focus-visible {
 
 .statki-legend-swatch.is-water {
   border-color: var(--border-control);
-  background: linear-gradient(180deg, #f2f5ea, #e9efe0);
+  background: var(--table-gradient);
 }
 
 .statki-boards {
@@ -7695,11 +7695,10 @@ button.connect-cell:focus-visible {
   padding: 10px 12px 12px;
   border: 3px solid var(--gold);
   border-radius: 14px;
-  background:
-    linear-gradient(180deg, #2c5b49 0%, #244c3e 55%, #1b3d31 100%);
+  background: var(--table-gradient);
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-    0 14px 30px rgba(15, 35, 27, 0.28);
+    0 14px 30px rgba(8, 20, 14, 0.28);
 }
 
 .statki-board-columns {
@@ -7748,120 +7747,162 @@ button.connect-cell:focus-visible {
   position: relative;
   min-width: 0;
   border-radius: 8px;
-  background-color: #214c3b;
-  background-image: url("./assets/statki/morze-tekstura.png");
-  background-repeat: repeat;
-  background-size: 256px 256px;
+  /* Tło pól to wyłącznie kolor stołu (rama .statki-board) + opcjonalna
+     delikatna tekstura fal 5% bieli na całą planszę naraz. */
+  background-color: transparent;
+  background-image: url("./assets/statki/efekty/morze-tlo-calej-planszy.svg");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
 }
 
-/* Warstwa statków nad wodą, pod polami (pola są przezroczyste, więc widzą
-   kadłub, a znaczniki trafień/pudeł/koła ratunkowe zostają nad nim). */
+/* Warstwa kadłubów pod polami. Kontener zapytań: 100cqw = szerokość siatki,
+   więc rozmiar kratki = (szerokość - 9 * odstęp) / 10 i kadłub trafia
+   dokładnie w swoje pola niezależnie od breakpointu. */
 .statki-ships {
+  --statki-gap: 4px;
   position: absolute;
   inset: 0;
   z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  grid-template-rows: repeat(10, minmax(0, 1fr));
-  gap: inherit;
+  container-type: size;
+  overflow: visible;
   pointer-events: none;
 }
 
-.statki-ship-path {
-  position: relative;
-  z-index: 1;
-  min-width: 0;
-  min-height: 0;
-  pointer-events: none;
-}
-
-/* Model v2: PNG/SVG 100×N na 140, kadłub w środkowym pasie. Obrazek na
-   szerokość długości × kratka, wyśrodkowany pionowo; pion = obrót 90°. */
-.statki-model {
+/* Kadłub v3: (W + 0,2) × (H + 0,2) kratki, środek obrazka = środek
+   wizualnego prostokąta statku (kolumna --vc, wiersz --vr, rozmiar --vw × --vh),
+   obrót wokół środka własnego prostokąta. */
+.statki-ship {
+  --statki-cell: calc((100cqw - 9 * var(--statki-gap)) / 10);
+  --statki-step: calc(var(--statki-cell) + var(--statki-gap));
   position: absolute;
-  left: 0;
-  top: 50%;
   display: block;
-  width: 100%;
-  height: auto;
-  transform: translateY(-50%);
+  max-width: none;
+  margin: 0;
+  left: calc(
+    var(--vc) * var(--statki-step) + var(--vw) * var(--statki-step) / 2 -
+      var(--statki-gap) / 2 - (var(--w) + 0.2) * var(--statki-cell) / 2
+  );
+  top: calc(
+    var(--vr) * var(--statki-step) + var(--vh) * var(--statki-step) / 2 -
+      var(--statki-gap) / 2 - (var(--h) + 0.2) * var(--statki-cell) / 2
+  );
+  width: calc((var(--w) + 0.2) * var(--statki-cell));
+  height: calc((var(--h) + 0.2) * var(--statki-cell));
+  transform: rotate(calc(var(--rot) * 1deg)) scaleX(var(--flip, 1));
+  transform-origin: 50% 50%;
   pointer-events: none;
   user-select: none;
-}
-
-.statki-ship-path.is-v .statki-model {
-  left: 50%;
-  top: 50%;
-  width: auto;
-  height: 100%;
-  transform: translate(-50%, -50%) rotate(90deg);
-}
-
-/* Moduły wariantu Kształty: każda kratka to jeden moduł kadłuba. */
-.statki-module {
-  position: relative;
-  z-index: 1;
-  min-width: 0;
-  min-height: 0;
-  pointer-events: none;
-}
-
-.statki-module-img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  user-select: none;
-}
-
-.statki-module.is-wreck .statki-module-img {
-  filter: brightness(0.52) saturate(0.6);
 }
 
 .statki-fx {
   position: absolute;
-  inset: 0;
   display: block;
-  width: 100%;
-  height: 100%;
+  max-width: none;
   pointer-events: none;
   user-select: none;
 }
 
-.statki-fx-smoke {
-  z-index: 2;
+/* Dym nad trafionym, żywym polem statku: 1,1 × 1,18 kratki, unosi się nad pole. */
+.statki-fx-dym {
+  left: -5%;
+  top: -50%;
+  z-index: 3;
+  width: 110%;
+  height: 118%;
+  filter: drop-shadow(0 1px 1px rgba(8, 20, 14, 0.25));
 }
 
-.statki-fx-fire {
-  z-index: 3;
+/* Płomień na zatopionym polu: 1,15 × 1,45 kratki, wyśrodkowany na polu.
+   Klatki ogien-1 / ogien-2 podmieniane naprzemiennie co 0,3 s (cykl 0,6 s). */
+.statki-fx-ogien {
+  left: -7.5%;
+  top: -45%;
+  z-index: 4;
+  width: 115%;
+  height: 145%;
+}
+
+.statki-fx-ogien-b {
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .statki-fx-fire {
-    transform-origin: 50% 62%;
-    animation: statki-fire-pulse 0.4s ease-in-out infinite alternate;
+  .statki-fx-dym {
+    animation: statki-dym 0.9s ease-in-out infinite;
+  }
+  .statki-fx-ogien-a {
+    animation: statki-ogien-a 0.6s steps(1, end) infinite;
+  }
+  .statki-fx-ogien-b {
+    animation: statki-ogien-b 0.6s steps(1, end) infinite;
   }
 }
 
-@keyframes statki-fire-pulse {
-  from {
-    transform: scale(1);
+@keyframes statki-dym {
+  0% {
+    transform: translateY(2px) scale(0.96);
+    opacity: 0.75;
   }
-  to {
-    transform: scale(1.06);
+  50% {
+    transform: translateY(-3px) scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(2px) scale(0.96);
+    opacity: 0.75;
   }
 }
 
-/* Koło ratunkowe na polu wokół zatopionego statku (zamiast pudła/wody). */
+@keyframes statki-ogien-a {
+  0%,
+  49.99% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes statki-ogien-b {
+  0%,
+  49.99% {
+    opacity: 0;
+  }
+  50%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Koło ratunkowe: 62% pola, środek pusty — tylko na nieostrzelanych pustych
+   polach wokół zatopionego statku, bez animacji. */
 .statki-buoy {
-  position: relative;
-  z-index: 4;
+  position: absolute;
+  left: 19%;
+  top: 19%;
+  z-index: 5;
   display: block;
-  width: 64%;
-  height: 64%;
+  width: 62%;
+  height: 62%;
+  max-width: none;
   pointer-events: none;
   user-select: none;
-  filter: drop-shadow(0 1px 2px rgba(8, 24, 18, 0.45));
+  opacity: 0.94;
+  filter: drop-shadow(0 1px 1.5px rgba(8, 20, 14, 0.35));
+}
+
+/* Pudło: mała, statyczna kropka (pudlo-kropka.svg). */
+.statki-pudlo {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
 }
 
 .statki-cell {
@@ -7876,11 +7917,11 @@ button.connect-cell:focus-visible {
   aspect-ratio: 1 / 1;
   padding: 0;
   border: none;
-  border-radius: 7px;
+  border-radius: 6px;
+  /* Tło w pełni przezroczyste (widzi kolor stołu), obrys równy z każdej
+     strony — bez jaśniejszych dolnych krawędzi i cieni inset. */
   background: transparent;
-  box-shadow:
-    inset 0 0 0 1.5px rgba(247, 248, 245, 0.12),
-    inset 0 2px 3px rgba(0, 0, 0, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
   font: inherit;
   color: inherit;
   touch-action: manipulation;
@@ -7906,20 +7947,16 @@ button.statki-cell:disabled {
 }
 
 .statki-cell-target:hover:not(:disabled) {
-  background: linear-gradient(
-    180deg,
-    rgba(251, 244, 221, 0.55) 0%,
-    rgba(239, 227, 189, 0.42) 100%
-  );
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .statki-cell.is-preview {
-  background: linear-gradient(180deg, #f7ecc9 0%, #e9d59c 100%);
+  background: rgba(246, 232, 190, 0.42);
   box-shadow: inset 0 0 0 2px var(--gold-text);
 }
 
 .statki-cell.is-preview-invalid {
-  background: var(--danger-wash);
+  background: rgba(164, 67, 47, 0.36);
   box-shadow: inset 0 0 0 2px var(--danger);
 }
 
@@ -7941,35 +7978,34 @@ button.statki-cell:disabled {
 }
 
 .statki-mark-hit {
-  width: 100%;
-  height: 100%;
-  background: radial-gradient(circle at 50% 45%, #d9683f 0%, var(--danger) 52%, transparent 76%);
-  box-shadow: 0 0 12px 2px rgba(164, 67, 47, 0.55);
+  width: 62%;
+  height: 62%;
+  background: radial-gradient(
+    circle at 50% 45%,
+    #ffe08a 0%,
+    #ffb020 28%,
+    #e85d1f 56%,
+    rgba(232, 93, 31, 0) 76%
+  );
+  box-shadow: 0 0 8px 1px rgba(232, 93, 31, 0.5);
 }
 
 .statki-cell.is-hit {
   box-shadow:
-    inset 0 0 0 2px rgba(255, 247, 235, 0.55),
-    inset 0 0 14px rgba(164, 67, 47, 0.65);
+    inset 0 0 0 1.5px rgba(255, 226, 180, 0.5),
+    inset 0 0 10px rgba(232, 93, 31, 0.4);
 }
 
-.statki-cell.is-sunk {
-  opacity: 1;
+/* Trafiony, żywy statek własnej floty: delikatna obwódka, tło bez zmian
+   (trafienie pokazuje dym nad kadłubem). */
+.statki-board-own .statki-cell.has-ship.is-hit {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 214, 170, 0.4),
+    inset 0 0 8px rgba(232, 93, 31, 0.26);
 }
 
-.statki-board-own .statki-cell.is-sunk {
-  background: transparent;
-  box-shadow: none;
-}
-
-.statki-board-own .statki-cell.is-sunk .statki-mark-hit {
-  opacity: 0.38;
-  box-shadow: none;
-}
-
-/* Zatopiony statek przeciwnika: pola są przezroczyste, bo pod nimi rysuje
-   się zniszczony model/moduły z ogniem. Rysujemy tylko pola już trafione —
-   gracz nie poznaje pól statku, w które jeszcze nie strzelał. */
+/* Zatopione pola: brak tła i cienia, pod spodem wrak z płomieniami. */
+.statki-board-own .statki-cell.is-sunk,
 .statki-board-tracking .statki-cell.is-sunk {
   background: transparent;
   box-shadow: none;
@@ -7980,9 +8016,11 @@ button.statki-cell:disabled {
   display: none;
 }
 
+/* Na polach statków i zatopionych okrętów trafienie pokazuje dym lub ogień
+   (nakładki nad kadłubem), więc duży znacznik trafienia jest ukryty. */
+.statki-board-own .statki-cell.has-ship .statki-mark-hit,
 .statki-board-tracking .statki-cell.is-sunk .statki-mark-hit {
-  opacity: 0.45;
-  box-shadow: none;
+  display: none;
 }
 
 /* Sekwencja strzału: spadająca kropka, rozbłysk trafienia / fala pudła. */
@@ -8445,21 +8483,15 @@ button.statki-cell:disabled {
     0 14px 30px rgba(15, 35, 27, 0.28);
 }
 
-/* Kolej gracza: wolne pola planszy strzałów jaśniejsze i wyraźnie klikalne. */
+/* Kolej gracza: aktywna plansza ma złotą obwódkę i pełny blask (poniżej),
+   a pola nie zmieniają odcienia tła — kolor stołu jest równy wszędzie.
+   Wolne pola strzałów reagują dopiero po najechaniu/kursorem. */
 .statki-board-tracking.is-active .statki-cell-target:not(:disabled) {
-  background: linear-gradient(
-    180deg,
-    rgba(251, 244, 221, 0.44) 0%,
-    rgba(240, 228, 189, 0.32) 100%
-  );
+  cursor: crosshair;
 }
 
 .statki-board-tracking.is-active .statki-cell-target:hover:not(:disabled) {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 248, 226, 0.62) 0%,
-    rgba(243, 226, 178, 0.48) 100%
-  );
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .statki-board-tracking.is-idle .statki-cell-target:disabled {
@@ -8469,9 +8501,6 @@ button.statki-cell:disabled {
 @media (max-width: 430px) {
   .statki-board {
     padding: 8px 8px 10px;
-  }
-  .statki-grid {
-    background-size: 180px 180px;
   }
   .statki-board-columns {
     grid-template-columns: 14px repeat(10, minmax(0, 1fr));
@@ -8486,6 +8515,9 @@ button.statki-cell:disabled {
   }
   .statki-grid {
     gap: 3px;
+  }
+  .statki-ships {
+    --statki-gap: 3px;
   }
   .statki-board-columns span,
   .statki-board-rows span {
@@ -8503,7 +8535,7 @@ button.statki-cell:disabled {
 }
 
 /* Pola zajęte przez statek są przezroczyste: kadłub rysuje warstwa
-   modeli/modułów pod polami, a tu zostaje tylko znacznik trafienia. */
+   .statki-ships pod polami, a dym/ogień to nakładki nad nim. */
 .statki-cell.has-ship {
   background: transparent;
 }
@@ -8513,8 +8545,16 @@ button.statki-cell:disabled {
   .statki-cell.is-last-shot .statki-mark-hit,
   .statki-cell.is-last-shot .statki-mark-miss,
   .statki-cell.is-last-shot.is-rival-shot .statki-mark,
-  .statki-fx-fire {
+  .statki-fx-dym,
+  .statki-fx-ogien-a,
+  .statki-fx-ogien-b {
     animation: none;
+  }
+  .statki-fx-ogien-a {
+    opacity: 1;
+  }
+  .statki-fx-ogien-b {
+    opacity: 0;
   }
 }
 
@@ -8530,4 +8570,244 @@ button.statki-cell:disabled {
   width: 20px;
   height: 22px;
   margin-top: 0;
+}
+
+/* ── SPEC 23: ciągły salonik PvP — poczekalnia 30 s, skład gry, obserwatorzy ── */
+.lobby-countdown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--gold-text);
+  border-radius: 16px;
+  background: var(--bg-panel);
+  color: var(--text-body);
+  text-align: center;
+  box-shadow: 0 10px 26px rgba(8, 20, 14, 0.16);
+}
+
+.lobby-countdown.is-ready {
+  border-color: var(--ok-border);
+}
+
+.lobby-countdown-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold-text);
+}
+
+.lobby-countdown-time {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 40px;
+  line-height: 1.05;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.lobby-countdown-hint {
+  margin: 0;
+  max-width: 460px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-label);
+}
+
+.lobby-countdown-seats {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.lobby-countdown-seats li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  font-size: 13px;
+  color: var(--text-body);
+}
+
+.lobby-countdown-seats li.is-ready {
+  border-color: var(--ok-border);
+  background: var(--ok-wash);
+}
+
+.lobby-countdown-seats li small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-label);
+  white-space: nowrap;
+}
+
+.lobby-countdown-seats li.is-ready small {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.lobby-countdown-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.lobby-ready-btn {
+  min-height: 44px;
+  min-width: 180px;
+  justify-content: center;
+}
+
+.lobby-ready-btn:disabled {
+  opacity: 0.78;
+}
+
+.multi-match {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.multi-match .lobby-countdown-time {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 26px;
+}
+
+.multi-match .lobby-countdown-seats li {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.multi-match .multi-game-buttons,
+.multi-match .button {
+  width: 100%;
+  justify-content: center;
+}
+
+.multi-lineup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.multi-lineup ul,
+.config-lineup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.multi-lineup-row,
+.config-lineup-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  color: var(--text-body);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.multi-lineup-row.is-checked,
+.config-lineup-row.is-checked {
+  border-color: var(--gold-text);
+  background: color-mix(in srgb, var(--gold) 20%, var(--bg-panel));
+}
+
+.multi-lineup-row:disabled,
+.config-lineup-row:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.multi-lineup-row strong,
+.config-lineup-row strong {
+  font-weight: 600;
+  min-width: 0;
+}
+
+.multi-lineup-row small,
+.config-lineup-row small {
+  margin-left: auto;
+  color: var(--text-label);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.multi-lineup-check,
+.config-lineup-check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--border-control);
+  border-radius: 5px;
+  background: var(--bg-soft);
+  color: var(--gold-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.multi-lineup-row.is-checked .multi-lineup-check,
+.config-lineup-row.is-checked .config-lineup-check {
+  border-color: var(--gold-text);
+  background: color-mix(in srgb, var(--gold) 35%, var(--bg-panel));
+}
+
+.config-lineup {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.config-seat-name input[readonly] {
+  color: var(--text-strong);
+  opacity: 1;
+}
+
+@media (max-width: 430px) {
+  .lobby-countdown {
+    padding: 14px 12px;
+  }
+  .lobby-countdown-time {
+    font-size: 34px;
+  }
+  .lobby-countdown-seats li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
 }

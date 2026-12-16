@@ -2014,9 +2014,18 @@ export default function App() {
 
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
-  /** Drugi (nie ten) przeciwnik w wymianie kart. */
-  function otherOpponent(id: number): number {
-    return opponentIds.find((opponentId) => opponentId !== id) ?? opponentIds[0];
+  /** Odbiorcy przypisani do aktualnie wybranych kart (równolegle do selectedCards). */
+  function resolvedExchangeTargets(cards: string[]): number[] {
+    return cards.map(
+      (_, index) => exchangeTargets[index] ?? opponentIds[index] ?? opponentIds[0],
+    );
+  }
+
+  /** Pierwszy przeciwnik (w kolejności opponentIds), który nie ma jeszcze karty. */
+  function firstFreeExchangeOpponent(targets: number[]): number | null {
+    return (
+      opponentIds.find((opponentId) => !targets.includes(opponentId)) ?? null
+    );
   }
 
   /** Ilu kart z zaznaczonych trafi do danego przeciwnika (podgląd licznika). */
@@ -2029,58 +2038,67 @@ export default function App() {
     );
   }
 
-  /** Klik w plakietkę przeciwnika: ostatnio zaznaczona karta trafia do niego,
-   *  a przy dwóch kartach druga automatycznie do drugiego przeciwnika. */
+  /** Klik w plakietkę przeciwnika: ostatnio przydzielona karta trafia do niego
+   *  (przeniesienie), o ile ten przeciwnik nie ma już innej karty (limit 1). */
   function selectExchangeRecipient(opponentId: number) {
     if (!canExchange || selectedCards.length === 0) return;
-    playSound();
-    const nextTargets: number[] = selectedCards.map(
-      (_, index) =>
-        exchangeTargets[index] ?? opponentIds[index] ?? opponentIds[0],
-    );
-    if (selectedCards.length === 1) {
-      nextTargets[0] = opponentId;
-    } else {
-      const lastIndex = selectedCards.length - 1;
-      nextTargets[lastIndex] = opponentId;
-      nextTargets[1 - lastIndex] = otherOpponent(opponentId);
+    const lastIndex = selectedCards.length - 1;
+    const targets = resolvedExchangeTargets(selectedCards);
+    if (targets[lastIndex] === opponentId) return;
+    if (
+      targets.some(
+        (target, index) => index !== lastIndex && target === opponentId,
+      )
+    ) {
+      return;
     }
+    playSound();
+    const nextTargets = [...targets];
+    nextTargets[lastIndex] = opponentId;
     setExchangeTargets(nextTargets);
+  }
+
+  /**
+   * Karta w fazie wymiany ma cykl: 1. przeciwnik -> 2. przeciwnik -> anuluj
+   * (karta wraca do puli, bez przydziału) -> od nowa. Nowa karta trafia od
+   * razu do pierwszego wolnego przeciwnika; pełny przeciwnik jest pomijany,
+   * a przy dwóch przydzielonych kartach trzecia nie zmienia stanu.
+   */
+  function onExchangeCardClick(cardId: string) {
+    playSound();
+    const cards = selectedCards;
+    const targets = resolvedExchangeTargets(cards);
+    const index = cards.indexOf(cardId);
+    if (index === -1) {
+      if (cards.length >= 2) return;
+      const free = firstFreeExchangeOpponent(targets);
+      if (free === null) return;
+      setSelectedCards([...cards, cardId]);
+      setExchangeTargets([...targets, free]);
+      return;
+    }
+    const current = targets[index];
+    const [firstOpponent, secondOpponent] = opponentIds;
+    if (current === firstOpponent) {
+      // 1 -> 2, chyba że drugi przeciwnik ma już inną kartę (wtedy pomiń do anuluj).
+      const secondTaken = targets.some(
+        (target, i) => i !== index && target === secondOpponent,
+      );
+      if (!secondTaken) {
+        const nextTargets = [...targets];
+        nextTargets[index] = secondOpponent;
+        setExchangeTargets(nextTargets);
+        return;
+      }
+    }
+    // 2 -> anuluj (albo pominięty pełny drugi przeciwnik): karta wraca do puli.
+    setSelectedCards(cards.filter((_, i) => i !== index));
+    setExchangeTargets(targets.filter((_, i) => i !== index));
   }
 
   function onCardClick(cardId: string) {
     if (canExchange) {
-      playSound();
-      const cards = selectedCards;
-      const targets: number[] = cards.map(
-        (_, index) =>
-          exchangeTargets[index] ?? opponentIds[index] ?? opponentIds[0],
-      );
-      const index = cards.indexOf(cardId);
-      if (index === 0) {
-        // 1. karta: przełącza cel na drugiego przeciwnika; przy dwóch kartach
-        // druga musi trafić do drugiego, więc obie zamieniają odbiorców.
-        const nextTarget = otherOpponent(targets[0]);
-        setExchangeTargets(
-          cards.length > 1 ? [nextTarget, otherOpponent(nextTarget)] : [nextTarget],
-        );
-        return;
-      }
-      if (index === 1) {
-        // 2. karta: przełącza cel na drugiego przeciwnika (zamiana odbiorców).
-        const nextTarget = otherOpponent(targets[1]);
-        setExchangeTargets([otherOpponent(nextTarget), nextTarget]);
-        return;
-      }
-      // Nowa karta.
-      if (cards.length === 0) {
-        setSelectedCards([cardId]);
-        setExchangeTargets([opponentIds[0]]);
-        return;
-      }
-      // Druga karta (albo trzecia podmienia drugą; pierwsza zostaje).
-      setSelectedCards([cards[0], cardId]);
-      setExchangeTargets([targets[0], otherOpponent(targets[0])]);
+      onExchangeCardClick(cardId);
     } else if (canPlay) {
       if (selectedCardId === cardId) {
         // Confirm playing the selected card
@@ -2987,18 +3005,17 @@ export default function App() {
                       </span>
                       <button
                         className="button button-gold"
-                        disabled={selectedCards.length !== 2}
+                        disabled={
+                          selectedCards.length !== 2 ||
+                          new Set(resolvedExchangeTargets(selectedCards))
+                            .size !== 2
+                        }
                         onClick={() =>
                           act({
                             type: "EXCHANGE",
                             player: humanPlayerId,
                             cards: selectedCards,
-                            recipients: selectedCards.map(
-                              (_, index) =>
-                                exchangeTargets[index] ??
-                                opponentIds[index] ??
-                                opponentIds[0],
-                            ),
+                            recipients: resolvedExchangeTargets(selectedCards),
                           })
                         }
                       >

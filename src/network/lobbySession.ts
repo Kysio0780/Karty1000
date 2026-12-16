@@ -1933,13 +1933,16 @@ function filterConnectForGuest(state: ConnectGameState): ConnectGameState {
 /**
  * Stan Statków dla gościa: własna flota jawna, flota przeciwnika bez pól
  * (maskowane `cells: []`). Nazwy, długości i status zatopienia zostają, bo
- * zatopienie i tak jest ogłaszane publicznie.
+ * zatopienie i tak jest ogłaszane publicznie. Po końcu partii (gameOver) obie
+ * floty są jawne, żeby przegrany widział wszystkie okręty zwycięzcy (ocalałe
+ * i wraki), a zwycięzca pełną flotę przeciwnika.
  */
 function filterStatkiForSeat(
   state: StatkiGameState,
   seat: number,
 ): StatkiGameState {
   const filtered: StatkiGameState = structuredClone(state);
+  if (state.phase === "gameOver") return filtered;
   filtered.fleets = filtered.fleets.map((fleet, index) =>
     index === seat
       ? fleet

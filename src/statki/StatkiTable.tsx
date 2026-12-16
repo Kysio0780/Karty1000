@@ -77,13 +77,23 @@ import fxOgien1 from "../assets/statki/efekty/ogien-1.svg";
 import fxOgien2 from "../assets/statki/efekty/ogien-2.svg";
 import imgKolo from "../assets/statki/efekty/kolo-ratunkowe.svg";
 import imgPudlo from "../assets/statki/efekty/pudlo-kropka.svg";
+import fwK1 from "../assets/statki/efekty/fajerwerk-k1.svg";
+import fwK2 from "../assets/statki/efekty/fajerwerk-k2.svg";
+import fwK3 from "../assets/statki/efekty/fajerwerk-k3.svg";
+import fwSerpA from "../assets/statki/efekty/serpentyna-a.svg";
+import fwSerpB from "../assets/statki/efekty/serpentyna-b.svg";
+import fwIskra from "../assets/statki/efekty/iskra.svg";
 
 const speedDelay = { slow: 1300, normal: 800, fast: 380 };
 const SHOT_LOCK_MS = 900;
-// Koniec partii: pełna sekwencja strzału (spadek 0,35 + trafienie 0,6 +
-// zatopienie 0,6 + przytrzymanie ~0,5) = ~2,4 s; przy reduced-motion 0,6 s.
+// Fajerwerki nad ocalałymi okrętami zwycięzcy: pełna sekwencja 5 s, przy
+// prefers-reduced-motion statyczny odpowiednik widoczny 2,4 s. Klik zamyka
+// efekt od razu; dopiero potem pokazuje się modal wyniku.
+const FX_SHOW_MS = 5000;
+const FX_REDUCED_MS = 2400;
+// Koniec partii: blokada wejścia na czas pełnej sekwencji strzału (spadek
+// 0,35 + trafienie 0,6 + zatopienie 0,6 + przytrzymanie ~0,5) = ~2,4 s.
 const WIN_LOCK_MS = 2400;
-const WIN_REDUCED_MS = 600;
 
 function prefersReducedMotion(): boolean {
   return (
@@ -327,6 +337,7 @@ function StatkiShipSprite({ visual }: { visual: StatkiShipVisual }) {
       alt=""
       aria-hidden="true"
       draggable={false}
+      data-sunk={visual.sunk ? "true" : "false"}
       style={
         {
           "--vc": visual.vcol,
@@ -400,6 +411,66 @@ function StatkiPudlo() {
       aria-hidden="true"
       draggable={false}
     />
+  );
+}
+
+/** Fajerwerki i serpentyny nad jednym ocalałym okrętem zwycięzcy. Kotwica
+    leży w środku wizualnego prostokąta statku (--vc/--vr/--vw/--vh), a wybuch,
+    serpentyny i iskry są liczone w kratkach ponad górną krawędzią kadłuba.
+    Dla statku pionowego serpentyna jest obracana o 90° (--serp-rot). */
+function StatkiFxFajerwerki({ visual }: { visual: StatkiShipVisual }) {
+  const vertical = visual.vh > visual.vw;
+  const sparks = [
+    { sx: -1.9, sy: -1.0, sd: "0.05s", ss: 1.05 },
+    { sx: 1.8, sy: -1.35, sd: "0.4s", ss: 0.95 },
+    { sx: -0.7, sy: -2.0, sd: "0.75s", ss: 1.1 },
+    { sx: 1.15, sy: -0.75, sd: "1.05s", ss: 0.85 },
+    { sx: -2.4, sy: -1.9, sd: "0.25s", ss: 0.8 },
+  ];
+  return (
+    <div
+      className="statki-fw"
+      aria-hidden="true"
+      style={
+        {
+          "--vc": visual.vcol,
+          "--vr": visual.vrow,
+          "--vw": visual.vw,
+          "--vh": visual.vh,
+          "--serp-rot": vertical ? "90deg" : "0deg",
+        } as StatkiShipStyle
+      }
+    >
+      <div className="statki-fw-burst">
+        <img className="statki-fw-img statki-fw-k1" src={fwK1} alt="" draggable={false} />
+        <img className="statki-fw-img statki-fw-k2" src={fwK2} alt="" draggable={false} />
+        <img className="statki-fw-img statki-fw-k3" src={fwK3} alt="" draggable={false} />
+      </div>
+      <div className="statki-fw-serp statki-fw-serp-a">
+        <img className="statki-fw-wave" src={fwSerpA} alt="" draggable={false} />
+      </div>
+      <div className="statki-fw-serp statki-fw-serp-b">
+        <img className="statki-fw-wave" src={fwSerpB} alt="" draggable={false} />
+      </div>
+      <div className="statki-fw-sparks">
+        {sparks.map((spark, index) => (
+          <span
+            key={index}
+            className="statki-fw-spark"
+            style={
+              {
+                "--sx": spark.sx,
+                "--sy": spark.sy,
+                "--sd": spark.sd,
+                "--ss": spark.ss,
+              } as StatkiShipStyle
+            }
+          >
+            <img src={fwIskra} alt="" draggable={false} />
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -560,6 +631,11 @@ export default function StatkiTable({
         link.send(action);
         return;
       }
+      if (action.type === "SHOT") {
+        // Strzały gościa w fazie gry idą do gospodarza (autorytatywny stan).
+        link.send(action);
+        return;
+      }
       // Ustawianie floty gościa zostaje lokalne do chwili „Gotowy”.
       setGuestShips((current) => {
         const draft: StatkiGameState = {
@@ -637,39 +713,56 @@ export default function StatkiTable({
     [],
   );
 
-  // Modal końca po sekwencji strzału; odtworzenie zapisu bez animacji.
-  // Efekt zależy WYŁĄCZNIE od fazy (nie od tożsamości stanu) i timer trzyma
-  // ref: ponowny render albo nowa referencja stanu nie może skasować timera
-  // i ustawić go od nowa (to podwajało czas 2,4 s → ~4,6 s).
-  const modalTimerRef = useRef<number | undefined>(undefined);
+  // Koniec partii: najpierw efekt fajerwerków nad ocalałymi okrętami zwycięzcy
+  // (maks. 5 s; klik zamyka od razu, przy reduced-motion statyczny odpowiednik
+  // ~2,4 s), a dopiero po nim modal wyniku. Efekt zależy WYŁĄCZNIE od fazy
+  // (nie od tożsamości stanu) i timer trzyma ref: ponowny render albo nowa
+  // referencja stanu nie może skasować timera i ustawić go od nowa.
+  // Odtworzenie zapisu z gameOver (overHandledRef.start = true) pokazuje modal
+  // od razu, bez efektu.
+  const [fxActive, setFxActive] = useState(false);
+  const fxTimerRef = useRef<number | undefined>(undefined);
+  const fxActiveRef = useRef(false);
   const overHandledRef = useRef(state.phase === "gameOver");
+  const finishGameOverFx = useCallback(() => {
+    if (!fxActiveRef.current) return;
+    fxActiveRef.current = false;
+    if (fxTimerRef.current) {
+      window.clearTimeout(fxTimerRef.current);
+      fxTimerRef.current = undefined;
+    }
+    setFxActive(false);
+    setModalShown(true);
+  }, []);
   useEffect(() => {
     if (statePhase !== "gameOver") {
-      if (modalTimerRef.current) {
-        window.clearTimeout(modalTimerRef.current);
-        modalTimerRef.current = undefined;
+      if (fxTimerRef.current) {
+        window.clearTimeout(fxTimerRef.current);
+        fxTimerRef.current = undefined;
       }
+      fxActiveRef.current = false;
       overHandledRef.current = false;
+      setFxActive(false);
       setModalShown(false);
       return;
     }
     if (overHandledRef.current) return;
     overHandledRef.current = true;
-    if (modalTimerRef.current) window.clearTimeout(modalTimerRef.current);
-    modalTimerRef.current = window.setTimeout(
-      () => {
-        modalTimerRef.current = undefined;
-        setModalShown(true);
-      },
-      prefersReducedMotion() ? WIN_REDUCED_MS : WIN_LOCK_MS,
+    setModalShown(false);
+    fxActiveRef.current = true;
+    setFxActive(true);
+    if (fxTimerRef.current) window.clearTimeout(fxTimerRef.current);
+    fxTimerRef.current = window.setTimeout(
+      () => finishGameOverFx(),
+      prefersReducedMotion() ? FX_REDUCED_MS : FX_SHOW_MS,
     );
-  }, [statePhase]);
+  }, [statePhase, finishGameOverFx]);
 
   useEffect(
     () => () => {
-      if (modalTimerRef.current) {
-        window.clearTimeout(modalTimerRef.current);
-        modalTimerRef.current = undefined;
+      if (fxTimerRef.current) {
+        window.clearTimeout(fxTimerRef.current);
+        fxTimerRef.current = undefined;
       }
     },
     [],
@@ -898,6 +991,23 @@ export default function StatkiTable({
       if (!visual) return null;
       return <StatkiShipSprite key={`own-${ship.id}`} visual={visual} />;
     });
+    // Fajerwerki tylko nad ocalałymi okrętami zwycięzcy — na jego własnej
+    // planszy (przegrany ma tu swoją flotę, bez fajerwerków).
+    const showOwnFireworks =
+      gameOver && state.winner === humanSeat && fxActive;
+    const ownFireworks = showOwnFireworks
+      ? fleet.ships
+          .filter((ship) => !ship.sunk && ship.cells.length > 0)
+          .map((ship) => {
+            const visual =
+              variant === "classic"
+                ? statkiClassicVisual(ship.id, ship.cells, false)
+                : statkiShapeVisual(ship.cells, false);
+            return visual ? (
+              <StatkiFxFajerwerki key={`fw-own-${ship.id}`} visual={visual} />
+            ) : null;
+          })
+      : null;
     return (
       <div
         className={`statki-board statki-board-own ${
@@ -1013,6 +1123,11 @@ export default function StatkiTable({
                 </div>
               );
             })}
+            {ownFireworks && (
+              <div className="statki-fw-layer" aria-hidden="true">
+                {ownFireworks}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1037,29 +1152,70 @@ export default function StatkiTable({
     const sunkEnemyShips = [...sunkShipIds]
       .map((shipId) => ({
         id: shipId,
+        name: "",
         cells: myShots
           .filter((entry) => entry.hit && entry.shipId === shipId)
           .map((entry) => entry.index),
+        sunk: true,
       }))
       .filter((ship) => ship.cells.length > 0);
+    // Po końcu partii (gameOver) ujawniamy PEŁNĄ flotę przeciwnika: ocalałe
+    // okręty w normalnym wyglądzie, zatopione jako wraki z ogniem. W trakcie
+    // gry nadal widać wyłącznie zatopione (odtworzone z trafień).
+    const revealedEnemyShips = gameOver
+      ? (state.fleets[opponentSeat]?.ships ?? [])
+          .filter((ship) => ship.cells.length > 0)
+          .map((ship) => ({
+            id: ship.id,
+            name: ship.name,
+            cells: ship.cells,
+            sunk: ship.sunk,
+          }))
+      : sunkEnemyShips;
     const trackingHitSet = new Set(
       myShots.filter((entry) => entry.hit).map((entry) => entry.index),
     );
     // Koła tylko na nieostrzelanej wodzie wokół wraków: pudła zostają kropkami,
-    // a pola zatopionych okrętów są wyłączone (to trafienia, nie puste pola).
+    // a pola okrętów (także ocalałych po gameOver) są wyłączone.
     const trackingShotCells = new Set(myShots.map((entry) => entry.index));
-    const trackingBuoys = statkiBuoyCells(
-      sunkEnemyShips.map((ship) => ship.cells),
-      new Set([...trackingHitSet, ...trackingShotCells]),
+    const trackingOccupied = new Set<number>();
+    revealedEnemyShips.forEach((ship) =>
+      ship.cells.forEach((cell) => trackingOccupied.add(cell)),
     );
-    const trackingShipOverlays = sunkEnemyShips.map((ship) => {
+    const trackingBuoys = statkiBuoyCells(
+      revealedEnemyShips.filter((ship) => ship.sunk).map((ship) => ship.cells),
+      new Set([...trackingHitSet, ...trackingShotCells, ...trackingOccupied]),
+    );
+    const trackingShipOverlays = revealedEnemyShips.map((ship) => {
       const visual =
         state.variant === "classic"
-          ? statkiClassicVisual(ship.id, ship.cells, true)
-          : statkiShapeVisual(ship.cells, true);
+          ? statkiClassicVisual(ship.id, ship.cells, ship.sunk)
+          : statkiShapeVisual(ship.cells, ship.sunk);
       if (!visual) return null;
       return <StatkiShipSprite key={`foe-${ship.id}`} visual={visual} />;
     });
+    const revealedEnemyShipAt = (index: number) =>
+      gameOver
+        ? revealedEnemyShips.find((ship) => ship.cells.includes(index))
+        : undefined;
+    // Fajerwerki nad ocalałymi okrętami zwycięzcy widocznymi na planszy strzałów
+    // (u przegranego to flota przeciwnika; u zwycięzcy flota przeciwnika jest
+    // w całości zatopiona, więc nic tu nie wybucha).
+    const showEnemyFireworks =
+      gameOver && state.winner === opponentSeat && fxActive;
+    const enemyFireworks = showEnemyFireworks
+      ? revealedEnemyShips
+          .filter((ship) => !ship.sunk)
+          .map((ship) => {
+            const visual =
+              state.variant === "classic"
+                ? statkiClassicVisual(ship.id, ship.cells, false)
+                : statkiShapeVisual(ship.cells, false);
+            return visual ? (
+              <StatkiFxFajerwerki key={`fw-foe-${ship.id}`} visual={visual} />
+            ) : null;
+          })
+      : null;
     return (
       <div
         className={`statki-board statki-board-tracking ${
@@ -1090,13 +1246,17 @@ export default function StatkiTable({
             {Array.from({ length: STATKI_CELLS }, (_, index) => {
               const shot = myShots.find((entry) => entry.index === index);
               const showBuoy = trackingBuoys.has(index);
-              const sunkHere =
-                !!shot?.hit &&
-                !!shot.shipId &&
-                sunkShipIds.has(shot.shipId);
+              // Pole ujawnionego okrętu przeciwnika (tylko po gameOver).
+              const shipHere = revealedEnemyShipAt(index);
+              const sunkHere = shipHere
+                ? shipHere.sunk
+                : !!shot?.hit &&
+                  !!shot.shipId &&
+                  sunkShipIds.has(shot.shipId);
               const classes = [
                 "statki-cell",
                 "statki-cell-target",
+                shipHere ? "has-ship" : "",
                 shot?.hit ? "is-hit" : "",
                 shot && !shot.hit ? "is-miss" : "",
                 shot?.sunk ? "is-just-sunk" : "",
@@ -1118,21 +1278,33 @@ export default function StatkiTable({
                   className={classes}
                   role="gridcell"
                   aria-label={
-                    shot
+                    shipHere
                       ? `${label}: ${
                           sunkHere
                             ? "zatopiony statek"
-                            : shot.hit
-                              ? "trafienie"
-                              : "pudło"
+                            : shot?.hit
+                              ? `trafienie w ${shipHere.name}`
+                              : `statek: ${shipHere.name}`
                         }`
-                      : `${label}: strzał`
+                      : shot
+                        ? `${label}: ${
+                            sunkHere
+                              ? "zatopiony statek"
+                              : shot.hit
+                                ? "trafienie"
+                                : "pudło"
+                          }`
+                        : `${label}: strzał`
                   }
                   aria-disabled={shot ? "true" : undefined}
                   disabled={!myTurn || locked || !!shot || !online}
                   onClick={() => handleShot(index)}
                 >
-                  {sunkHere ? (
+                  {shipHere && !shipHere.sunk ? (
+                    shot?.hit ? (
+                      <StatkiFxDym />
+                    ) : null
+                  ) : sunkHere ? (
                     <StatkiFxOgien />
                   ) : showBuoy ? (
                     <StatkiKolo />
@@ -1147,6 +1319,11 @@ export default function StatkiTable({
                 </button>
               );
             })}
+            {enemyFireworks && (
+              <div className="statki-fw-layer" aria-hidden="true">
+                {enemyFireworks}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1454,6 +1631,17 @@ export default function StatkiTable({
           </p>
         </section>
       </aside>
+
+      {gameOver && fxActive && (
+        // Klik/dotknięcie w dowolnym miejscu ekranu zamyka fajerwerki od razu
+        // i pokazuje modal wyniku; warstwa przechwytuje klik tylko na czas efektu.
+        <button
+          type="button"
+          className="statki-fx-catch"
+          aria-label="Zamknij fajerwerki i pokaż wynik"
+          onClick={finishGameOverFx}
+        />
+      )}
 
       {gameOver && modalShown && (
         <Modal title={resultTitle} subtitle={resultSubtitle} onClose={onNewGame}>

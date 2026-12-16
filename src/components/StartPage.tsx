@@ -1,4 +1,11 @@
-import { useEffect, useState, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+  useEffect,
+  useState,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { ChevronDown, RotateCcw, Settings2, X } from "lucide-react";
 import {
   GAMES,
@@ -21,6 +28,15 @@ import {
 } from "../network/lobbySession";
 import LobbyStatusButton from "./LobbyStatusButton";
 import OnlinePanel, { type OnlineJoinRequest } from "./OnlinePanel";
+
+/** Kategorie osiągalne gestem swipe: tylko te, które mają co najmniej jedną
+    grę (pusta „kości” jest pomijana, żeby gest nie lądował na pustym ekranie). */
+const SWIPE_CATEGORIES: GameCategory[] = GAME_CATEGORIES.filter((entry) =>
+  GAMES.some((game) => game.category === entry.id),
+).map((entry) => entry.id);
+/** Próg poziomego przesunięcia palcem (px) i przewaga nad ruchem pionowym. */
+const SWIPE_MIN_DX = 45;
+const SWIPE_DX_RATIO = 1.5;
 
 /** Wejście z linku ?pokoj=KOD: otwórz krok 1 z wpisanym kodem. */
 export interface WifiEntry {
@@ -114,6 +130,18 @@ export default function StartPage({
   const brandRef = useRef<HTMLDivElement>(null);
   const onlineRef = useRef<HTMLDivElement>(null);
   const scrollToGamesRef = useRef(false);
+  // Swipe palcem w lewo/prawo na ekranie głównym = następna/poprzednia
+  // kategoria. Śledzimy tylko główny wskaźnik (pointerId) i blokujemy gest,
+  // gdy otwarty jest dropdown, konfiguracja gry, poczekalnia meczu lub modal.
+  const swipeRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
+  // Po udanym swipe przeglądarka może wysłać click w kafelek pod palcem —
+  // flaga połyka ten jeden click, żeby gest nie uruchamiał gry.
+  const swipedRef = useRef(false);
+  const swipeClickResetRef = useRef<number | undefined>(undefined);
   const lobbySnapshot = multi?.snapshot ?? null;
   const lobbyHost = !!lobbySnapshot?.isHost;
   const guestInLobby = !!lobbySnapshot && !lobbySnapshot.isHost;
@@ -208,6 +236,111 @@ export default function StartPage({
     closeConfig();
     scrollToGamesRef.current = true;
     onSettings({ ...settings, menuCategory: next });
+  }
+
+  useEffect(() => {
+    // Zwolnienie palca poza kontenerem (albo przerwanie gestu) czyści śledzenie.
+    const clearSwipe = () => {
+      swipeRef.current = null;
+    };
+    window.addEventListener("pointerup", clearSwipe);
+    window.addEventListener("pointercancel", clearSwipe);
+    return () => {
+      window.removeEventListener("pointerup", clearSwipe);
+      window.removeEventListener("pointercancel", clearSwipe);
+      if (swipeClickResetRef.current) {
+        window.clearTimeout(swipeClickResetRef.current);
+        swipeClickResetRef.current = undefined;
+      }
+    };
+  }, []);
+
+  const swipeBlocked =
+    categoryOpen ||
+    expandedGameId !== null ||
+    configDraft !== null ||
+    lobbyMatch !== null;
+
+  function swipeTargetBlocked(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return false;
+    // Pola formularzy, suwaki, otwarte menu/overlay/modal nie zaczynają gestu.
+    return !!target.closest(
+      'input, textarea, select, [contenteditable="true"], [role="slider"], [role="menu"], [role="dialog"], .modal-backdrop, .modal, .info-sheet, .start-confirm',
+    );
+  }
+
+  function handleStartPointerDown(event: ReactPointerEvent<HTMLElement>) {
+    swipedRef.current = false;
+    swipeRef.current = null;
+    // Mysz tylko z wciśniętym lewym przyciskiem; touch/pen zawsze.
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (!event.isPrimary) return;
+    if (event.pointerType === "mouse" && event.buttons === 0) return;
+    if (swipeBlocked) return;
+    if (swipeTargetBlocked(event.target)) return;
+    if (document.querySelector(".modal-backdrop, .modal, .info-sheet")) return;
+    // Bez przechwytywania wskaźnika na pointerdown: zwykły klik/tap w kafelek
+    // czy przycisk musi dalej trafiać w swój element (pointer capture zmieniłby
+    // cel zdarzenia click). Gest śledzimy po pointerId, dopóki palec jest w main.
+    swipeRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+    };
+  }
+
+  function handleStartPointerMove(event: ReactPointerEvent<HTMLElement>) {
+    const swipe = swipeRef.current;
+    if (!swipe || swipe.pointerId !== event.pointerId) return;
+    if (swipeBlocked) {
+      swipeRef.current = null;
+      return;
+    }
+    const dx = event.clientX - swipe.startX;
+    const dy = event.clientY - swipe.startY;
+    if (
+      Math.abs(dx) < SWIPE_MIN_DX ||
+      Math.abs(dx) <= SWIPE_DX_RATIO * Math.abs(dy)
+    ) {
+      return;
+    }
+    swipeRef.current = null;
+    swipedRef.current = true;
+    if (swipeClickResetRef.current) {
+      window.clearTimeout(swipeClickResetRef.current);
+    }
+    swipeClickResetRef.current = window.setTimeout(() => {
+      swipedRef.current = false;
+      swipeClickResetRef.current = undefined;
+    }, 450);
+    const count = SWIPE_CATEGORIES.length;
+    if (count < 2) return;
+    const index = SWIPE_CATEGORIES.indexOf(category);
+    // W lewo = następna kategoria, w prawo = poprzednia (z zawijaniem).
+    const step = dx < 0 ? 1 : -1;
+    const next =
+      index < 0
+        ? dx < 0
+          ? SWIPE_CATEGORIES[0]
+          : SWIPE_CATEGORIES[count - 1]
+        : SWIPE_CATEGORIES[(index + step + count) % count];
+    if (next && next !== category) selectCategory(next);
+  }
+
+  function handleStartPointerEnd(event: ReactPointerEvent<HTMLElement>) {
+    const swipe = swipeRef.current;
+    if (swipe && swipe.pointerId === event.pointerId) swipeRef.current = null;
+  }
+
+  function handleStartClickCapture(event: ReactMouseEvent<HTMLElement>) {
+    if (!swipedRef.current) return;
+    swipedRef.current = false;
+    if (swipeClickResetRef.current) {
+      window.clearTimeout(swipeClickResetRef.current);
+      swipeClickResetRef.current = undefined;
+    }
+    event.preventDefault();
+    event.stopPropagation();
   }
 
   function onBrandKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -458,6 +591,11 @@ export default function StartPage({
     <main
       className={`start-page${onlineOpen ? " is-online-open" : ""}`}
       aria-label="Strona startowa"
+      onPointerDown={handleStartPointerDown}
+      onPointerMove={handleStartPointerMove}
+      onPointerUp={handleStartPointerEnd}
+      onPointerCancel={handleStartPointerEnd}
+      onClickCapture={handleStartClickCapture}
     >
       <LobbyStatusButton
         snapshot={lobbySnapshot}

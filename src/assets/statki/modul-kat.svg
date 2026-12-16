@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><defs>
+<linearGradient id="hg" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#c9d1da"/><stop offset=".55" stop-color="#9aa6b2"/><stop offset="1" stop-color="#7c8794"/>
+</linearGradient>
+<linearGradient id="hg2" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#c6d0da"/><stop offset="1" stop-color="#99a7b4"/>
+</linearGradient>
+<linearGradient id="gd" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#5d6f7f"/><stop offset="1" stop-color="#39485a"/>
+</linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#ecd9a8"/><stop offset="1" stop-color="#c3a058"/>
+</linearGradient>
+<radialGradient id="glow">
+  <stop offset="0" stop-color="#ff8a3d" stop-opacity=".75"/><stop offset="1" stop-color="#ff8a3d" stop-opacity="0"/>
+</radialGradient>
+</defs><clipPath id="clipkat"><path d="M3,99 L3,38 Q3,26 15,26 L99,26 L99,74 L55,74 L55,99 Z"/></clipPath><path d="M3,99 L3,38 Q3,26 15,26 L99,26 L99,74 L55,74 L55,99 Z" fill="url(#hg)" stroke="#3f4a56" stroke-width="3" stroke-linejoin="round"/><g clip-path="url(#clipkat)"><rect x="0" y="56" width="100" height="20" fill="#66727f" opacity=".55"/><rect x="0" y="25" width="100" height="9" fill="#eef2f6" opacity=".75"/><rect x="0" y="70" width="100" height="5" fill="#454f5a" opacity=".5"/></g><path d="M11,91 L11,40 Q11,34 17,34 L91,34 L91,66 L63,66 L63,91 Z" fill="url(#hg2)" stroke="#5d6a76" stroke-width="1.6"/><path d="M62,68 H94" stroke="url(#gold)" stroke-width="4" stroke-linecap="round"/><circle cx="16" cy="63" r="2.1" fill="#39485a"/><circle cx="28" cy="63" r="2.1" fill="#39485a"/><circle cx="40" cy="63" r="2.1" fill="#39485a"/><circle cx="52" cy="63" r="2.1" fill="#39485a"/><circle cx="70" cy="63" r="2.1" fill="#39485a"/><circle cx="82" cy="63" r="2.1" fill="#39485a"/><circle cx="92" cy="63" r="2.1" fill="#39485a"/></svg>

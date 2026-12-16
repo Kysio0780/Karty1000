@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><defs>
+<linearGradient id="hg" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#c9d1da"/><stop offset=".55" stop-color="#9aa6b2"/><stop offset="1" stop-color="#7c8794"/>
+</linearGradient>
+<linearGradient id="hg2" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#c6d0da"/><stop offset="1" stop-color="#99a7b4"/>
+</linearGradient>
+<linearGradient id="gd" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#5d6f7f"/><stop offset="1" stop-color="#39485a"/>
+</linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#ecd9a8"/><stop offset="1" stop-color="#c3a058"/>
+</linearGradient>
+<radialGradient id="glow">
+  <stop offset="0" stop-color="#ff8a3d" stop-opacity=".75"/><stop offset="1" stop-color="#ff8a3d" stop-opacity="0"/>
+</radialGradient>
+</defs><g transform="translate(0 0) scale(1.0) translate(0 0)">
+      <ellipse cx="50" cy="56" rx="34" ry="19" fill="url(#glow)"/>
+      <path d="M30,60 Q24,38 38,20 Q42,36 44,58 Q38,66 30,60 Z" fill="#d94f1e"/>
+      <path d="M70,60 Q76,40 64,22 Q60,38 58,58 Q64,66 70,60 Z" fill="#d94f1e"/>
+      <path d="M40,62 Q36,32 52,8 Q64,32 62,62 Q51,70 40,62 Z" fill="#f39c2d"/>
+      <path d="M46,62 Q46,42 53,26 Q59,44 57,62 Q51,67 46,62 Z" fill="#ffd23e"/>
+      <ellipse cx="51" cy="60" rx="13" ry="6" fill="#e8401e"/>
+      <circle cx="34" cy="30" r="2.6" fill="#ffb03a"/><circle cx="68" cy="26" r="2.2" fill="#ffcf4d"/>
+      <circle cx="58" cy="14" r="2" fill="#ffb03a"/><circle cx="44" cy="18" r="1.7" fill="#ffe27a"/></g></svg>

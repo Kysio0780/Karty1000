@@ -44,6 +44,37 @@ import {
   type StatkiShip,
 } from "./statki";
 import { loadStatkiGame, saveStatkiGame } from "./storage";
+import model5 from "../assets/statki/statek-5.svg";
+import model5Hit from "../assets/statki/statek-5-trafiony.svg";
+import model5Sunk from "../assets/statki/statek-5-zniszczony.svg";
+import model4 from "../assets/statki/statek-4.svg";
+import model4Hit from "../assets/statki/statek-4-trafiony.svg";
+import model4Sunk from "../assets/statki/statek-4-zniszczony.svg";
+import model3a from "../assets/statki/statek-3a.svg";
+import model3aHit from "../assets/statki/statek-3a-trafiony.svg";
+import model3aSunk from "../assets/statki/statek-3a-zniszczony.svg";
+import model3b from "../assets/statki/statek-3b.svg";
+import model3bHit from "../assets/statki/statek-3b-trafiony.svg";
+import model3bSunk from "../assets/statki/statek-3b-zniszczony.svg";
+import model2 from "../assets/statki/statek-2.svg";
+import model2Hit from "../assets/statki/statek-2-trafiony.svg";
+import model2Sunk from "../assets/statki/statek-2-zniszczony.svg";
+import modDziob from "../assets/statki/modul-dziob.svg";
+import modRufa from "../assets/statki/modul-rufa.svg";
+import modSrodek from "../assets/statki/modul-srodek.svg";
+import modKat from "../assets/statki/modul-kat.svg";
+import modWieza from "../assets/statki/modul-srodek-wieza.svg";
+import modMostek from "../assets/statki/modul-srodek-mostek.svg";
+import modRadar from "../assets/statki/modul-srodek-radar.svg";
+import modDzialko from "../assets/statki/modul-srodek-dzialko.svg";
+import modKomin from "../assets/statki/modul-srodek-komin.svg";
+import modWyrzutnia from "../assets/statki/modul-srodek-wyrzutnia.svg";
+import modLadowisko from "../assets/statki/modul-srodek-ladowisko.svg";
+import modKontener from "../assets/statki/modul-srodek-kontener.svg";
+import modMaszt from "../assets/statki/modul-srodek-maszt.svg";
+import fxDym from "../assets/statki/dym.svg";
+import fxOgien from "../assets/statki/ogien.svg";
+import imgKolo from "../assets/statki/kolo-ratunkowe.svg";
 
 const speedDelay = { slow: 1300, normal: 800, fast: 380 };
 const SHOT_LOCK_MS = 900;
@@ -57,6 +88,270 @@ function prefersReducedMotion(): boolean {
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
+}
+
+/* ── Grafika Statków (assety v2): modele 5/4/3/3/2 i moduły kształtów ───── */
+
+type StatkiModelState = "intact" | "hit" | "sunk";
+
+const STATKI_MODELS: Record<
+  string,
+  Record<StatkiModelState, string>
+> = {
+  "statek-5": { intact: model5, hit: model5Hit, sunk: model5Sunk },
+  "statek-4": { intact: model4, hit: model4Hit, sunk: model4Sunk },
+  "statek-3a": { intact: model3a, hit: model3aHit, sunk: model3aSunk },
+  "statek-3b": { intact: model3b, hit: model3bHit, sunk: model3bSunk },
+  "statek-2": { intact: model2, hit: model2Hit, sunk: model2Sunk },
+};
+
+const STATKI_DECO_MODULES = [
+  modSrodek,
+  modWieza,
+  modSrodek,
+  modMostek,
+  modRadar,
+  modSrodek,
+  modDzialko,
+  modKomin,
+  modSrodek,
+  modWyrzutnia,
+  modLadowisko,
+  modKontener,
+  modMaszt,
+];
+
+/** Klucz modelu klasycznego na podstawie id statku albo długości. */
+function statkiModelKey(shipId: string, length: number): string {
+  switch (shipId) {
+    case "lotniskowiec":
+      return "statek-5";
+    case "pancernik":
+      return "statek-4";
+    case "krazownik":
+      return "statek-3a";
+    case "okret-podwodny":
+      return "statek-3b";
+    case "niszczyciel":
+      return "statek-2";
+    default:
+      break;
+  }
+  if (length >= 5) return "statek-5";
+  if (length === 4) return "statek-4";
+  if (length === 3) return "statek-3a";
+  return "statek-2";
+}
+
+/** Prostokątny obszar statku klasycznego (pola w jednym rzędzie lub kolumnie). */
+function statkiShipSpan(cells: number[]) {
+  const rows = cells.map((cell) => Math.floor(cell / STATKI_SIZE));
+  const cols = cells.map((cell) => cell % STATKI_SIZE);
+  const row = Math.min(...rows);
+  const col = Math.min(...cols);
+  const horizontal = Math.max(...rows) === Math.min(...rows);
+  return {
+    row,
+    col,
+    len: horizontal
+      ? Math.max(...cols) - Math.min(...cols) + 1
+      : Math.max(...rows) - Math.min(...rows) + 1,
+    horizontal,
+  };
+}
+
+/** Model v2 (SVG 100×N na 140): obrazek na szerokość długości × kratka,
+    wyśrodkowany pionowo względem pasa kadłuba; pion = obrót 90° w prawo. */
+function StatkiClassicModel({
+  modelKey,
+  modelState,
+  cells,
+}: {
+  modelKey: string;
+  modelState: StatkiModelState;
+  cells: number[];
+}) {
+  const span = statkiShipSpan(cells);
+  const variants = STATKI_MODELS[modelKey] ?? STATKI_MODELS["statek-3a"];
+  const src = variants[modelState];
+  return (
+    <div
+      className={`statki-ship-path ${span.horizontal ? "is-h" : "is-v"}${
+        modelState === "sunk" ? " is-wreck" : ""
+      }`}
+      style={{
+        gridColumn: `${span.col + 1} / span ${span.horizontal ? span.len : 1}`,
+        gridRow: `${span.row + 1} / span ${span.horizontal ? 1 : span.len}`,
+      }}
+    >
+      <img
+        className="statki-model"
+        src={src}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+      />
+    </div>
+  );
+}
+
+type StatkiModulePlacement = {
+  cell: number;
+  sprite: string;
+  rot: number;
+};
+
+/** Moduły v2 dla dowolnego spójnego kształtu: końce to dziób/rufa,
+    narożniki (2 prostopadłych sąsiadów) to modul-kat, środek to moduł
+    środkowy (z dekoracją wybieraną deterministycznie per statek/pole). */
+function statkiShapeModules(
+  shipId: string,
+  cells: number[],
+): StatkiModulePlacement[] {
+  const set = new Set(cells);
+  const dirsOf = (cell: number): ("N" | "E" | "S" | "W")[] => {
+    const row = Math.floor(cell / STATKI_SIZE);
+    const col = cell % STATKI_SIZE;
+    const dirs: ("N" | "E" | "S" | "W")[] = [];
+    if (row > 0 && set.has(cell - STATKI_SIZE)) dirs.push("N");
+    if (col < STATKI_SIZE - 1 && set.has(cell + 1)) dirs.push("E");
+    if (row < STATKI_SIZE - 1 && set.has(cell + STATKI_SIZE)) dirs.push("S");
+    if (col > 0 && set.has(cell - 1)) dirs.push("W");
+    return dirs;
+  };
+  const leaves = cells
+    .filter((cell) => dirsOf(cell).length === 1)
+    .sort((a, b) => b - a);
+  const bowCell = leaves[0] ?? -1;
+  const seed = [...shipId].reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
+  const rotEnd: Record<string, number> = { W: 0, N: 90, E: 180, S: 270 };
+  const rotRufa: Record<string, number> = { E: 0, S: 90, W: 180, N: 270 };
+  const rotKat: Record<string, number> = {
+    "E,S": 0,
+    "S,W": 90,
+    "N,W": 180,
+    "E,N": 270,
+  };
+  return cells.map((cell) => {
+    const dirs = dirsOf(cell);
+    if (dirs.length === 0) {
+      // Jednopolowiec: pojedynczy moduł z masztem.
+      return { cell, sprite: modMaszt, rot: 0 };
+    }
+    if (dirs.length === 1) {
+      const dir = dirs[0];
+      if (cell === bowCell) {
+        return { cell, sprite: modDziob, rot: rotEnd[dir] };
+      }
+      return { cell, sprite: modRufa, rot: rotRufa[dir] };
+    }
+    if (dirs.length === 2) {
+      const key = dirs.join(",");
+      if (key === "E,W") {
+        return {
+          cell,
+          sprite: STATKI_DECO_MODULES[(cell * 7 + seed) % STATKI_DECO_MODULES.length],
+          rot: 0,
+        };
+      }
+      if (key === "N,S") {
+        return {
+          cell,
+          sprite: STATKI_DECO_MODULES[(cell * 7 + seed) % STATKI_DECO_MODULES.length],
+          rot: 90,
+        };
+      }
+      return { cell, sprite: modKat, rot: rotKat[key] ?? 0 };
+    }
+    // Rozgałęzienie (3–4 sąsiadów): prosty moduł środkowy wzdłuż osi.
+    const horizontal = dirs.includes("E") || dirs.includes("W");
+    return { cell, sprite: modSrodek, rot: horizontal ? 0 : 90 };
+  });
+}
+
+/** Warstwa statków kształtów: każdy moduł w swojej kratce, obrót 0/90/180/270.
+    Trafiony (niezatopiony) moduł dostaje dym, zatopiony — ogień i ciemniejszy
+    kadłub na każdym module. */
+function StatkiShapeShip({
+  shipId,
+  cells,
+  wreck,
+  hitCells,
+}: {
+  shipId: string;
+  cells: number[];
+  wreck: boolean;
+  hitCells: Set<number>;
+}) {
+  return (
+    <>
+      {statkiShapeModules(shipId, cells).map((mod) => {
+        const hit = hitCells.has(mod.cell);
+        return (
+          <div
+            key={`${shipId}-${mod.cell}`}
+            className={`statki-module${wreck ? " is-wreck" : ""}`}
+            style={{
+              gridColumn: `${(mod.cell % STATKI_SIZE) + 1}`,
+              gridRow: `${Math.floor(mod.cell / STATKI_SIZE) + 1}`,
+            }}
+          >
+            <img
+              className="statki-module-img"
+              src={mod.sprite}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              style={{ transform: `rotate(${mod.rot}deg)` }}
+            />
+            {wreck ? (
+              <img
+                className="statki-fx statki-fx-fire"
+                src={fxOgien}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+              />
+            ) : hit ? (
+              <img
+                className="statki-fx statki-fx-smoke"
+                src={fxDym}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+              />
+            ) : null}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** Pola wokół zatopionych statków (8 kierunków), bez pól zajętych przez
+    statki ani trafień — tam zamiast zwykłego pudła pływa koło ratunkowe. */
+function statkiBuoyCells(
+  sunkShipsCells: number[][],
+  occupied: Set<number>,
+): Set<number> {
+  const buoys = new Set<number>();
+  for (const cells of sunkShipsCells) {
+    for (const cell of cells) {
+      const row = Math.floor(cell / STATKI_SIZE);
+      const col = cell % STATKI_SIZE;
+      for (let dr = -1; dr <= 1; dr += 1) {
+        for (let dc = -1; dc <= 1; dc += 1) {
+          if (dr === 0 && dc === 0) continue;
+          const r = row + dr;
+          const c = col + dc;
+          if (r < 0 || r >= STATKI_SIZE || c < 0 || c >= STATKI_SIZE) continue;
+          const n = r * STATKI_SIZE + c;
+          if (!occupied.has(n)) buoys.add(n);
+        }
+      }
+    }
+  }
+  return buoys;
 }
 
 export interface StatkiSnapshotPlayer {
@@ -506,6 +801,47 @@ export default function StatkiTable({
   function renderOwnBoard(active: boolean) {
     // Na własnej flocie rysujemy wyłącznie strzały przeciwnika (seat !== humanSeat).
     const rivalShots = state.shots.filter((entry) => entry.seat !== humanSeat);
+    const rivalHitSet = new Set(
+      rivalShots.filter((entry) => entry.hit).map((entry) => entry.index),
+    );
+    const ownOccupied = new Set<number>();
+    fleet.ships.forEach((ship) =>
+      ship.cells.forEach((cell) => ownOccupied.add(cell)),
+    );
+    rivalHitSet.forEach((cell) => ownOccupied.add(cell));
+    const ownBuoys = statkiBuoyCells(
+      fleet.ships.filter((ship) => ship.sunk).map((ship) => ship.cells),
+      ownOccupied,
+    );
+    const ownShipOverlays =
+      variant === "classic"
+        ? fleet.ships.map((ship) => {
+            if (ship.cells.length === 0) return null;
+            const modelState: StatkiModelState = ship.sunk
+              ? "sunk"
+              : ship.cells.some((cell) => rivalHitSet.has(cell))
+                ? "hit"
+                : "intact";
+            return (
+              <StatkiClassicModel
+                key={`own-${ship.id}`}
+                modelKey={statkiModelKey(ship.id, ship.cells.length)}
+                modelState={modelState}
+                cells={ship.cells}
+              />
+            );
+          })
+        : fleet.ships.map((ship) =>
+            ship.cells.length === 0 ? null : (
+              <StatkiShapeShip
+                key={`own-${ship.id}`}
+                shipId={ship.id}
+                cells={ship.cells}
+                wreck={ship.sunk}
+                hitCells={rivalHitSet}
+              />
+            ),
+          );
     return (
       <div
         className={`statki-board statki-board-own ${
@@ -530,9 +866,13 @@ export default function StatkiTable({
             role="grid"
             aria-label="Twoja plansza 10 na 10"
           >
+            <div className="statki-ships" aria-hidden="true">
+              {ownShipOverlays}
+            </div>
             {Array.from({ length: STATKI_CELLS }, (_, index) => {
               const ship = statkiShipAt(fleet, index);
               const shot = rivalShots.find((entry) => entry.index === index);
+              const showBuoy = ownBuoys.has(index) && !shot?.hit;
               const isPreview = previewCells.includes(index);
               const classes = [
                 "statki-cell",
@@ -559,7 +899,15 @@ export default function StatkiTable({
                 .filter(Boolean)
                 .join(" ");
               const label = statkiLabel(index);
-              const content = shot?.hit ? (
+              const content = showBuoy ? (
+                <img
+                  className="statki-buoy"
+                  src={imgKolo}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                />
+              ) : shot?.hit ? (
                 <span className="statki-mark statki-mark-hit" aria-hidden="true" />
               ) : shot ? (
                 <span className="statki-mark statki-mark-miss" aria-hidden="true" />
@@ -626,6 +974,45 @@ export default function StatkiTable({
         .filter((entry) => entry.sunk && entry.shipId)
         .map((entry) => entry.shipId as string),
     );
+    // Zatopione okręty przeciwnika: komplet trafień z danym shipId to cała
+    // flota tego statku (zatopienie = wszystkie pola trafione). Rysujemy je
+    // jako zniszczone modele/moduły z ogniem; nietknięte i żywe pozostają
+    // ukryte pod wodą.
+    const sunkEnemyShips = [...sunkShipIds]
+      .map((shipId) => ({
+        id: shipId,
+        cells: myShots
+          .filter((entry) => entry.hit && entry.shipId === shipId)
+          .map((entry) => entry.index),
+      }))
+      .filter((ship) => ship.cells.length > 0);
+    const trackingHitSet = new Set(
+      myShots.filter((entry) => entry.hit).map((entry) => entry.index),
+    );
+    const trackingBuoys = statkiBuoyCells(
+      sunkEnemyShips.map((ship) => ship.cells),
+      trackingHitSet,
+    );
+    const noHits = new Set<number>();
+    const trackingShipOverlays =
+      state.variant === "classic"
+        ? sunkEnemyShips.map((ship) => (
+            <StatkiClassicModel
+              key={`foe-${ship.id}`}
+              modelKey={statkiModelKey(ship.id, ship.cells.length)}
+              modelState="sunk"
+              cells={ship.cells}
+            />
+          ))
+        : sunkEnemyShips.map((ship) => (
+            <StatkiShapeShip
+              key={`foe-${ship.id}`}
+              shipId={ship.id}
+              cells={ship.cells}
+              wreck
+              hitCells={noHits}
+            />
+          ));
     return (
       <div
         className={`statki-board statki-board-tracking ${
@@ -650,8 +1037,12 @@ export default function StatkiTable({
             role="grid"
             aria-label="Plansza przeciwnika 10 na 10"
           >
+            <div className="statki-ships" aria-hidden="true">
+              {trackingShipOverlays}
+            </div>
             {Array.from({ length: STATKI_CELLS }, (_, index) => {
               const shot = myShots.find((entry) => entry.index === index);
+              const showBuoy = trackingBuoys.has(index) && !shot?.hit;
               const sunkHere =
                 !!shot?.hit &&
                 !!shot.shipId &&
@@ -694,7 +1085,15 @@ export default function StatkiTable({
                   disabled={!myTurn || locked || !!shot || !online}
                   onClick={() => handleShot(index)}
                 >
-                  {shot?.hit ? (
+                  {showBuoy ? (
+                    <img
+                      className="statki-buoy"
+                      src={imgKolo}
+                      alt=""
+                      aria-hidden="true"
+                      draggable={false}
+                    />
+                  ) : shot?.hit ? (
                     <span
                       className="statki-mark statki-mark-hit"
                       aria-hidden="true"

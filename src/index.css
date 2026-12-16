@@ -7747,10 +7747,126 @@ button.connect-cell:focus-visible {
   gap: 4px;
   position: relative;
   min-width: 0;
+  border-radius: 8px;
+  background-color: #214c3b;
+  background-image: url("./assets/statki/morze-tekstura.png");
+  background-repeat: repeat;
+  background-size: 256px 256px;
+}
+
+/* Warstwa statków nad wodą, pod polami (pola są przezroczyste, więc widzą
+   kadłub, a znaczniki trafień/pudeł/koła ratunkowe zostają nad nim). */
+.statki-ships {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  grid-template-rows: repeat(10, minmax(0, 1fr));
+  gap: inherit;
+  pointer-events: none;
+}
+
+.statki-ship-path {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+
+/* Model v2: PNG/SVG 100×N na 140, kadłub w środkowym pasie. Obrazek na
+   szerokość długości × kratka, wyśrodkowany pionowo; pion = obrót 90°. */
+.statki-model {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  display: block;
+  width: 100%;
+  height: auto;
+  transform: translateY(-50%);
+  pointer-events: none;
+  user-select: none;
+}
+
+.statki-ship-path.is-v .statki-model {
+  left: 50%;
+  top: 50%;
+  width: auto;
+  height: 100%;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+/* Moduły wariantu Kształty: każda kratka to jeden moduł kadłuba. */
+.statki-module {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.statki-module-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.statki-module.is-wreck .statki-module-img {
+  filter: brightness(0.52) saturate(0.6);
+}
+
+.statki-fx {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.statki-fx-smoke {
+  z-index: 2;
+}
+
+.statki-fx-fire {
+  z-index: 3;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .statki-fx-fire {
+    transform-origin: 50% 62%;
+    animation: statki-fire-pulse 0.4s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes statki-fire-pulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+
+/* Koło ratunkowe na polu wokół zatopionego statku (zamiast pudła/wody). */
+.statki-buoy {
+  position: relative;
+  z-index: 4;
+  display: block;
+  width: 64%;
+  height: 64%;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 1px 2px rgba(8, 24, 18, 0.45));
 }
 
 .statki-cell {
   position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7761,21 +7877,17 @@ button.connect-cell:focus-visible {
   padding: 0;
   border: none;
   border-radius: 7px;
-  background: linear-gradient(180deg, #f2f5ea 0%, #e9efe0 100%);
-  box-shadow: inset 0 2px 3px rgba(60, 82, 47, 0.18);
+  background: transparent;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(247, 248, 245, 0.12),
+    inset 0 2px 3px rgba(0, 0, 0, 0.2);
   font: inherit;
   color: inherit;
   touch-action: manipulation;
 }
 
 .statki-cell::after {
-  content: "";
-  position: absolute;
-  inset: auto 14% 12% 14%;
-  height: 3px;
-  border-bottom: 1px solid rgba(100, 131, 83, 0.28);
-  border-radius: 0 0 50% 50%;
-  pointer-events: none;
+  display: none;
 }
 
 button.statki-cell {
@@ -7794,7 +7906,11 @@ button.statki-cell:disabled {
 }
 
 .statki-cell-target:hover:not(:disabled) {
-  background: linear-gradient(180deg, #fbf4dd 0%, #efe3bd 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(251, 244, 221, 0.55) 0%,
+    rgba(239, 227, 189, 0.42) 100%
+  );
 }
 
 .statki-cell.is-preview {
@@ -7817,8 +7933,11 @@ button.statki-cell:disabled {
 .statki-mark-miss {
   width: 45%;
   height: 45%;
-  border: 2.5px solid rgba(125, 145, 132, 0.85);
+  border: 2.5px solid rgba(223, 238, 226, 0.92);
   background: transparent;
+  box-shadow:
+    0 1px 3px rgba(8, 24, 18, 0.55),
+    inset 0 0 2px rgba(8, 24, 18, 0.45);
 }
 
 .statki-mark-hit {
@@ -7835,40 +7954,34 @@ button.statki-cell:disabled {
 }
 
 .statki-cell.is-sunk {
-  opacity: 0.94;
+  opacity: 1;
 }
 
-/* Zatopiony statek na planszy strzałów: wyszarzone pole w kolorze zatopienia
-   z czerwoną przekątną i obwódką. Rysujemy tylko pola już trafione — gracz
-   nie poznaje pól statku, w które jeszcze nie strzelał. */
+.statki-board-own .statki-cell.is-sunk {
+  background: transparent;
+  box-shadow: none;
+}
+
+.statki-board-own .statki-cell.is-sunk .statki-mark-hit {
+  opacity: 0.38;
+  box-shadow: none;
+}
+
+/* Zatopiony statek przeciwnika: pola są przezroczyste, bo pod nimi rysuje
+   się zniszczony model/moduły z ogniem. Rysujemy tylko pola już trafione —
+   gracz nie poznaje pól statku, w które jeszcze nie strzelał. */
 .statki-board-tracking .statki-cell.is-sunk {
-  background: linear-gradient(180deg, #e2ded2 0%, #c9c3b4 55%, #a9a293 100%);
-  box-shadow:
-    inset 0 0 0 2px #7a7264,
-    inset 0 0 0 3px rgba(164, 67, 47, 0.55);
-  opacity: 0.96;
+  background: transparent;
+  box-shadow: none;
+  opacity: 1;
 }
 
 .statki-board-tracking .statki-cell.is-sunk::after {
-  content: "";
-  display: block;
-  position: absolute;
-  inset: 0;
-  height: auto;
-  border: 0;
-  border-radius: 6px;
-  background: linear-gradient(
-    45deg,
-    transparent 41%,
-    var(--danger) 41% 59%,
-    transparent 59%
-  );
-  z-index: 3;
-  pointer-events: none;
+  display: none;
 }
 
 .statki-board-tracking .statki-cell.is-sunk .statki-mark-hit {
-  opacity: 0.55;
+  opacity: 0.45;
   box-shadow: none;
 }
 
@@ -8334,11 +8447,19 @@ button.statki-cell:disabled {
 
 /* Kolej gracza: wolne pola planszy strzałów jaśniejsze i wyraźnie klikalne. */
 .statki-board-tracking.is-active .statki-cell-target:not(:disabled) {
-  background: linear-gradient(180deg, #fbf4dd 0%, #f0e4bd 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(251, 244, 221, 0.44) 0%,
+    rgba(240, 228, 189, 0.32) 100%
+  );
 }
 
 .statki-board-tracking.is-active .statki-cell-target:hover:not(:disabled) {
-  background: linear-gradient(180deg, #fff8e2 0%, #f3e2b2 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 248, 226, 0.62) 0%,
+    rgba(243, 226, 178, 0.48) 100%
+  );
 }
 
 .statki-board-tracking.is-idle .statki-cell-target:disabled {
@@ -8348,6 +8469,9 @@ button.statki-cell:disabled {
 @media (max-width: 430px) {
   .statki-board {
     padding: 8px 8px 10px;
+  }
+  .statki-grid {
+    background-size: 180px 180px;
   }
   .statki-board-columns {
     grid-template-columns: 14px repeat(10, minmax(0, 1fr));
@@ -8378,58 +8502,19 @@ button.statki-cell:disabled {
   }
 }
 
-/* Kadłub rysowany per pole — wspólny dla obu wariantów floty.
-   2 px poświata mostkuje 4 px przerwy siatki, więc kształty (także
-   nieliniowe) czytają się jako jeden statek. */
+/* Pola zajęte przez statek są przezroczyste: kadłub rysuje warstwa
+   modeli/modułów pod polami, a tu zostaje tylko znacznik trafienia. */
 .statki-cell.has-ship {
-  z-index: 1;
-  border-radius: 5px;
-  background: linear-gradient(180deg, #ecd9a8 0%, #d8bc7d 55%, #c3a058 100%);
-  box-shadow:
-    inset 0 0 0 1.5px var(--gold-text),
-    0 0 0 2px #d8bc7d;
-}
-
-.statki-cell.has-ship::after {
-  display: none;
-}
-
-/* Zatopiony kadłub własnej floty: wyszarzone złoto i czerwona przekątna. */
-.statki-cell.has-ship.is-sunk {
-  opacity: 0.94;
-  background: linear-gradient(180deg, #b9b3a4 0%, #8d8677 100%);
-  box-shadow:
-    inset 0 0 0 1.5px #7a7264,
-    0 0 0 2px #8d8677;
-}
-
-.statki-cell.has-ship.is-sunk::after {
-  content: "";
-  display: block;
-  position: absolute;
-  inset: 0;
-  height: auto;
-  border: 0;
-  border-radius: 5px;
-  background: linear-gradient(
-    45deg,
-    transparent 42%,
-    rgba(164, 67, 47, 0.9) 42% 58%,
-    transparent 58%
-  );
-  z-index: 3;
-  pointer-events: none;
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .statki-cell.is-last-shot::before,
   .statki-cell.is-last-shot .statki-mark-hit,
   .statki-cell.is-last-shot .statki-mark-miss,
-  .statki-cell.is-last-shot.is-rival-shot .statki-mark {
+  .statki-cell.is-last-shot.is-rival-shot .statki-mark,
+  .statki-fx-fire {
     animation: none;
-  }
-  .statki-ship {
-    transition: none;
   }
 }
 

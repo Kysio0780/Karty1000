@@ -120,10 +120,12 @@ export function isStatkiGameState(value: unknown): value is StatkiGameState {
     return false;
   }
   if (!Array.isArray(value.shots) || !value.shots.every(isShot)) return false;
+  // Każdy gracz ma własną planszę 10×10, więc obaj mogą łącznie oddać do
+  // 2 × 100 strzałów (to samo pole bywa strzelane na obu planszach).
   if (
     !Number.isInteger(value.moveCount) ||
     Number(value.moveCount) < 0 ||
-    Number(value.moveCount) > STATKI_CELLS
+    Number(value.moveCount) > STATKI_CELLS * STATKI_PLAYERS
   ) {
     return false;
   }

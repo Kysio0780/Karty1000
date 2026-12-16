@@ -7657,11 +7657,12 @@ button.connect-cell:focus-visible {
 }
 
 .statki-board {
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
   gap: 4px;
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
+  max-width: 476px;
+  min-width: 0;
   padding: 10px 12px 12px;
   border: 3px solid var(--gold);
   border-radius: 14px;
@@ -7674,9 +7675,10 @@ button.connect-cell:focus-visible {
 
 .statki-board-columns {
   display: grid;
-  grid-template-columns: 18px repeat(10, var(--statki-cell));
+  grid-template-columns: 18px repeat(10, minmax(0, 1fr));
   gap: 4px;
   align-items: center;
+  min-width: 0;
 }
 
 .statki-board-columns span {
@@ -7688,14 +7690,15 @@ button.connect-cell:focus-visible {
 
 .statki-board-main {
   display: grid;
-  grid-template-columns: 18px auto;
+  grid-template-columns: 18px minmax(0, 1fr);
   gap: 4px;
   align-items: stretch;
+  min-width: 0;
 }
 
 .statki-board-rows {
   display: grid;
-  grid-template-rows: repeat(10, var(--statki-cell));
+  grid-template-rows: repeat(10, minmax(0, 1fr));
   gap: 4px;
 }
 
@@ -7710,10 +7713,11 @@ button.connect-cell:focus-visible {
 
 .statki-grid {
   display: grid;
-  grid-template-columns: repeat(10, var(--statki-cell));
-  grid-template-rows: repeat(10, var(--statki-cell));
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  grid-template-rows: repeat(10, minmax(0, 1fr));
   gap: 4px;
   position: relative;
+  min-width: 0;
 }
 
 .statki-cell {
@@ -7721,8 +7725,10 @@ button.connect-cell:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--statki-cell);
-  height: var(--statki-cell);
+  width: auto;
+  height: auto;
+  min-width: 0;
+  aspect-ratio: 1 / 1;
   padding: 0;
   border: none;
   border-radius: 7px;
@@ -7799,7 +7805,41 @@ button.statki-cell:disabled {
 }
 
 .statki-cell.is-sunk {
-  opacity: 0.9;
+  opacity: 0.94;
+}
+
+/* Zatopiony statek na planszy strzałów: wyszarzone pole w kolorze zatopienia
+   z czerwoną przekątną i obwódką. Rysujemy tylko pola już trafione — gracz
+   nie poznaje pól statku, w które jeszcze nie strzelał. */
+.statki-board-tracking .statki-cell.is-sunk {
+  background: linear-gradient(180deg, #e2ded2 0%, #c9c3b4 55%, #a9a293 100%);
+  box-shadow:
+    inset 0 0 0 2px #7a7264,
+    inset 0 0 0 3px rgba(164, 67, 47, 0.55);
+  opacity: 0.96;
+}
+
+.statki-board-tracking .statki-cell.is-sunk::after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border: 0;
+  border-radius: 6px;
+  background: linear-gradient(
+    45deg,
+    transparent 41%,
+    var(--danger) 41% 59%,
+    transparent 59%
+  );
+  z-index: 3;
+  pointer-events: none;
+}
+
+.statki-board-tracking .statki-cell.is-sunk .statki-mark-hit {
+  opacity: 0.55;
+  box-shadow: none;
 }
 
 /* Sekwencja strzału: spadająca kropka, rozbłysk trafienia / fala pudła. */
@@ -7824,6 +7864,25 @@ button.statki-cell:disabled {
 
 .statki-cell.is-last-shot .statki-mark-miss {
   animation: statki-miss-ripple 0.55s ease-out both;
+}
+
+/* Tura przeciwnika: na naszej flocie bez spadku pocisku z góry —
+   znacznik wpływa krótkim fade-in (0,2 s). */
+.statki-cell.is-last-shot.is-rival-shot::before {
+  display: none;
+}
+
+.statki-cell.is-last-shot.is-rival-shot .statki-mark {
+  animation: statki-rival-fade 0.2s ease-out both;
+}
+
+@keyframes statki-rival-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes statki-shot-drop {
@@ -8016,8 +8075,16 @@ button.statki-cell:disabled {
 }
 
 .statki-result-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
   color: var(--text-label);
   font-size: 12px;
+  line-height: 1.35;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .statki-modal-actions {
@@ -8027,43 +8094,90 @@ button.statki-cell:disabled {
   margin-top: 14px;
 }
 
-@media (max-width: 1100px) {
-  .statki-layout {
-    --statki-cell: 36px;
-  }
+/* ── Statki: stół przewijany w pionie, pełne plansze A–J / 1–10 ─────────
+   .game-stage ma overflow:hidden, a aplikacja ma stałą szerokość kolumny,
+   więc play-column dostaje własny pionowy scrollbar (cienki), a komórki
+   liczą się z szerokości kolumny (minmax(0,1fr) + aspect-ratio), nie z vw. */
+.statki-layout .play-column {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-control) transparent;
+  padding-bottom: 14px;
+}
+
+.statki-layout .play-column > * {
+  flex: none;
+}
+
+.statki-layout .play-column::-webkit-scrollbar {
+  width: 6px;
+}
+
+.statki-layout .play-column::-webkit-scrollbar-thumb {
+  background: var(--border-control);
+  border-radius: 999px;
+}
+
+.statki-layout .play-column::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Panel układania floty leży w .statki-setup-stage (w .play-column), bo
+   globalna reguła ukrywa .game-aside. */
+.statki-setup-stage {
+  width: 100%;
+  justify-content: center;
+}
+
+.statki-setup-stage > .statki-board {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.statki-setup-panel {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-control);
+  border-radius: 14px;
+}
+
+.statki-setup-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  color: var(--gold-text);
+}
+
+.statki-setup-panel-head h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 400;
+  color: var(--text-strong);
+}
+
+.statki-setup-panel .statki-hint {
+  margin-top: 8px;
+}
+
+/* Przyciski panelu: pełna szerokość, min. 44 px wysokości (dotyk). */
+.statki-setup-actions .button {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+
+.statki-orientation button {
+  min-height: 40px;
 }
 
 @media (max-width: 767px) {
-  .statki-layout {
-    --statki-cell: 32px;
-  }
-  .statki-mobile-tabs {
-    display: none;
-  }
-  .statki-board-wrap {
-    flex-basis: 100%;
-  }
-  .statki-board {
-    width: 100%;
-  }
-  .statki-board-columns {
-    grid-template-columns: 16px repeat(10, minmax(0, 1fr));
-  }
-  .statki-board-main {
-    grid-template-columns: 16px minmax(0, 1fr);
-  }
-  .statki-grid {
-    grid-template-columns: repeat(10, minmax(0, 1fr));
-    grid-template-rows: repeat(10, minmax(0, 1fr));
-  }
-  .statki-cell {
-    width: auto;
-    height: auto;
-    aspect-ratio: 1;
-  }
-  .statki-board-rows {
-    grid-template-rows: repeat(10, minmax(0, 1fr));
-  }
   .statki-opponent-strip {
     flex-wrap: wrap;
   }
@@ -8073,32 +8187,32 @@ button.statki-cell:disabled {
 }
 
 @media (max-width: 430px) {
-  .statki-layout {
-    --statki-cell: 28px;
-  }
   .statki-board {
     padding: 8px 8px 10px;
+  }
+  .statki-board-columns {
+    grid-template-columns: 14px repeat(10, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .statki-board-main {
+    grid-template-columns: 14px minmax(0, 1fr);
+    gap: 3px;
+  }
+  .statki-board-rows {
+    gap: 3px;
+  }
+  .statki-grid {
+    gap: 3px;
   }
   .statki-board-columns span,
   .statki-board-rows span {
     font-size: 11px;
   }
-  .statki-board-columns {
-    grid-template-columns: 12px repeat(10, minmax(0, 1fr));
-  }
-  .statki-board-main {
-    grid-template-columns: 12px minmax(0, 1fr);
-  }
-  .statki-ship-label {
-    font-size: 8px;
-    padding: 0 2px;
+  .statki-board-title {
+    padding-left: 0;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .statki-cell.is-last-shot::before,
-  .statki-cell.is-last-shot .statki-mark-hit,
-  
 /* Kadłub rysowany per pole — wspólny dla obu wariantów floty.
    2 px poświata mostkuje 4 px przerwy siatki, więc kształty (także
    nieliniowe) czytają się jako jeden statek. */
@@ -8115,14 +8229,38 @@ button.statki-cell:disabled {
   display: none;
 }
 
+/* Zatopiony kadłub własnej floty: wyszarzone złoto i czerwona przekątna. */
 .statki-cell.has-ship.is-sunk {
+  opacity: 0.94;
   background: linear-gradient(180deg, #b9b3a4 0%, #8d8677 100%);
   box-shadow:
     inset 0 0 0 1.5px #7a7264,
     0 0 0 2px #8d8677;
 }
 
-.statki-cell.is-last-shot .statki-mark-miss {
+.statki-cell.has-ship.is-sunk::after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border: 0;
+  border-radius: 5px;
+  background: linear-gradient(
+    45deg,
+    transparent 42%,
+    rgba(164, 67, 47, 0.9) 42% 58%,
+    transparent 58%
+  );
+  z-index: 3;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .statki-cell.is-last-shot::before,
+  .statki-cell.is-last-shot .statki-mark-hit,
+  .statki-cell.is-last-shot .statki-mark-miss,
+  .statki-cell.is-last-shot.is-rival-shot .statki-mark {
     animation: none;
   }
   .statki-ship {

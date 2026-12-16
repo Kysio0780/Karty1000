@@ -653,8 +653,16 @@ export function statkiReducer(
     if (!Number.isInteger(index) || index < 0 || index >= STATKI_CELLS) {
       return previous;
     }
-    // Powtórzony strzał w to samo pole nie zmienia kolejki.
-    if (previous.shots.some((shot) => shot.index === index)) return previous;
+    // Powtórzony strzał TEGO gracza w to samo pole nie zmienia kolejki.
+    // Strzały drugiego gracza idą na jego własną planszę, więc nie blokują
+    // strzału w to samo pole na planszy przeciwnika (współrzędna pola).
+    if (
+      previous.shots.some(
+        (shot) => shot.seat === seat && shot.index === index,
+      )
+    ) {
+      return previous;
+    }
 
     const state: StatkiGameState = structuredClone(previous);
     const targetSeat = 1 - seat;

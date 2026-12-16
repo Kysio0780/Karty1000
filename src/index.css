@@ -6962,7 +6962,7 @@ button.memory-cell:focus-visible {
   }
 }
 
-/* ── Gra „Connect" (connect.table.v1, SPEC 21 / 21a) ─────────────────── */
+/* ── Gra „Connect" (connect.table.v1, SPEC 21 / 21a + animacja wygranej) ── */
 .game-table.connect-table {
   --cell: 40px;
 }
@@ -6975,7 +6975,15 @@ button.memory-cell:focus-visible {
   max-width: calc(100% - 8px);
   z-index: 4;
 }
+
+/* Plansza: butelkowa zieleń, złota obwódka i jasna linia wewnętrzna. */
 .connect-board {
+  --connect-gold: #d4b579;
+  --connect-gold-hi: #ecd08a;
+  --connect-gold-deep: #a67c2e;
+  --connect-frame-hi: #2c5f4c;
+  --connect-frame-mid: #1b4838;
+  --connect-frame-lo: #123e32;
   display: grid;
   grid-template-columns: repeat(7, var(--cell));
   grid-template-rows: repeat(6, var(--cell));
@@ -6986,12 +6994,57 @@ button.memory-cell:focus-visible {
   width: max-content;
   max-width: 100%;
   box-sizing: content-box;
-  border-radius: 12px;
-  background: var(--deep-green);
-  border: 1px solid var(--green);
+  border-radius: 18px;
+  background: linear-gradient(
+    180deg,
+    var(--connect-frame-hi) 0%,
+    var(--connect-frame-mid) 46%,
+    var(--connect-frame-lo) 100%
+  );
+  border: 2px solid var(--connect-gold);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 244, 214, 0.24),
+    inset 0 0 0 3px rgba(10, 38, 29, 0.28),
+    inset 0 2px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -4px 8px rgba(4, 20, 15, 0.35),
+    0 0 0 1px rgba(166, 124, 46, 0.5),
+    0 10px 22px rgba(10, 36, 28, 0.32);
   margin: 0 auto;
   position: relative;
 }
+.connect-board-tabs {
+  position: absolute;
+  top: -6px;
+  left: 8px;
+  right: 8px;
+  display: grid;
+  grid-template-columns: repeat(7, var(--cell));
+  column-gap: 4px;
+  pointer-events: none;
+  z-index: 1;
+}
+.connect-board-tabs span {
+  display: flex;
+  justify-content: center;
+  height: 6px;
+}
+.connect-board-tabs span::before {
+  content: "";
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(
+    180deg,
+    var(--connect-gold-hi) 0%,
+    var(--connect-gold) 55%,
+    var(--connect-gold-deep) 100%
+  );
+  box-shadow:
+    0 1px 2px rgba(8, 30, 22, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Puste pola: kremowe wklęsłe otwory z dolnym łukiem cienia. */
 .connect-cell {
   position: relative;
   display: flex;
@@ -7004,8 +7057,17 @@ button.memory-cell:focus-visible {
   border: 0;
   border-radius: 50%;
   box-sizing: border-box;
-  background: var(--bg-soft);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: radial-gradient(
+    circle at 50% 34%,
+    #fbf4e4 0%,
+    #f5ead0 56%,
+    #e4d2a8 100%
+  );
+  box-shadow:
+    inset 0 -4px 5px rgba(146, 114, 56, 0.42),
+    inset 0 3px 5px rgba(104, 80, 36, 0.2),
+    inset 0 0 0 1px rgba(255, 250, 235, 0.5),
+    0 1px 0 rgba(255, 255, 255, 0.08);
   font: inherit;
   color: inherit;
   -webkit-tap-highlight-color: transparent;
@@ -7015,51 +7077,136 @@ button.connect-cell {
 }
 button.connect-cell:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px var(--connect-turn-color, var(--gold));
+  box-shadow:
+    inset 0 0 0 3px var(--connect-turn-color, var(--gold)),
+    inset 0 -4px 5px rgba(146, 114, 56, 0.38);
 }
 .connect-cell.is-col-active {
-  background: var(--hover-wash);
-  box-shadow: inset 0 0 0 2px var(--connect-turn-color, var(--gold));
+  box-shadow:
+    inset 0 0 0 2px var(--connect-turn-color, var(--gold)),
+    inset 0 -4px 5px rgba(146, 114, 56, 0.34);
 }
-.connect-hole {
-  display: block;
-  width: calc(var(--cell) - 12px);
-  height: calc(var(--cell) - 12px);
-  border-radius: 50%;
-  background: var(--green);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
-  pointer-events: none;
+.connect-cell.is-empty.is-col-active {
+  background: radial-gradient(
+    circle at 50% 34%,
+    #fff9ea 0%,
+    #f8efd9 56%,
+    #ead8b2 100%
+  );
+}
+.connect-cell.is-filled {
+  background: transparent;
+  box-shadow: none;
+}
+.connect-cell.is-filled.is-col-active {
+  box-shadow: inset 0 0 0 2px var(--connect-turn-color, var(--gold));
 }
 .connect-cell.is-full {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.connect-cell.is-full .connect-hole {
-  background: var(--deep-green);
-}
+
+/* Żetony: gradient, obwódka, wewnętrzny pierścień, błysk i miękki cień. */
 .connect-token {
+  --token-ring: rgba(80, 50, 10, 0.38);
+  --token-edge: #8a5c15;
+  --token-shadow:
+    0 0 0 2px #efe4cc,
+    0 3px 5px rgba(4, 18, 12, 0.55),
+    inset 0 0 0 1.5px var(--token-edge),
+    inset 0 2px 3px rgba(255, 255, 255, 0.28),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.24);
+  --token-lit-shadow:
+    0 0 0 4px #e6bf5c,
+    0 0 0 6px rgba(255, 230, 150, 0.35),
+    0 0 12px 3px rgba(240, 196, 84, 0.8),
+    var(--token-shadow);
+  --token-lit-strong:
+    0 0 0 4px #f1d27a,
+    0 0 0 8px rgba(255, 232, 160, 0.5),
+    0 0 18px 5px rgba(246, 205, 97, 0.95),
+    var(--token-shadow);
   display: block;
-  width: calc(var(--cell) - 8px);
-  height: calc(var(--cell) - 8px);
+  width: calc(var(--cell) - 4px);
+  height: calc(var(--cell) - 4px);
   border-radius: 50%;
-  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+  box-sizing: border-box;
   pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 36% 26% at 33% 24%,
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(255, 255, 255, 0.42) 48%,
+      rgba(255, 255, 255, 0) 100%
+    ),
+    radial-gradient(
+      circle at 50% 50%,
+      rgba(0, 0, 0, 0) 57%,
+      var(--token-ring) 58%,
+      var(--token-ring) 62%,
+      rgba(0, 0, 0, 0) 63%
+    ),
+    linear-gradient(
+      180deg,
+      var(--token-hi) 0%,
+      var(--token-mid) 48%,
+      var(--token-lo) 100%
+    );
+  box-shadow: var(--token-shadow);
   transition: opacity 0.2s ease;
 }
 .connect-token-yellow {
-  background: var(--gold);
+  --token-hi: #f8e08a;
+  --token-mid: #eec24e;
+  --token-lo: #c88f22;
+  --token-edge: #8a5c15;
+  --token-ring: rgba(122, 82, 12, 0.4);
 }
 .connect-token-red {
-  background: var(--danger);
+  --token-hi: #ec7a67;
+  --token-mid: #cf4d41;
+  --token-lo: #962e27;
+  --token-edge: #6b1f19;
+  --token-ring: rgba(98, 22, 16, 0.42);
 }
-.connect-token.is-dropping {
-  animation: connect-drop 0.38s cubic-bezier(0.4, 0, 0.9, 0.5);
+
+/* Wrzut: animuje się komórka, żeby nie kolidować z podświetleniem żetonu. */
+.connect-cell.is-dropping {
+  z-index: 3;
+  animation: connect-drop 0.38s cubic-bezier(0.4, 0, 0.9, 0.5) both;
+}
+.connect-cell.is-dropping.is-final-drop {
+  animation:
+    connect-win-drop 0.55s cubic-bezier(0.55, 0.06, 0.68, 0.19) both,
+    connect-win-bounce 0.3s ease-out 0.55s both;
 }
 @keyframes connect-drop {
   from {
     transform: translateY(calc(-1 * var(--fall)));
   }
   to {
+    transform: translateY(0);
+  }
+}
+@keyframes connect-win-drop {
+  from {
+    transform: translateY(calc(-1 * var(--fall)));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes connect-win-bounce {
+  0% {
+    transform: translateY(0);
+  }
+  38% {
+    transform: translateY(-4px);
+  }
+  72% {
+    transform: translateY(1px);
+  }
+  100% {
     transform: translateY(0);
   }
 }
@@ -7075,24 +7222,119 @@ button.connect-cell:focus-visible {
   }
 }
 .connect-cell.is-winning {
-  box-shadow: 0 0 0 3px var(--gold);
   z-index: 2;
-  animation: connect-win-pulse 0.6s ease 1;
 }
-@keyframes connect-win-pulse {
+
+/* Wygrana na żywo: żetony zapalają się co 180 ms od 0,85 s, potem pulsują. */
+.connect-board.is-win-live .connect-cell.is-winning .connect-token {
+  animation:
+    connect-win-lit 0.34s ease-out var(--win-delay, 0.85s) forwards,
+    connect-win-glow 1.15s ease-in-out calc(var(--win-delay, 0.85s) + 0.34s)
+      infinite;
+}
+@keyframes connect-win-lit {
   0% {
     transform: scale(1);
+    box-shadow: var(--token-shadow);
   }
-  50% {
-    transform: scale(1.08);
+  55% {
+    transform: scale(1.1);
+    box-shadow: var(--token-lit-strong);
   }
   100% {
-    transform: scale(1);
+    transform: scale(1.05);
+    box-shadow: var(--token-lit-shadow);
   }
 }
-.connect-board.is-over .connect-cell:not(.is-winning) .connect-token {
-  opacity: 0.6;
+@keyframes connect-win-glow {
+  0%,
+  100% {
+    transform: scale(1.05);
+    box-shadow: var(--token-lit-shadow);
+  }
+  50% {
+    transform: scale(1.07);
+    box-shadow: var(--token-lit-strong);
+  }
 }
+/* Zapis (/remis) bez animacji: czwórka od razu statycznie podświetlona. */
+.connect-board.is-over:not(.is-win-live) .connect-cell.is-winning .connect-token {
+  transform: scale(1.05);
+  box-shadow: var(--token-lit-shadow);
+}
+.connect-board.is-over:not(.is-win-live)
+  .connect-cell:not(.is-winning)
+  .connect-token {
+  opacity: 0.55;
+}
+.connect-board.is-win-live .connect-cell:not(.is-winning) .connect-token {
+  opacity: 0.55;
+  transition: opacity 0.25s ease 0.85s;
+}
+
+/* Złota linia połączeń: SVG w pikselach siatki, rysowana 1,55–2,05 s. */
+.connect-win-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 4;
+}
+.connect-win-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 3;
+  stroke-dashoffset: 3;
+  opacity: 0;
+  pointer-events: none;
+}
+.connect-win-line-halo {
+  stroke: #7a551d;
+}
+.connect-win-line-core {
+  stroke: #f7e2a0;
+}
+.connect-board:not(.is-win-live) .connect-win-line {
+  opacity: 1;
+  stroke-dashoffset: 0;
+}
+.connect-board.is-win-live .connect-win-line {
+  animation: connect-win-line-grow 0.5s linear 1.55s forwards;
+}
+@keyframes connect-win-line-grow {
+  0% {
+    opacity: 1;
+    stroke-dashoffset: 3;
+  }
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+.connect-win-node {
+  fill: #fbf0c8;
+  stroke: #8a6224;
+  opacity: 0;
+  pointer-events: none;
+}
+.connect-board:not(.is-win-live) .connect-win-node {
+  opacity: 1;
+}
+.connect-board.is-win-live .connect-win-node {
+  animation: connect-win-node-in 0.14s ease-out var(--node-delay, 1.55s) forwards;
+}
+@keyframes connect-win-node-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .connect-color-chip {
   display: inline-flex;
   align-items: center;
@@ -7213,10 +7455,34 @@ button.connect-cell:focus-visible {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .connect-token.is-dropping,
-  .connect-cell.is-shake,
-  .connect-cell.is-winning {
+  .connect-cell.is-dropping,
+  .connect-cell.is-dropping.is-final-drop,
+  .connect-cell.is-shake {
     animation: none;
+  }
+  .connect-board.is-win-live .connect-cell.is-winning .connect-token {
+    animation: none;
+  }
+  .connect-board.is-win-live .connect-cell.is-winning .connect-token,
+  .connect-board.is-over:not(.is-win-live)
+    .connect-cell.is-winning
+    .connect-token {
+    transform: scale(1.05);
+    box-shadow: var(--token-lit-shadow);
+  }
+  .connect-board.is-win-live .connect-cell:not(.is-winning) .connect-token {
+    opacity: 0.55;
+    transition: none;
+  }
+  .connect-board.is-win-live .connect-win-line,
+  .connect-board:not(.is-win-live) .connect-win-line {
+    animation: none;
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  .connect-board.is-win-live .connect-win-node {
+    animation: none;
+    opacity: 1;
   }
   .connect-token {
     transition: none;

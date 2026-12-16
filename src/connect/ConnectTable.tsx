@@ -29,6 +29,47 @@ import { loadConnectGame, saveConnectGame } from "./storage";
 
 const speedDelay = { slow: 1300, normal: 800, fast: 380 };
 const DROP_MS = 380;
+/** Sekwencja końca gry po wygrywającym wrzucie (zgodna z connect-win w CSS). */
+const WIN_DROP_MS = 550;
+const WIN_TOTAL_MS = 2500;
+const WIN_REDUCED_MS = 600;
+const WIN_FIRST_DELAY_MS = 850;
+const WIN_STEP_MS = 180;
+const WIN_LINE_DELAY_MS = 1550;
+const WIN_LINE_STEP_MS = 500 / 3;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/**
+ * Kolejność prezentacji wygrywającej linii. Silnik nie zapisuje kolejności
+ * starszych żetonów, więc ścieżka linii biegnie od końca dalszego od
+ * ostatniego wrzutu (ciągle, od najstarszego żetonu), a ostatnio wrzucony
+ * żeton podświetla się zawsze na końcu. `path` = kierunek rysowania linii,
+ * `order` = kolejność zapalania żetonów (co 180 ms).
+ */
+export function connectWinSequence(
+  line: number[],
+  lastMove: number | null,
+): { path: number[]; order: number[] } {
+  if (line.length < 2) return { path: line.slice(), order: line.slice() };
+  const at = lastMove === null ? -1 : line.indexOf(lastMove);
+  const forward = at < 0 || at * 2 >= line.length - 1;
+  const path = forward ? line.slice() : line.slice().reverse();
+  const order = path.slice();
+  if (lastMove !== null) {
+    const position = order.indexOf(lastMove);
+    if (position >= 0 && position !== order.length - 1) {
+      order.splice(position, 1);
+      order.push(lastMove);
+    }
+  }
+  return { path, order };
+}
 
 export interface ConnectSnapshotPlayer {
   name: string;
@@ -100,8 +141,21 @@ export default function ConnectTable({
   const [hoverCol, setHoverCol] = useState<number | null>(null);
   const [shakeCol, setShakeCol] = useState<number | null>(null);
   const [dropping, setDropping] = useState<number | null>(null);
-  const prevLastMoveRef = useRef<number | null>(null);
+  // Stan gameOver zastany przy montowaniu (zapis) = bez animacji, modal od razu.
+  const [modalShown, setModalShown] = useState<boolean>(
+    () => state.phase === "gameOver",
+  );
+  const [liveWin, setLiveWin] = useState(false);
+  const lastOverStateRef = useRef<ConnectGameState | null>(
+    state.phase === "gameOver" ? state : null,
+  );
+  const prevLastMoveRef = useRef<number | null>(state.lastMove);
   const shakeTimerRef = useRef<number | undefined>(undefined);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [boardBox, setBoardBox] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
   const online = !link || link.connected;
   const gameOver = state.phase === "gameOver";
   const myTurn =
@@ -143,20 +197,80 @@ export default function ConnectTable({
   }, [state, humanSeat, onSnapshot]);
 
   // Animacja wrzutu: blokuje kolejny ruch do końca spadania żetonu.
+  // Odtworzenie zapisu (lastMove obecny już przy montowaniu) nie animuje.
+  const lastMove = state.lastMove;
+  const statePhase = state.phase;
+  const stateWinner = state.winner;
+  const stateHasWinningLine = state.winningLine.length > 0;
   useEffect(() => {
-    const lastMove = state.lastMove;
-    if (lastMove === null || lastMove === prevLastMoveRef.current) return;
+    if (lastMove === null) {
+      prevLastMoveRef.current = null;
+      return;
+    }
+    if (lastMove === prevLastMoveRef.current) return;
     prevLastMoveRef.current = lastMove;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (prefersReducedMotion()) {
       setDropping(null);
       return;
     }
+    // Decydujący żeton wygranej spada 0,55 s (potem odbicie i podświetlenia).
+    const winDrop =
+      statePhase === "gameOver" && stateWinner !== null && stateHasWinningLine;
     setDropping(lastMove);
-    const timer = window.setTimeout(() => {
-      setDropping((current) => (current === lastMove ? null : current));
-    }, DROP_MS);
+    const timer = window.setTimeout(
+      () => {
+        setDropping((current) => (current === lastMove ? null : current));
+      },
+      winDrop ? WIN_DROP_MS : DROP_MS,
+    );
     return () => window.clearTimeout(timer);
-  }, [state.lastMove]);
+  }, [lastMove, statePhase, stateWinner, stateHasWinningLine]);
+
+  // Koniec partii: wygrana czeka na pełną sekwencję (~2,5 s, reduced-motion
+  // 0,6 s), remis na normalny wrzut (~0,38 s). Jedyny timer modala, czyszczony
+  // przy zmianie stanu lub odmontowaniu (brak podwójnych modali).
+  useEffect(() => {
+    if (state.phase !== "gameOver") {
+      setLiveWin(false);
+      setModalShown(false);
+      return;
+    }
+    if (lastOverStateRef.current === state) {
+      setLiveWin(false);
+      setModalShown(true);
+      return;
+    }
+    lastOverStateRef.current = state;
+    const isWin = state.winner !== null && state.winningLine.length > 0;
+    const reduced = prefersReducedMotion();
+    setLiveWin(isWin);
+    setModalShown(false);
+    const delay = isWin
+      ? (reduced ? WIN_REDUCED_MS : WIN_TOTAL_MS)
+      : (reduced ? 0 : DROP_MS);
+    const timer = window.setTimeout(() => setModalShown(true), delay);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+
+  // Pomiar planszy do nakładki SVG (viewBox w pikselach siatki).
+  useEffect(() => {
+    const element = boardRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const width = element.clientWidth;
+      const height = element.clientHeight;
+      if (width <= 0 || height <= 0) return;
+      setBoardBox((previous) =>
+        previous && previous.width === width && previous.height === height
+          ? previous
+          : { width, height },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(
     () => () => {
@@ -184,7 +298,8 @@ export default function ConnectTable({
   }, [state, speed, link, humanSeat, dropping]);
 
   function triggerShake(column: number) {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (gameOver) return;
+    if (prefersReducedMotion()) return;
     setShakeCol(column);
     if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
     shakeTimerRef.current = window.setTimeout(() => {
@@ -240,6 +355,32 @@ export default function ConnectTable({
   const rowOrder =
     state.winner !== null ? [state.winner, 1 - state.winner] : [0, 1];
 
+  const winSequence =
+    gameOver && state.winner !== null && state.winningLine.length >= 2
+      ? connectWinSequence(state.winningLine, state.lastMove)
+      : null;
+  const winLitOrder = winSequence ? winSequence.order : [];
+  const boardCell =
+    boardBox !== null ? (boardBox.width - 40) / CONNECT_COLS : 0;
+  const winPoints = winSequence
+    ? winSequence.path.map((index) => {
+        const row = Math.floor(index / CONNECT_COLS);
+        const col = index % CONNECT_COLS;
+        return {
+          x: 8 + col * (boardCell + 4) + boardCell / 2,
+          y: 8 + row * (boardCell + 4) + boardCell / 2,
+        };
+      })
+    : [];
+  const winPathD = winPoints
+    .map(
+      (point, index) =>
+        `${index === 0 ? "M" : "L"}${point.x.toFixed(2)} ${point.y.toFixed(2)}`,
+    )
+    .join(" ");
+  const showWinOverlay =
+    gameOver && winSequence !== null && boardBox !== null && winPoints.length >= 2;
+
   return (
     <div className="game-layout">
       <section className="play-column" aria-label="Stół do gry w Connect">
@@ -287,9 +428,10 @@ export default function ConnectTable({
           tableClassName="connect-table"
           center={
             <div
+              ref={boardRef}
               className={`connect-board${gameOver ? " is-over" : ""}${
-                shakeCol !== null ? " is-shaking" : ""
-              }`}
+                liveWin ? " is-win-live" : ""
+              }${shakeCol !== null ? " is-shaking" : ""}`}
               role="grid"
               aria-label="Plansza Connect — 7 kolumn na 6 wierszy"
               style={
@@ -299,6 +441,11 @@ export default function ConnectTable({
                 } as CSSProperties
               }
             >
+              <div className="connect-board-tabs" aria-hidden="true">
+                {Array.from({ length: CONNECT_COLS }, (_, col) => (
+                  <span key={col} />
+                ))}
+              </div>
               {Array.from({ length: CONNECT_CELLS }, (_, index) => {
                 const row = Math.floor(index / CONNECT_COLS);
                 const col = index % CONNECT_COLS;
@@ -307,6 +454,11 @@ export default function ConnectTable({
                 const isWinning = state.winningLine.includes(index);
                 const highlight =
                   hoverCol === col && !colFull && !gameOver && online;
+                const isDropping = dropping === index;
+                // Kolejne zapalane żetony czwórki tylko w sekwencji na żywo;
+                // odtworzony zapis pokazuje gotowy stan statycznie.
+                const winStep =
+                  liveWin && isWinning ? winLitOrder.indexOf(index) : -1;
                 const cellClass = [
                   "connect-cell",
                   value !== null ? "is-filled" : "is-empty",
@@ -314,6 +466,8 @@ export default function ConnectTable({
                   highlight ? "is-col-active" : "",
                   isWinning ? "is-winning" : "",
                   shakeCol === col ? "is-shake" : "",
+                  isDropping ? "is-dropping" : "",
+                  isDropping && liveWin && isWinning ? "is-final-drop" : "",
                 ]
                   .filter(Boolean)
                   .join(" ");
@@ -327,19 +481,28 @@ export default function ConnectTable({
                       data-index={index}
                       data-row={row}
                       data-col={col}
+                      data-win-step={winStep >= 0 ? winStep : undefined}
                       aria-disabled={colFull ? "true" : undefined}
                       onClick={colFull ? () => triggerShake(col) : undefined}
+                      style={
+                        {
+                          "--row": row,
+                          "--fall": `calc(${row + 1} * (var(--cell) + 4px) + 8px)`,
+                          ...(winStep >= 0
+                            ? {
+                                "--win-delay": `${
+                                  (WIN_FIRST_DELAY_MS + winStep * WIN_STEP_MS) /
+                                  1000
+                                }s`,
+                              }
+                            : {}),
+                        } as CSSProperties
+                      }
                     >
                       <span
                         className={`connect-token connect-token-${
                           value === 0 ? "yellow" : "red"
-                        }${dropping === index ? " is-dropping" : ""}`}
-                        style={
-                          {
-                            "--row": row,
-                            "--fall": `calc(${row + 1} * (var(--cell) + 4px) + 8px)`,
-                          } as CSSProperties
-                        }
+                        }`}
                       />
                     </div>
                   );
@@ -373,11 +536,49 @@ export default function ConnectTable({
                     onBlur={() =>
                       setHoverCol((current) => (current === col ? null : current))
                     }
-                  >
-                    <span className="connect-hole" aria-hidden="true" />
-                  </button>
+                  />
                 );
               })}
+              {showWinOverlay && (
+                <svg
+                  className="connect-win-overlay"
+                  viewBox={`0 0 ${boardBox.width} ${boardBox.height}`}
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path
+                    className="connect-win-line connect-win-line-halo"
+                    d={winPathD}
+                    pathLength={3}
+                    strokeWidth={Math.max(5, boardCell * 0.16)}
+                  />
+                  <path
+                    className="connect-win-line connect-win-line-core"
+                    d={winPathD}
+                    pathLength={3}
+                    strokeWidth={Math.max(2.2, boardCell * 0.075)}
+                  />
+                  {winPoints.map((point, pointIndex) => (
+                    <circle
+                      key={pointIndex}
+                      className="connect-win-node"
+                      cx={point.x}
+                      cy={point.y}
+                      r={Math.max(2.2, boardCell * 0.062)}
+                      strokeWidth={Math.max(1, boardCell * 0.03)}
+                      style={
+                        {
+                          "--node-delay": `${
+                            (WIN_LINE_DELAY_MS +
+                              pointIndex * WIN_LINE_STEP_MS) /
+                            1000
+                          }s`,
+                        } as CSSProperties
+                      }
+                    />
+                  ))}
+                </svg>
+              )}
             </div>
           }
           hand={null}
@@ -503,7 +704,7 @@ export default function ConnectTable({
         </section>
       </aside>
 
-      {gameOver && (
+      {gameOver && modalShown && (
         <Modal
           title={resultTitle}
           subtitle={resultSubtitle}

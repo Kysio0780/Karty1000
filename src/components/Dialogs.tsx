@@ -47,6 +47,7 @@ import { PanRulesBody } from "../pan/PanRules";
 import { KierkiRulesBody } from "../kierki/KierkiRules";
 import { MemoryRulesBody } from "../memory/MemoryRules";
 import { ConnectRulesBody } from "../connect/ConnectRules";
+import { StatkiRulesBody } from "../statki/StatkiRules";
 import { TrophyIcon } from "./TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
 
@@ -509,6 +510,17 @@ export default function Dialogs({
         wide
       >
         <ConnectRulesBody onClose={onClose} />
+      </Modal>
+    );
+  if (kind === "rules" && currentGameId === "statki")
+    return (
+      <Modal
+        title="Statki: zatop całą flotę."
+        subtitle="Plansza 10×10, flota 17 pól i jeden strzał na turę. Wygrywa ten, kto pierwszy zatopi wszystkie statki."
+        onClose={onClose}
+        wide
+      >
+        <StatkiRulesBody onClose={onClose} />
       </Modal>
     );
   if (kind === "rules")

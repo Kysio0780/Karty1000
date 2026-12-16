@@ -10,6 +10,8 @@ import {
 } from "../games/registry";
 import type { Difficulty } from "../game";
 import type { Settings } from "../storage";
+import type { StatkiFleetVariant } from "../statki/statki";
+import { STATKI_FLEET_VARIANTS } from "../statki/statki";
 import type { LobbySnapshot } from "../network/lobbySession";
 import LobbyStatusButton from "./LobbyStatusButton";
 import OnlinePanel, { type OnlineJoinRequest } from "./OnlinePanel";
@@ -29,6 +31,8 @@ export interface GameSeatConfig {
 export interface GameConfig {
   playerCount: number;
   seats: GameSeatConfig[];
+  /** Statki: wariant floty wybrany w konfiguracji (domyślnie klasyczna). */
+  fleetVariant?: StatkiFleetVariant;
 }
 
 /** Strona startowa: wybór gry z listy. Brak przycisków Kontynuuj/Nowa gra.
@@ -262,7 +266,9 @@ export default function StartPage({
         const count =
           id === "connect"
             ? 2
-            : id === "kierki"
+            : id === "statki"
+              ? 2
+              : id === "kierki"
               ? 4
               : id === "memory"
                 ? lobbyHost
@@ -283,7 +289,11 @@ export default function StartPage({
             difficulty: level,
           });
         }
-        return { playerCount: count, seats };
+        return {
+          playerCount: count,
+          seats,
+          fleetVariant: id === "statki" ? "classic" : undefined,
+        };
       }
 
       function openConfig(id: GameId) {
@@ -351,7 +361,8 @@ export default function StartPage({
     ) &&
     (activeGame?.id !== "tysiac" || config.playerCount === 3) &&
     (activeGame?.id !== "kierki" || config.playerCount === 4) &&
-    (activeGame?.id !== "connect" || config.playerCount === 2);
+    (activeGame?.id !== "connect" || config.playerCount === 2) &&
+    (activeGame?.id !== "statki" || config.playerCount === 2);
 
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;
@@ -581,7 +592,52 @@ export default function StartPage({
                         onClick={() => openConfig(entry.id)}
                       >
                         <span className="game-tile-top">
-                          <strong>{entry.name}</strong>
+                          <span className="game-tile-name">
+                            {entry.id === "statki" && (
+                              <svg
+                                className="start-brand-svg game-tile-svg"
+                                viewBox="0 0 20 22"
+                                aria-hidden="true"
+                                focusable="false"
+                              >
+                                <path
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  strokeLinejoin="round"
+                                  d="M2.4 11.2 h15.2 l-2.1 4.6 a2.4 2.4 0 0 1 -2.15 1.4 H6.65 a2.4 2.4 0 0 1 -2.15 -1.4 Z"
+                                />
+                                <rect
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  x="7.6"
+                                  y="7.4"
+                                  width="4.8"
+                                  height="3.8"
+                                  rx="1"
+                                />
+                                <rect
+                                  className="start-brand-accent"
+                                  x="9.6"
+                                  y="2.6"
+                                  width="0.9"
+                                  height="4.8"
+                                  rx="0.45"
+                                />
+                                <path
+                                  className="start-brand-accent"
+                                  strokeLinejoin="round"
+                                  d="M10 2.8 h4.6 l-1.5 1.5 1.5 1.5 H10 Z"
+                                />
+                                <path
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  strokeLinecap="round"
+                                  d="M2.6 19.4 q1.2 -1.2 2.4 0 q1.2 1.2 2.4 0 q1.2 -1.2 2.4 0 q1.2 1.2 2.4 0 q1.2 -1.2 2.4 0"
+                                />
+                              </svg>
+                            )}
+                            <strong>{entry.name}</strong>
+                          </span>
                           <span
                             className={`game-tile-status ${soon ? "is-soon" : "is-ready"}`}
                           >
@@ -638,7 +694,9 @@ export default function StartPage({
                                           ? [4]
                                           : activeGame.id === "connect"
                                             ? [2]
-                                            : [3]
+                                            : activeGame.id === "statki"
+                                              ? [2]
+                                              : [3]
                                     ).map((count) => (
                                       <button
                                         key={count}
@@ -650,6 +708,8 @@ export default function StartPage({
                                           (activeGame.id === "tysiac" && count !== 3) ||
                                           (activeGame.id === "kierki" && count !== 4) ||
                                           (activeGame.id === "connect" && count !== 2)
+                                          ||
+                                          (activeGame.id === "statki" && count !== 2)
                                         }
                                       >
                                         {count}
@@ -672,6 +732,10 @@ export default function StartPage({
                                     <p className="config-note">
                                       Connect gra się na 2 osoby.
                                     </p>
+                                  ) : activeGame.id === "statki" ? (
+                                    <p className="config-note">
+                                      Statki gra się na 2 osoby.
+                                    </p>
                                   ) : activeGame.id === "memory" ? (
                                     <p className="config-note">
                                       Memory: od 1 do 4 osób. Solo to jeden
@@ -679,6 +743,43 @@ export default function StartPage({
                                     </p>
                                   ) : null}
                                 </div>
+
+                                {activeGame.id === "statki" && (
+                                  <div className="config-field">
+                                    <span className="config-label">Wariant floty</span>
+                                    <select
+                                      className="config-difficulty"
+                                      value={config.fleetVariant ?? "classic"}
+                                      onChange={(event) =>
+                                        setConfigDraft((current) =>
+                                          current
+                                            ? {
+                                                ...current,
+                                                fleetVariant: event.target
+                                                  .value as StatkiFleetVariant,
+                                              }
+                                            : current,
+                                        )
+                                      }
+                                      aria-label="Wariant floty Statków"
+                                    >
+                                      {STATKI_FLEET_VARIANTS.map((variant) => (
+                                        <option
+                                          key={variant.id}
+                                          value={variant.id}
+                                        >
+                                          {variant.name} — {variant.hint}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <p className="config-note">
+                                      Domyślnie klasyczna: 5 statków 5/4/3/3/2
+                                      (17 pól). Kształty: 10 statków 4/3/3/2/2/2/1/1/1/1
+                                      (20 pól), każdy zbudowany z pól stykających się
+                                      bokami.
+                                    </p>
+                                  </div>
+                                )}
 
                                 <div className="config-seats">
                                   {config.seats.map((seat, index) => (
@@ -756,7 +857,9 @@ export default function StartPage({
                                         ? "Kierki: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
                                         : activeGame.id === "connect"
                                           ? "Connect: dwa miejsca — Twoje i połączonego gościa; wolne miejsce zajmuje AI."
-                                          : activeGame.id === "memory"
+                                          : activeGame.id === "statki"
+                                            ? "Statki: dwa miejsca — Twoje i połączonego gościa. Każdy układa własną flotę u siebie."
+                                            : activeGame.id === "memory"
                                           ? "Memory: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
                                           : "Pan: cztery miejsca — Twoje i połączonych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
                                     : activeGame.id === "tysiac"
@@ -765,7 +868,9 @@ export default function StartPage({
                                         ? "Kierki: cztery miejsca, jedno Twoje i trzej przeciwnicy AI."
                                         : activeGame.id === "connect"
                                           ? "Connect: dwa miejsca — Twoje i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w saloniku przez Wi-Fi."
-                                          : activeGame.id === "memory"
+                                          : activeGame.id === "statki"
+                                            ? "Statki: dwa miejsca — Twoje i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w saloniku przez Wi-Fi."
+                                            : activeGame.id === "memory"
                                           ? "Memory: jedno miejsce Twoje, pozostałe AI z wybranym poziomem. Więcej osób zagrasz w saloniku przez Wi-Fi."
                                           : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
                                 </p>

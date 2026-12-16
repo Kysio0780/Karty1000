@@ -1,0 +1,970 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import {
+  ArrowRight,
+  Check,
+  Crosshair,
+  Hand,
+  RotateCcw,
+  Ship,
+  UsersRound,
+} from "lucide-react";
+import { type AIDifficulty, type Difficulty } from "../game";
+import Modal from "../components/Modal";
+import { TrophyIcon } from "../components/TrophyIcon";
+import {
+  chooseStatkiAIAction,
+  createRandomFleet,
+  STATKI_CELLS,
+  STATKI_SIZE,
+  statkiCanAddCell,
+  statkiCanPlace,
+  statkiFleet,
+  statkiFleetCells,
+  statkiHitsBy,
+  statkiLabel,
+  statkiReducer,
+  statkiRemainingShips,
+  statkiShipAt,
+  statkiShipCells,
+  statkiShipHits,
+  statkiShotsBy,
+  statkiSunkShips,
+  statkiValidFleet,
+  type StatkiAction,
+  type StatkiGameState,
+  type StatkiOrientation,
+  type StatkiShip,
+} from "./statki";
+import { loadStatkiGame, saveStatkiGame } from "./storage";
+
+const speedDelay = { slow: 1300, normal: 800, fast: 380 };
+const SHOT_LOCK_MS = 900;
+const WIN_LOCK_MS = 1500;
+const WIN_REDUCED_MS = 600;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+export interface StatkiSnapshotPlayer {
+  name: string;
+  shipsLeft: number;
+  hits: number;
+  isHuman: boolean;
+}
+
+export interface StatkiSnapshotEvent {
+  text: string;
+  kind: string;
+}
+
+export interface StatkiSnapshot {
+  players: StatkiSnapshotPlayer[];
+  events: StatkiSnapshotEvent[];
+}
+
+const COLUMN_LETTERS = Array.from({ length: STATKI_SIZE }, (_, index) =>
+  String.fromCharCode(65 + index),
+);
+
+function shotAt(state: StatkiGameState, index: number) {
+  return state.shots.find((shot) => shot.index === index);
+}
+
+export default function StatkiTable({
+  playerName,
+  difficulty,
+  speed = "normal",
+  onNewGame,
+  onMenu,
+  onProgressChange,
+  onSnapshot,
+  initialState,
+  initialHumanSeats,
+  link,
+}: {
+  playerName: string;
+  difficulty: Difficulty;
+  speed?: "slow" | "normal" | "fast";
+  onNewGame: () => void;
+  onMenu?: () => void;
+  onProgressChange?: (inProgress: boolean) => void;
+  onSnapshot?: (snapshot: StatkiSnapshot) => void;
+  initialState?: StatkiGameState;
+  initialHumanSeats?: number[];
+  link?: {
+    state: StatkiGameState;
+    localSeat: number;
+    humanSeats: number[];
+    connected: boolean;
+    send: (action: StatkiAction) => void;
+  };
+}) {
+  const [localState, localDispatch] = useReducer(
+    (previous: StatkiGameState, action: StatkiAction) =>
+      statkiReducer(previous, action),
+    undefined,
+    () => initialState ?? loadStatkiGame(playerName, difficulty),
+  );
+  const humanSeat = link ? link.localSeat : (initialHumanSeats?.[0] ?? 0);
+  const isGuestLink = !!link && link.localSeat !== 0;
+  const [guestShips, setGuestShips] = useState<StatkiShip[]>([]);
+
+  const base = link ? link.state : localState;
+  // Gość w saloniku układa flotę lokalnie; dopiero SETUP wysyła ją hostowi.
+  // useMemo trzyma referencję stabilną między renderami (efekt snapshotu i
+  // animacje zależą od tożsamości stanu).
+  const state = useMemo<StatkiGameState>(
+    () =>
+      isGuestLink && base.phase === "setup"
+        ? {
+            ...base,
+            fleets: [
+              base.fleets[0],
+              {
+                ships: guestShips,
+                ready: base.fleets[humanSeat]?.ready ?? false,
+              },
+            ],
+          }
+        : base,
+    [base, isGuestLink, guestShips, humanSeat],
+  );
+
+  useEffect(() => {
+    if (!isGuestLink) {
+      setGuestShips((current) => (current.length ? [] : current));
+      return;
+    }
+    if (link?.state.phase !== "setup") {
+      setGuestShips((current) => (current.length ? [] : current));
+    }
+  }, [isGuestLink, link?.state.phase]);
+
+  const online = !link || link.connected;
+  const isSetup = state.phase === "setup";
+  const gameOver = state.phase === "gameOver";
+  const myTurn = state.phase === "playing" && state.turn === humanSeat && online;
+  const opponentSeat = 1 - humanSeat;
+  const fleet = state.fleets[humanSeat];
+  const variant = state.variant;
+  const specs = statkiFleet(variant);
+  const fleetCells = statkiFleetCells(variant);
+
+  const [armed, setArmed] = useState<string | null>(specs[0]?.id ?? null);
+  const [orientation, setOrientation] = useState<StatkiOrientation>("h");
+  const [hoverCell, setHoverCell] = useState<number | null>(null);
+  const [saved, setSaved] = useState(true);
+  const [locked, setLocked] = useState(false);
+  const [modalShown, setModalShown] = useState(
+    () => state.phase === "gameOver",
+  );
+  const lockTimerRef = useRef<number | undefined>(undefined);
+  const lastShotRef = useRef<StatkiGameState["lastShot"]>(state.lastShot);
+  const lastOverStateRef = useRef<StatkiGameState | null>(
+    state.phase === "gameOver" ? state : null,
+  );
+
+  const dispatch = useCallback(
+    (action: StatkiAction) => {
+      if (!link) {
+        localDispatch(action);
+        return;
+      }
+      if (!isGuestLink) {
+        link.send(action);
+        return;
+      }
+      if (action.type === "SETUP" || action.type === "READY") {
+        link.send(action);
+        return;
+      }
+      // Ustawianie floty gościa zostaje lokalne do chwili „Gotowy”.
+      setGuestShips((current) => {
+        const draft: StatkiGameState = {
+          ...link.state,
+          fleets: [
+            link.state.fleets[0],
+            {
+              ships: current,
+              ready: link.state.fleets[link.localSeat]?.ready ?? false,
+            },
+          ],
+        };
+        const next = statkiReducer(draft, action);
+        return next.fleets[link.localSeat].ships;
+      });
+    },
+    [link, isGuestLink],
+  );
+
+  useEffect(() => {
+    if (link) return;
+    setSaved(saveStatkiGame(localState));
+  }, [localState, link]);
+
+  useEffect(() => {
+    onProgressChange?.(state.phase === "playing");
+  }, [state.phase, onProgressChange]);
+
+  useEffect(() => {
+    onSnapshot?.({
+      players: state.playerNames.map((name, seat) => ({
+        name,
+        shipsLeft: statkiRemainingShips(state, seat),
+        hits: statkiHitsBy(state, seat),
+        isHuman: seat === humanSeat,
+      })),
+      events: state.log
+        .slice(-6)
+        .reverse()
+        .map((event) => ({ text: event.text, kind: event.kind })),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, humanSeat, onSnapshot]);
+
+  // Blokada wejścia na czas animacji strzału (i pełnej sekwencji końca).
+  const lastShot = state.lastShot;
+  const statePhase = state.phase;
+  useEffect(() => {
+    if (!lastShot) {
+      lastShotRef.current = null;
+      return;
+    }
+    if (lastShotRef.current === lastShot) return;
+    lastShotRef.current = lastShot;
+    if (prefersReducedMotion()) {
+      setLocked(false);
+      return;
+    }
+    const delay = statePhase === "gameOver" ? WIN_LOCK_MS : SHOT_LOCK_MS;
+    setLocked(true);
+    if (lockTimerRef.current) window.clearTimeout(lockTimerRef.current);
+    lockTimerRef.current = window.setTimeout(() => {
+      setLocked(false);
+      lockTimerRef.current = undefined;
+    }, delay);
+    return () => {
+      if (lockTimerRef.current) window.clearTimeout(lockTimerRef.current);
+    };
+  }, [lastShot, statePhase]);
+
+  useEffect(
+    () => () => {
+      if (lockTimerRef.current) window.clearTimeout(lockTimerRef.current);
+    },
+    [],
+  );
+
+  // Modal końca po sekwencji strzału; odtworzenie zapisu bez animacji.
+  useEffect(() => {
+    if (state.phase !== "gameOver") {
+      setModalShown(false);
+      return;
+    }
+    if (lastOverStateRef.current === state) {
+      setModalShown(true);
+      return;
+    }
+    lastOverStateRef.current = state;
+    const timer = window.setTimeout(
+      () => setModalShown(true),
+      prefersReducedMotion() ? WIN_REDUCED_MS : WIN_LOCK_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [state]);
+
+  // Offline: AI strzela po zakończeniu animacji poprzedniego strzału.
+  // Trafienie zostawia kolejkę przy AI, więc efekt odpala kolejny strzał.
+  useEffect(() => {
+    if (link) return;
+    if (state.phase !== "playing" || state.turn === humanSeat) return;
+    if (locked) return;
+    const seat = state.turn;
+    const level = (state.aiLevels?.[Math.max(0, seat - 1)] ??
+      (state.aiDifficulty === "random" ? "hard" : state.aiDifficulty) ??
+      "hard") as AIDifficulty;
+    const action = chooseStatkiAIAction(state, seat, level);
+    if (!action) return;
+    const timer = window.setTimeout(
+      () => localDispatch(action),
+      Math.max(480, speedDelay[speed]),
+    );
+    return () => window.clearTimeout(timer);
+  }, [state, speed, link, humanSeat, locked]);
+
+  const allPlaced = statkiValidFleet(fleet.ships, variant);
+  const waitingForOpponent =
+    isSetup && fleet.ready && !state.fleets[opponentSeat].ready;
+  const armedSpec = specs.find((ship) => ship.id === armed) ?? null;
+  const armedShip = fleet.ships.find((ship) => ship.id === armed) ?? null;
+  const previewCells =
+    isSetup && armedSpec && hoverCell !== null && variant === "classic"
+      ? (statkiShipCells(hoverCell, orientation, armedSpec.length) ?? [])
+      : [];
+  const previewValid =
+    isSetup && armedSpec && hoverCell !== null
+      ? variant === "classic"
+        ? statkiCanPlace(
+            fleet.ships,
+            hoverCell,
+            orientation,
+            armedSpec.length,
+            armedSpec.id,
+          )
+        : armedShip
+          ? statkiCanAddCell(fleet.ships, armedShip, hoverCell)
+          : statkiCanAddCell(fleet.ships, {
+              id: armedSpec.id,
+              name: armedSpec.name,
+              length: armedSpec.length,
+              cells: [],
+              sunk: false,
+            }, hoverCell)
+      : false;
+
+  function armNextShip(ships: StatkiShip[], skipId?: string) {
+    const next = specs.find(
+      (spec) =>
+        spec.id !== skipId &&
+        !ships.some((ship) => ship.id === spec.id && ship.cells.length >= spec.length),
+    );
+    setArmed(next?.id ?? null);
+  }
+
+  function selectShip(shipId: string) {
+    setArmed(shipId);
+  }
+
+  function handleSetupCell(index: number) {
+    if (!isSetup || fleet.ready || !online) return;
+    const placed = statkiShipAt(fleet, index);
+    if (variant === "classic") {
+      if (placed) {
+        dispatch({ type: "ROTATE", seat: humanSeat, shipId: placed.id });
+        return;
+      }
+      if (!armedSpec) return;
+      dispatch({
+        type: "PLACE",
+        seat: humanSeat,
+        shipId: armedSpec.id,
+        start: index,
+        orientation,
+      });
+      const nextShips = [
+        ...fleet.ships.filter((ship) => ship.id !== armedSpec.id),
+        {
+          id: armedSpec.id,
+          name: armedSpec.name,
+          length: armedSpec.length,
+          cells: statkiShipCells(index, orientation, armedSpec.length) ?? [],
+          sunk: false,
+        },
+      ];
+      armNextShip(nextShips, armedSpec.id);
+      return;
+    }
+    // Wariant kształtów: klik dodaje pole do uzbrojonego statku, klik w jego
+    // pole usuwa; klik w cudzy statek tylko go uzbraja.
+    if (placed) {
+      if (placed.id === armed) {
+        dispatch({
+          type: "REMOVE_CELL",
+          seat: humanSeat,
+          shipId: placed.id,
+          cell: index,
+        });
+      } else {
+        setArmed(placed.id);
+      }
+      return;
+    }
+    if (!armedSpec) return;
+    const current = armedShip;
+    if (current && current.cells.length >= current.length) {
+      armNextShip(fleet.ships, current.id);
+      return;
+    }
+    dispatch({
+      type: "ADD_CELL",
+      seat: humanSeat,
+      shipId: armedSpec.id,
+      cell: index,
+    });
+    if (current && current.cells.length + 1 >= armedSpec.length) {
+      armNextShip(fleet.ships, armedSpec.id);
+    }
+  }
+
+  function placeRandom() {
+    if (!isSetup || fleet.ready || !online) return;
+    if (isGuestLink) {
+      setGuestShips(createRandomFleet(Math.random, variant));
+      setArmed(null);
+      return;
+    }
+    dispatch({ type: "RANDOMIZE", seat: humanSeat });
+    setArmed(null);
+  }
+
+  function confirmReady() {
+    if (!isSetup || fleet.ready || !allPlaced) return;
+    if (isGuestLink) {
+      dispatch({ type: "SETUP", seat: humanSeat, ships: fleet.ships });
+    } else {
+      dispatch({ type: "READY", seat: humanSeat });
+    }
+  }
+
+  function handleShot(index: number) {
+    if (!myTurn || locked || !online) return;
+    if (state.shots.some((shot) => shot.index === index)) return;
+    dispatch({ type: "SHOT", seat: humanSeat, index });
+  }
+
+  const humanStatus = gameOver
+    ? "Koniec gry"
+    : isSetup
+      ? fleet.ready
+        ? "Flota gotowa"
+        : "Układasz flotę"
+      : myTurn
+        ? "Twój strzał"
+        : `Strzela: ${state.playerNames[state.turn]}`;
+
+  const resultTitle = gameOver
+    ? `Wygrana: ${state.playerNames[state.winner ?? 0]}`
+    : "";
+  const resultSubtitle = gameOver ? "Cała flota przeciwnika zatopiona." : "";
+  const rowOrder =
+    state.winner !== null ? [state.winner, 1 - state.winner] : [0, 1];
+
+  function renderOwnBoard() {
+    return (
+      <div className="statki-board statki-board-own" aria-label="Twoja flota">
+        <div className="statki-board-columns" aria-hidden="true">
+          <span />
+          {COLUMN_LETTERS.map((letter) => (
+            <span key={letter}>{letter}</span>
+          ))}
+        </div>
+        <div className="statki-board-main">
+          <div className="statki-board-rows" aria-hidden="true">
+            {Array.from({ length: STATKI_SIZE }, (_, row) => (
+              <span key={row}>{row + 1}</span>
+            ))}
+          </div>
+          <div
+            className="statki-grid"
+            role="grid"
+            aria-label="Twoja plansza 10 na 10"
+          >
+            {Array.from({ length: STATKI_CELLS }, (_, index) => {
+              const ship = statkiShipAt(fleet, index);
+              const shot = shotAt(state, index);
+              const isPreview = previewCells.includes(index);
+              const classes = [
+                "statki-cell",
+                ship ? "has-ship" : "",
+                shot?.hit ? "is-hit" : "",
+                shot && !shot.hit ? "is-miss" : "",
+                ship?.sunk ? "is-sunk" : "",
+                isPreview ? "is-preview" : "",
+                isPreview && !previewValid ? "is-preview-invalid" : "",
+                variant === "shapes" &&
+                isSetup &&
+                hoverCell === index &&
+                !ship
+                  ? previewValid
+                    ? "is-preview"
+                    : "is-preview-invalid"
+                  : "",
+                state.lastShot?.index === index ? "is-last-shot" : "",
+              ]
+                .filter(Boolean)
+                .join(" ");
+              const label = statkiLabel(index);
+              const content = shot?.hit ? (
+                <span className="statki-mark statki-mark-hit" aria-hidden="true" />
+              ) : shot ? (
+                <span className="statki-mark statki-mark-miss" aria-hidden="true" />
+              ) : null;
+              if (isSetup && !fleet.ready) {
+                return (
+                  <button
+                    key={index}
+                    type="button"
+                    className={classes}
+                    role="gridcell"
+                    aria-label={
+                      ship
+                        ? variant === "classic"
+                          ? `${label}: obróć ${ship.name}`
+                          : `${label}: ${ship.name}`
+                        : `${label}: ustaw statek`
+                    }
+                    onClick={() => handleSetupCell(index)}
+                    onMouseEnter={() => setHoverCell(index)}
+                    onMouseLeave={() =>
+                      setHoverCell((current) =>
+                        current === index ? null : current,
+                      )
+                    }
+                    onFocus={() => setHoverCell(index)}
+                    onBlur={() => setHoverCell(null)}
+                  >
+                    {content}
+                  </button>
+                );
+              }
+              return (
+                <div
+                  key={index}
+                  className={classes}
+                  role="gridcell"
+                  aria-label={
+                    shot
+                      ? `${label}: ${shot.hit ? "trafienie" : "pudło"}`
+                      : ship
+                        ? `${label}: ${ship.name}`
+                        : label
+                  }
+                >
+                  {content}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderTrackingBoard() {
+    const myShots = statkiShotsBy(state, humanSeat);
+    return (
+      <div
+        className="statki-board statki-board-tracking"
+        aria-label="Plansza strzałów"
+      >
+        <div className="statki-board-columns" aria-hidden="true">
+          <span />
+          {COLUMN_LETTERS.map((letter) => (
+            <span key={letter}>{letter}</span>
+          ))}
+        </div>
+        <div className="statki-board-main">
+          <div className="statki-board-rows" aria-hidden="true">
+            {Array.from({ length: STATKI_SIZE }, (_, row) => (
+              <span key={row}>{row + 1}</span>
+            ))}
+          </div>
+          <div
+            className="statki-grid"
+            role="grid"
+            aria-label="Plansza przeciwnika 10 na 10"
+          >
+            {Array.from({ length: STATKI_CELLS }, (_, index) => {
+              const shot = myShots.find((entry) => entry.index === index);
+              const classes = [
+                "statki-cell",
+                "statki-cell-target",
+                shot?.hit ? "is-hit" : "",
+                shot && !shot.hit ? "is-miss" : "",
+                shot?.sunk ? "is-sunk" : "",
+                !shot && myTurn && !locked && online ? "is-aim" : "",
+                state.lastShot?.index === index ? "is-last-shot" : "",
+              ]
+                .filter(Boolean)
+                .join(" ");
+              const label = statkiLabel(index);
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  className={classes}
+                  role="gridcell"
+                  aria-label={
+                    shot
+                      ? `${label}: ${shot.hit ? "trafienie" : "pudło"}`
+                      : `${label}: strzał`
+                  }
+                  aria-disabled={shot ? "true" : undefined}
+                  disabled={!myTurn || locked || !!shot || !online}
+                  onClick={() => handleShot(index)}
+                >
+                  {shot?.hit ? (
+                    <span
+                      className="statki-mark statki-mark-hit"
+                      aria-hidden="true"
+                    />
+                  ) : shot ? (
+                    <span
+                      className="statki-mark statki-mark-miss"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const fleetPanel = (
+    <section className="score-section statki-fleet-panel">
+      <div className="aside-heading">
+        <h2>Twoja flota</h2>
+        <Ship size={16} />
+      </div>
+      <div className="statki-fleet-list">
+        {specs.map((spec) => {
+          const ship = fleet.ships.find((entry) => entry.id === spec.id);
+          const built = ship?.cells.length ?? 0;
+          const hits = ship ? statkiShipHits(state, humanSeat, ship) : 0;
+          const isArmed = armed === spec.id;
+          return (
+            <button
+              key={spec.id}
+              type="button"
+              className={`statki-fleet-row${built > 0 ? " is-placed" : ""}${
+                ship?.sunk ? " is-sunk" : ""
+              }${isArmed ? " is-armed" : ""}`}
+              onClick={() => selectShip(spec.id)}
+              disabled={!isSetup || fleet.ready || !online}
+              aria-pressed={isArmed}
+            >
+              <span
+                className="statki-fleet-bar"
+                style={{ "--ship-len": spec.length } as CSSProperties}
+                aria-hidden="true"
+              />
+              <span className="statki-fleet-name">
+                {spec.name}
+                <span className="statki-fleet-meta">
+                  {spec.length} pól ·{" "}
+                  {ship
+                    ? ship.sunk
+                      ? "zatopiony"
+                      : `${hits}/${spec.length} trafień`
+                    : built > 0
+                      ? `${built}/${spec.length} pól`
+                      : "do ułożenia"}
+                </span>
+              </span>
+              <span className="statki-fleet-status" aria-hidden="true">
+                {built >= spec.length ? "✓" : "—"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {isSetup ? (
+        <div className="statki-setup-controls">
+          {variant === "classic" && (
+            <div
+              className="statki-orientation"
+              role="group"
+              aria-label="Ustawienie statku"
+            >
+              <button
+                type="button"
+                className={orientation === "h" ? "is-active" : ""}
+                onClick={() => setOrientation("h")}
+                disabled={fleet.ready}
+              >
+                Poziomo
+              </button>
+              <button
+                type="button"
+                className={orientation === "v" ? "is-active" : ""}
+                onClick={() => setOrientation("v")}
+                disabled={fleet.ready}
+              >
+                Pionowo
+              </button>
+            </div>
+          )}
+          <div className="statki-setup-actions">
+            <button
+              type="button"
+              className="button button-outline"
+              onClick={placeRandom}
+              disabled={fleet.ready || !online}
+            >
+              Losuj rozmieszczenie
+            </button>
+            <button
+              type="button"
+              className="button button-gold"
+              onClick={confirmReady}
+              disabled={!allPlaced || fleet.ready || !online}
+            >
+              Gotowy <Check size={15} />
+            </button>
+          </div>
+          <p className="statki-hint">
+            {fleet.ready
+              ? waitingForOpponent
+                ? "Czekam na drugiego gracza…"
+                : "Flota gotowa."
+              : variant === "classic"
+                ? "Kliknij statek z listy, potem pole na planszy. Kliknięcie ustawionego statku obraca go."
+                : "Klikaj pola, żeby budować statek — każde kolejne pole musi dotykać poprzednich bokiem. Kliknięcie pola statku usuwa je."}
+          </p>
+        </div>
+      ) : (
+        <div className="score-goal">
+          <span>
+            Zatop wszystkie statki przeciwnika. Trafienie zostawia kolejkę,
+            pudło oddaje ją rywalowi.
+          </span>
+        </div>
+      )}
+    </section>
+  );
+
+  return (
+    <div className="game-layout statki-layout">
+      <section className="play-column" aria-label="Stół do gry w Statki">
+        <div className="section-heading">
+          <h2>
+            Twój stolik<span className="table-mode">Statki</span>
+          </h2>
+          <span className="round-number">
+            {isSetup ? "Układanie floty" : `Strzały ${state.moveCount}`}
+          </span>
+        </div>
+
+        <div className="statki-opponent-strip">
+          <span className="avatar avatar-1 avatar-small">
+            <Ship size={17} strokeWidth={1.5} />
+          </span>
+          <div>
+            <strong>{state.playerNames[opponentSeat]}</strong>
+            <span>
+              {statkiRemainingShips(state, opponentSeat)} z{" "}
+              {state.fleets[opponentSeat].ships.length || specs.length} statków ·{" "}
+              {statkiHitsBy(state, opponentSeat)} trafień
+            </span>
+          </div>
+          <span className={`statki-turn-chip${myTurn ? " is-mine" : ""}`}>
+            <Crosshair size={13} />
+            {gameOver
+              ? "Koniec"
+              : isSetup
+                ? "Układanie floty"
+                : myTurn
+                  ? "Twój strzał"
+                  : `Strzela ${state.playerNames[state.turn]}`}
+          </span>
+        </div>
+
+        {isSetup ? (
+          <div className="statki-setup-stage">
+            {renderOwnBoard()}
+            <div className="statki-setup-help">
+              <span className="eyebrow">ROZMIESZCZENIE</span>
+              <h3>Ułóż całą flotę.</h3>
+              <p>
+                {allPlaced
+                  ? "Cała flota jest na planszy. Kliknij „Gotowy”, żeby zacząć strzelać."
+                  : `Ustawionych statków: ${fleet.ships.filter((ship) => ship.cells.length >= ship.length).length} z ${specs.length}. Statki nie mogą się stykać, także narożnikami.`}
+              </p>
+              <ul className="statki-setup-legend">
+                <li>
+                  <span className="statki-legend-swatch is-hull" /> Kadłub statku
+                </li>
+                <li>
+                  <span className="statki-legend-swatch is-water" /> Puste pole
+                </li>
+              </ul>
+            </div>
+          </div>
+        ) : (
+          <div className="statki-boards">
+            <div className="statki-board-wrap is-active">
+              <span className="statki-board-title">Strzały</span>
+              {renderTrackingBoard()}
+            </div>
+            <div className="statki-board-wrap is-active">
+              <span className="statki-board-title">Twoja flota</span>
+              {renderOwnBoard()}
+            </div>
+          </div>
+        )}
+
+        <div className="statki-status-line" role="status">
+          <span className="avatar avatar-0 avatar-small">
+            <Hand size={17} strokeWidth={1.5} />
+          </span>
+          <strong>{state.playerNames[humanSeat]}</strong>
+          <span>{humanStatus}</span>
+          <span className="statki-status-sep" />
+          <span>
+            Flota: {statkiRemainingShips(state, humanSeat)}/{specs.length} ·{" "}
+            {statkiHitsBy(state, humanSeat)} trafień
+          </span>
+        </div>
+
+        <footer className="table-footer">
+          <span>
+            <Check size={13} />
+            {link
+              ? link.connected
+                ? "Gra przez Wi-Fi — partia nie zapisuje się lokalnie"
+                : "Łączenie przez Wi-Fi…"
+              : saved
+                ? "Twoja partia zapisuje się automatycznie"
+                : "Zapis niedostępny w tej przeglądarce"}
+          </span>
+          <span>
+            {variant === "shapes" ? "Kształty" : "Klasyczna"} · 10×10, flota{" "}
+            {fleetCells} pól.
+          </span>
+        </footer>
+      </section>
+
+      <aside className="game-aside" aria-label="Przebieg partii Statki">
+        {fleetPanel}
+
+        <section className="score-section">
+          <div className="aside-heading">
+            <h2>Przy stoliku</h2>
+            <UsersRound size={16} />
+          </div>
+          <div className="score-caption">
+            <span>GRACZ</span>
+            <span>STATKI</span>
+          </div>
+          <div className="score-list">
+            {state.playerNames.map((name, seat) => (
+              <div
+                className={`score-row ${seat === humanSeat ? "your-score" : ""}`}
+                key={seat}
+              >
+                <span className="score-position">
+                  {String(seat + 1).padStart(2, "0")}
+                </span>
+                <div className="score-name">
+                  <strong>
+                    {name}
+                    {seat === humanSeat && <span> to Ty</span>}
+                  </strong>
+                  <span>{statkiHitsBy(state, seat)} trafień</span>
+                </div>
+                <strong className="score-value">
+                  {statkiSunkShips(state, seat)}
+                </strong>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="activity-section activity-open">
+          <div className="aside-heading">
+            <h2>Przebieg partii</h2>
+          </div>
+          <div className="activity-list" aria-live="polite">
+            {[...state.log]
+              .slice(-8)
+              .reverse()
+              .map((event, index) => (
+                <div
+                  className={`activity-item event-${
+                    event.kind === "win" || event.kind === "sunk"
+                      ? "meld"
+                      : "info"
+                  } ${index === 0 ? "latest-event" : ""}`}
+                  key={event.id}
+                >
+                  <span className="activity-bullet" />
+                  <p>{event.text}</p>
+                </div>
+              ))}
+          </div>
+        </section>
+
+        <section className="table-tip statki-tip">
+          <span className="eyebrow">JAK GRAĆ</span>
+          <h3>Zatop całą flotę przeciwnika.</h3>
+          <p>
+            Trafienie daje kolejny strzał, pudło oddaje kolejkę. Statki nie
+            mogą się stykać, także po przekątnej.
+          </p>
+        </section>
+      </aside>
+
+      {gameOver && modalShown && (
+        <Modal title={resultTitle} subtitle={resultSubtitle} onClose={onNewGame}>
+          <div className="pan-result statki-result">
+            {rowOrder.map((seat, index) => {
+              const isWinner = state.winner === seat;
+              return (
+                <div
+                  className={`pan-result-row statki-result-row${
+                    isWinner ? " is-winner" : ""
+                  }`}
+                  key={seat}
+                >
+                  <span className="trophy-row-lead">
+                    <span
+                      className={`trophy-slot ${isWinner ? "has-trophy" : ""}`}
+                    >
+                      {isWinner ? (
+                        <TrophyIcon rank={1} />
+                      ) : (
+                        <span className="trophy-rank">
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                      )}
+                    </span>
+                    <span className="trophy-row-name">
+                      {state.playerNames[seat]}
+                    </span>
+                  </span>
+                  <span className="statki-result-detail">
+                    {statkiSunkShips(state, seat)}/
+                    {state.fleets[seat].ships.length || specs.length} zatopionych
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="statki-modal-actions">
+            <button
+              type="button"
+              className="button button-green modal-primary"
+              onClick={onNewGame}
+            >
+              Nowa partia <RotateCcw size={15} />
+            </button>
+            {onMenu && (
+              <button
+                type="button"
+                className="button button-outline modal-primary"
+                onClick={onMenu}
+              >
+                Menu <ArrowRight size={15} />
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

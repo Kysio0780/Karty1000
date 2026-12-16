@@ -104,6 +104,17 @@ import {
   type ConnectAction,
   type ConnectGameState,
 } from "./connect/connect";
+import StatkiTable, { type StatkiSnapshot } from "./statki/StatkiTable";
+import {
+  clearSavedStatkiGame,
+  loadSavedStatkiGame,
+} from "./statki/storage";
+import {
+  createStatkiGame,
+  type StatkiAction,
+  type StatkiFleetVariant,
+  type StatkiGameState,
+} from "./statki/statki";
 import { getGame, type GameId } from "./games/registry";
 import { hasSavedGame, resolveBoot } from "./games/boot";
 import { CardBack, PlayingCard } from "./components/Cards";
@@ -344,6 +355,23 @@ export default function App() {
   );
   const connectStateRef = useRef<ConnectGameState | null>(null);
   const [connectSnapshot, setConnectSnapshot] = useState<ConnectSnapshot | null>(
+    null,
+  );
+  // Statki (SPEC 22): stan offline z panelu oraz stan sesji saloniku.
+  const [statkiKey, setStatkiKey] = useState(0);
+  const [statkiConfig, setStatkiConfig] = useState<{
+    initialState: StatkiGameState;
+    humanSeats: number[];
+  } | null>(null);
+  const [statkiInProgress, setStatkiInProgress] = useState(false);
+  const [statkiMode, setStatkiMode] = useState<{
+    role: "host" | "guest";
+    localSeat: 0 | 1;
+    connected: boolean;
+  } | null>(null);
+  const [statkiState, setStatkiState] = useState<StatkiGameState | null>(null);
+  const statkiStateRef = useRef<StatkiGameState | null>(null);
+  const [statkiSnapshot, setStatkiSnapshot] = useState<StatkiSnapshot | null>(
     null,
   );
   const [stats, setStats] = useState<Stats>(() =>
@@ -735,7 +763,9 @@ export default function App() {
             ? memoryInProgress || (gameStarted && !startPageOpen)
             : currentGame === "connect"
               ? connectInProgress || (gameStarted && !startPageOpen)
-              : gameStarted && !roundOver;
+              : currentGame === "statki"
+                ? statkiInProgress || (gameStarted && !startPageOpen)
+                : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? "Bierzesz lewę"
@@ -969,6 +999,10 @@ export default function App() {
     setConnectState(null);
     connectStateRef.current = null;
     setConnectInProgress(false);
+    setStatkiMode(null);
+    setStatkiState(null);
+    statkiStateRef.current = null;
+    setStatkiInProgress(false);
     setGameStarted(false);
     setStartPageOpen(true);
     setDialog(null);
@@ -986,7 +1020,8 @@ export default function App() {
       | PanGameState
       | KierkiGameState
       | MemoryGameState
-      | ConnectGameState,
+      | ConnectGameState
+      | StatkiGameState,
   ) {
     const snap = lobbyRef.current?.getSnapshot();
     const seat = snap?.selfSeat ?? 0;
@@ -1061,6 +1096,17 @@ export default function App() {
       });
       setConnectInProgress(next.phase === "playing");
       setConnectKey((key) => key + 1);
+    } else if (gameId === "statki") {
+      const next = state as StatkiGameState;
+      statkiStateRef.current = next;
+      setStatkiState(next);
+      setStatkiMode({
+        role: snap?.isHost ? "host" : "guest",
+        localSeat: seat as 0 | 1,
+        connected: true,
+      });
+      setStatkiInProgress(next.phase === "playing");
+      setStatkiKey((key) => key + 1);
     }
   }
 
@@ -1071,7 +1117,8 @@ export default function App() {
       | PanGameState
       | KierkiGameState
       | MemoryGameState
-      | ConnectGameState,
+      | ConnectGameState
+      | StatkiGameState,
   ) {
     if (gameId === "tysiac") {
       dispatch({ type: "HYDRATE", state: state as GameState });
@@ -1087,6 +1134,9 @@ export default function App() {
     } else if (gameId === "connect") {
       connectStateRef.current = state as ConnectGameState;
       setConnectState(state as ConnectGameState);
+    } else if (gameId === "statki") {
+      statkiStateRef.current = state as StatkiGameState;
+      setStatkiState(state as StatkiGameState);
     }
   }
 
@@ -1215,7 +1265,12 @@ export default function App() {
         lobbyRef.current?.selectGame({
           gameId: id,
           aiLevel: level,
-          playerCount: id === "tysiac" ? 3 : id === "connect" ? 2 : 4,
+          playerCount:
+            id === "tysiac" ? 3 : id === "connect" || id === "statki" ? 2 : 4,
+          fleetVariant:
+            id === "statki"
+              ? (config.fleetVariant ?? "classic")
+              : undefined,
         });
         lobbyRef.current?.startGame();
         return;
@@ -1252,6 +1307,46 @@ export default function App() {
         if (!resumable) clearSavedConnectGame();
         setTransition({ gameId: "connect", active: true });
         setConnectKey((key) => key + 1);
+        setDialog(null);
+        return;
+      }
+      if (id === "statki") {
+        const human = config.seats[0];
+        const ai = config.seats.slice(1);
+        const level = ai[0]?.difficulty ?? settings.difficulty;
+        const seatLevels = ai.map((seat) => seat.difficulty);
+        const variant: StatkiFleetVariant = config.fleetVariant ?? "classic";
+        // Zapis po powrocie/reloadzie: partia w toku i ten sam wariant floty.
+        const saved = loadSavedStatkiGame();
+        const resumable =
+          saved &&
+          saved.phase === "playing" &&
+          saved.shots.length > 0 &&
+          saved.variant === variant
+            ? saved
+            : null;
+        const initial =
+          resumable ??
+          createStatkiGame(Math.random, human.name, level, seatLevels, {
+            variant,
+          });
+        statkiStateRef.current = null;
+        setStatkiConfig({ initialState: initial, humanSeats: [0] });
+        setStatkiMode(null);
+        setStatkiState(null);
+        setStatkiInProgress(false);
+        setSettings((previous) => ({
+          ...previous,
+          difficulty: level,
+          lastGame: "statki",
+        }));
+        setPendingGame(null);
+        setGameStarted(true);
+        setStartPageOpen(false);
+        setStartNotice("");
+        if (!resumable) clearSavedStatkiGame();
+        setTransition({ gameId: "statki", active: true });
+        setStatkiKey((key) => key + 1);
         setDialog(null);
         return;
       }
@@ -1502,6 +1597,35 @@ export default function App() {
     setConnectInProgress(false);
     clearSavedConnectGame();
     setConnectKey((key) => key + 1);
+  }
+
+  /** Akcje Statków w saloniku (offline StatkiTable woła lokalny reducer sam). */
+  function statkiSendAction(action: StatkiAction) {
+    if (lobbyRef.current && mpViaLobby) {
+      lobbyRef.current.sendStatkiAction(action);
+    }
+  }
+
+  /** „Nowa partia” w Statkach offline: ta sama flota, nowe losowanie startu. */
+  function restartStatkiGame() {
+    if (lobbyRef.current || statkiMode) {
+      openStartPage();
+      return;
+    }
+    const source = statkiStateRef.current ?? statkiConfig?.initialState ?? null;
+    const next = createStatkiGame(
+      Math.random,
+      playerName,
+      source?.aiDifficulty ?? settings.difficulty,
+      source?.aiLevels ?? [],
+      { variant: source?.variant ?? "classic" },
+    );
+    statkiStateRef.current = null;
+    setStatkiConfig({ initialState: next, humanSeats: [0] });
+    setStatkiState(null);
+    setStatkiInProgress(false);
+    clearSavedStatkiGame();
+    setStatkiKey((key) => key + 1);
   }
 
   function panHostCreate(name: string) {
@@ -2199,7 +2323,9 @@ export default function App() {
                 ? "MEMORY. ZNAJDŹ WSZYSTKIE PARY."
                 : currentGame === "connect"
                   ? "CONNECT. UŁÓŻ CZTERY W LINII."
-                  : DEFAULT_MODAL_EYEBROW
+                  : currentGame === "statki"
+                    ? "STATKI. ZATOP CAŁĄ FLOTĘ."
+                    : DEFAULT_MODAL_EYEBROW
         }
       >
       <div className="app-shell">
@@ -2237,7 +2363,8 @@ export default function App() {
                           panMode !== null ||
                           kierkiMode !== null ||
                           memoryMode !== null ||
-                          connectMode !== null
+                          connectMode !== null ||
+                          statkiMode !== null
                         }
                         difficulty={settings.difficulty}
                         settings={settings}
@@ -2515,6 +2642,30 @@ export default function App() {
                   : undefined
               }
               onSnapshot={setConnectSnapshot}
+            />
+          ) : currentGame === "statki" ? (
+            <StatkiTable
+              key={statkiKey}
+              playerName={playerName}
+              difficulty={settings.difficulty}
+              speed={settings.speed}
+              onNewGame={statkiMode ? openStartPage : restartStatkiGame}
+              onMenu={openStartPage}
+              onProgressChange={setStatkiInProgress}
+              initialState={statkiConfig?.initialState}
+              initialHumanSeats={statkiConfig?.humanSeats}
+              link={
+                statkiMode && statkiState
+                  ? {
+                      state: statkiState,
+                      localSeat: statkiMode.localSeat,
+                      humanSeats: mpHumanSeats,
+                      connected: statkiMode.connected,
+                      send: statkiSendAction,
+                    }
+                  : undefined
+              }
+              onSnapshot={setStatkiSnapshot}
             />
           ) : currentGame === "memory" ? (
             <MemoryTable
@@ -3315,6 +3466,13 @@ export default function App() {
                               value: `${player.tokens}`,
                               isHuman: player.isHuman,
                             }))
+                        : currentGame === "statki" && statkiSnapshot
+                          ? statkiSnapshot.players.map((player) => ({
+                              name: player.name,
+                              detail: `${player.shipsLeft} statków · ${player.hits} trafień`,
+                              value: `${player.hits}`,
+                              isHuman: player.isHuman,
+                            }))
                         : currentGame === "memory" && memorySnapshot
                           ? memorySnapshot.players.map((player) => ({
                               name: player.name,
@@ -3341,7 +3499,9 @@ export default function App() {
                             ? memorySnapshot.events
                             : currentGame === "connect" && connectSnapshot
                               ? connectSnapshot.events
-                              : recentEvents.map((event) => ({ text: event.text }))
+                              : currentGame === "statki" && statkiSnapshot
+                                ? statkiSnapshot.events
+                                : recentEvents.map((event) => ({ text: event.text }))
                     }
                     onRules={() => {
                       setInfoOpen(false);

@@ -53,6 +53,14 @@ import {
   type ConnectGameState,
 } from "../connect/connect";
 import { isConnectGameState } from "../connect/storage";
+import {
+  createStatkiGame,
+  statkiReducer,
+  type StatkiAction,
+  type StatkiFleetVariant,
+  type StatkiGameState,
+} from "../statki/statki";
+import { isStatkiGameState } from "../statki/storage";
 import { sanitizeName } from "../utils/names";
 import {
   createHostRoomHub,
@@ -60,13 +68,20 @@ import {
   type RoomHub,
 } from "./peerRoom";
 
-export type LobbyGameId = "tysiac" | "pan" | "kierki" | "memory" | "connect";
+export type LobbyGameId =
+  | "tysiac"
+  | "pan"
+  | "kierki"
+  | "memory"
+  | "connect"
+  | "statki";
 export type LobbyGameState =
   | GameState
   | PanGameState
   | KierkiGameState
   | MemoryGameState
-  | ConnectGameState;
+  | ConnectGameState
+  | StatkiGameState;
 export type LobbyStatus = "connecting" | "connected" | "disconnected" | "playing";
 
 export interface LobbyPlayer {
@@ -90,6 +105,8 @@ export interface LobbyGameConfig {
   gameId: LobbyGameId;
   aiLevel: AIDifficulty;
   playerCount: number;
+  /** Statki: wybrany wariant floty (domyślnie klasyczna). */
+  fleetVariant?: StatkiFleetVariant;
 }
 
 export interface LobbySnapshot {
@@ -138,6 +155,7 @@ type LobbyMessage =
   | { type: "kierki-action"; action: KierkiAction }
   | { type: "memory-action"; action: MemoryAction }
   | { type: "connect-action"; action: ConnectAction }
+  | { type: "statki-action"; action: StatkiAction }
   | { type: "rename"; name: string }
   | { type: "join-declined"; reason?: string };
 
@@ -166,6 +184,7 @@ export interface LobbySession {
   sendKierkiAction: (action: KierkiAction) => void;
   sendMemoryAction: (action: MemoryAction) => void;
   sendConnectAction: (action: ConnectAction) => void;
+  sendStatkiAction: (action: StatkiAction) => void;
   destroy: () => void;
 }
 
@@ -185,6 +204,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   let kierki: KierkiGameState | null = null;
   let memory: MemoryGameState | null = null;
   let connect: ConnectGameState | null = null;
+  let statki: StatkiGameState | null = null;
   let timer: number | null = null;
 
   const guests = new Map<string, GuestRecord>();
@@ -574,6 +594,31 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     scheduleConnect();
   }
 
+  function broadcastStatki() {
+    if (!statki) return;
+    for (const guest of guests.values()) {
+      if (guest.seat < 0 || guest.seat >= statki.playerCount || !guest.connected) {
+        continue;
+      }
+      hub?.sendTo(guest.id, {
+        type: "state-update",
+        gameId: "statki",
+        state: filterStatkiForSeat(statki, guest.seat),
+      });
+    }
+    config.onGameState?.("statki", statki);
+    push();
+  }
+
+  /** Host stosuje akcję Statków (swoją własną albo zweryfikowaną od gościa). */
+  function applyStatki(action: StatkiAction) {
+    if (!statki) return;
+    const next = statkiReducer(statki, action);
+    if (next === statki) return;
+    statki = next;
+    broadcastStatki();
+  }
+
   function applyKierki(action: KierkiAction) {
     if (!kierki) return;
     const next = kierkiReducer(kierki, action, config.random);
@@ -629,6 +674,21 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       Number.isInteger(action.seat) &&
       action.seat === seat
     );
+  }
+
+  /**
+   * Gość Statków może tylko potwierdzić własną flotę i strzelać ze swojego
+   * miejsca. Ustawianie floty (PLACE/ADD_CELL/ROTATE/RANDOMIZE) zostaje
+   * lokalne u gościa do chwili SETUP.
+   */
+  function ownsStatki(action: StatkiAction, seat: number): boolean {
+    if (action.type === "SHOT") {
+      return Number.isInteger(action.seat) && action.seat === seat;
+    }
+    if (action.type === "SETUP" || action.type === "READY") {
+      return Number.isInteger(action.seat) && action.seat === seat;
+    }
+    return false;
   }
 
 
@@ -721,6 +781,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         applyConnect(message.action);
         return;
       }
+      case "statki-action": {
+        const guest = guests.get(guestId);
+        if (!guest || !statki || guest.seat < 0 || guest.seat > 1) return;
+        if (!ownsStatki(message.action, guest.seat)) return;
+        applyStatki(message.action);
+        return;
+      }
       default:
         return;
     }
@@ -783,7 +850,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           message.gameId !== "pan" &&
           message.gameId !== "kierki" &&
           message.gameId !== "memory" &&
-          message.gameId !== "connect"
+          message.gameId !== "connect" &&
+          message.gameId !== "statki"
         ) {
           return;
         }
@@ -796,6 +864,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           return;
         }
         if (message.gameId === "connect" && !isConnectGameState(message.state)) {
+          return;
+        }
+        if (message.gameId === "statki" && !isStatkiGameState(message.state)) {
           return;
         }
         if (typeof message.seat === "number" && message.seat >= 0) {
@@ -817,6 +888,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           return;
         }
         if (message.gameId === "connect" && !isConnectGameState(message.state)) {
+          return;
+        }
+        if (message.gameId === "statki" && !isStatkiGameState(message.state)) {
           return;
         }
         config.onGameState?.(message.gameId, message.state);
@@ -998,13 +1072,19 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       // Tysiąc = host + 2 gości, więc nadmiarowy (ostatnio przyjęty) gość
       // dostaje jasny powód i wraca do menu; Pan zostaje na host + 3.
       const wanted =
-        next.gameId === "tysiac" ? 2 : next.gameId === "connect" ? 1 : 3;
+        next.gameId === "tysiac"
+          ? 2
+          : next.gameId === "connect" || next.gameId === "statki"
+            ? 1
+            : 3;
       const limitLabel =
         next.gameId === "tysiac"
           ? "Tysiąc: host + maks. 2 gości."
           : next.gameId === "connect"
             ? "Connect: host + maks. 1 gość."
-            : "";
+            : next.gameId === "statki"
+              ? "Statki: host + maks. 1 gość."
+              : "";
       const list = [...guests.values()];
       if (list.length > wanted) {
         for (const guest of list.slice(wanted)) {
@@ -1019,7 +1099,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             `${guest.name} opuścił salonik — ${
               next.gameId === "connect"
                 ? "Connect ma 2 miejsca."
-                : "Tysiąc ma 3 miejsca."
+                : next.gameId === "statki"
+                  ? "Statki mają 2 miejsca."
+                  : "Tysiąc ma 3 miejsca."
             }`,
           );
         }
@@ -1031,7 +1113,11 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       pendingGame = {
         ...next,
         playerCount:
-          next.gameId === "tysiac" ? 3 : next.gameId === "connect" ? 2 : 4,
+          next.gameId === "tysiac"
+            ? 3
+            : next.gameId === "connect" || next.gameId === "statki"
+              ? 2
+              : 4,
       };
       broadcastPlayers();
       hub?.send({ type: "game-select", config: pendingGame });
@@ -1044,7 +1130,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
               ? "Memory"
               : pendingGame.gameId === "connect"
                 ? "Connect"
-                : "Tysiąc";
+                : pendingGame.gameId === "statki"
+                  ? "Statki"
+                  : "Tysiąc";
       system(`Host wybrał grę: ${label}.`);
       push();
     },
@@ -1090,6 +1178,17 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         );
         state.playerNames = [selfName, guestNames[0] ?? state.playerNames[1]];
         connect = state;
+      } else if (gameConfig.gameId === "statki") {
+        if (guestNames.length > 1) return;
+        const state = createStatkiGame(
+          config.random,
+          selfName,
+          gameConfig.aiLevel,
+          [gameConfig.aiLevel],
+          { pvp: true, variant: gameConfig.fleetVariant ?? "classic" },
+        );
+        state.playerNames = [selfName, guestNames[0] ?? state.playerNames[1]];
+        statki = state;
       } else if (gameConfig.gameId === "memory") {
         if (guestNames.length > 3) return;
         const levels: AIDifficulty[] = Array.from(
@@ -1165,6 +1264,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             state: filterConnectForGuest(connect),
             seat: guest.seat,
           });
+        } else if (statki) {
+          hub?.sendTo(guest.id, {
+            type: "game-start",
+            gameId: "statki",
+            state: filterStatkiForSeat(statki, guest.seat),
+            seat: guest.seat,
+          });
         }
       }
       push();
@@ -1183,6 +1289,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       } else if (connect) {
         config.onGameStart?.("connect", connect);
         scheduleConnect();
+      } else if (statki) {
+        config.onGameStart?.("statki", statki);
       }
     },
     sendGameAction(action: GameAction) {
@@ -1223,6 +1331,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         applyConnect(action);
       } else {
         hub?.send({ type: "connect-action", action });
+      }
+    },
+    sendStatkiAction(action: StatkiAction) {
+      if (destroyed) return;
+      if (isHost) {
+        applyStatki(action);
+      } else {
+        hub?.send({ type: "statki-action", action });
       }
     },
     destroy() {
@@ -1278,6 +1394,27 @@ function filterConnectForGuest(state: ConnectGameState): ConnectGameState {
   return structuredClone(state);
 }
 
+/**
+ * Stan Statków dla gościa: własna flota jawna, flota przeciwnika bez pól
+ * (maskowane `cells: []`). Nazwy, długości i status zatopienia zostają, bo
+ * zatopienie i tak jest ogłaszane publicznie.
+ */
+function filterStatkiForSeat(
+  state: StatkiGameState,
+  seat: number,
+): StatkiGameState {
+  const filtered: StatkiGameState = structuredClone(state);
+  filtered.fleets = filtered.fleets.map((fleet, index) =>
+    index === seat
+      ? fleet
+      : {
+          ...fleet,
+          ships: fleet.ships.map((ship) => ({ ...ship, cells: [] })),
+        },
+  ) as StatkiGameState["fleets"];
+  return filtered;
+}
+
 function isGameConfig(value: unknown): value is LobbyGameConfig {
   if (typeof value !== "object" || value === null) return false;
   const config = value as Partial<LobbyGameConfig>;
@@ -1286,7 +1423,8 @@ function isGameConfig(value: unknown): value is LobbyGameConfig {
       config.gameId === "pan" ||
       config.gameId === "kierki" ||
       config.gameId === "memory" ||
-      config.gameId === "connect") &&
+      config.gameId === "connect" ||
+      config.gameId === "statki") &&
     typeof config.playerCount === "number" &&
     typeof config.aiLevel === "string"
   );

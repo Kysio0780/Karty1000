@@ -7488,3 +7488,658 @@ button.connect-cell:focus-visible {
     transition: none;
   }
 }
+
+/* ── Statki (SPEC 22/22a) ────────────────────────────────────────────────────────────
+   Plansza 10×10, flota klasyczna 17 pól / kształty 20 pól, kolejka od trafienia.
+   Wyłącznie tokeny aplikacji; zero nowych kolorów bazowych. */
+
+.statki-layout {
+  --statki-cell: 44px;
+}
+
+.statki-opponent-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  margin-bottom: 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-control);
+  border-radius: 14px;
+}
+
+.statki-opponent-strip > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.statki-opponent-strip strong {
+  color: var(--text-strong);
+  font-size: 14px;
+}
+
+.statki-opponent-strip > div span {
+  color: var(--text-label);
+  font-size: 12px;
+}
+
+.statki-turn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 6px 12px;
+  border: 1px solid var(--border-control);
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--text-label);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.statki-turn-chip.is-mine {
+  border-color: var(--gold-text);
+  background: color-mix(in srgb, var(--gold) 22%, var(--bg-panel));
+  color: var(--gold-text);
+}
+
+.statki-setup-stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.statki-setup-help {
+  flex: 1 1 220px;
+  min-width: 210px;
+  padding: 18px 20px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-control);
+  border-radius: 14px;
+}
+
+.statki-setup-help h3 {
+  margin: 4px 0 8px;
+  font-family: var(--serif);
+  font-size: 20px;
+  color: var(--text-strong);
+}
+
+.statki-setup-help p {
+  margin: 0;
+  color: var(--text-label);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.statki-setup-legend {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-label);
+}
+
+.statki-setup-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.statki-legend-swatch {
+  width: 26px;
+  height: 12px;
+  border-radius: 4px;
+  border: 1.5px solid var(--gold-text);
+  background: linear-gradient(180deg, #ecd9a8, #c3a058);
+}
+
+.statki-legend-swatch.is-water {
+  border-color: var(--border-control);
+  background: linear-gradient(180deg, #f2f5ea, #e9efe0);
+}
+
+.statki-boards {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.statki-board-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  align-items: center;
+  min-width: 0;
+}
+
+.statki-board-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-label);
+  padding-left: 4px;
+}
+
+.statki-mobile-tabs {
+  display: none;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.statki-mobile-tabs button {
+  flex: 1;
+  padding: 9px 12px;
+  border: 1px solid var(--border-control);
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: var(--text-label);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.statki-mobile-tabs button.is-active {
+  border-color: var(--gold-text);
+  background: color-mix(in srgb, var(--gold) 22%, var(--bg-panel));
+  color: var(--gold-text);
+}
+
+.statki-board {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 10px 12px 12px;
+  border: 3px solid var(--gold);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, #2c5b49 0%, #244c3e 55%, #1b3d31 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 14px 30px rgba(15, 35, 27, 0.28);
+}
+
+.statki-board-columns {
+  display: grid;
+  grid-template-columns: 18px repeat(10, var(--statki-cell));
+  gap: 4px;
+  align-items: center;
+}
+
+.statki-board-columns span {
+  font-family: var(--serif);
+  font-size: 14px;
+  color: var(--gold-soft);
+  text-align: center;
+}
+
+.statki-board-main {
+  display: grid;
+  grid-template-columns: 18px auto;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.statki-board-rows {
+  display: grid;
+  grid-template-rows: repeat(10, var(--statki-cell));
+  gap: 4px;
+}
+
+.statki-board-rows span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-size: 14px;
+  color: var(--gold-soft);
+}
+
+.statki-grid {
+  display: grid;
+  grid-template-columns: repeat(10, var(--statki-cell));
+  grid-template-rows: repeat(10, var(--statki-cell));
+  gap: 4px;
+  position: relative;
+}
+
+.statki-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--statki-cell);
+  height: var(--statki-cell);
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #f2f5ea 0%, #e9efe0 100%);
+  box-shadow: inset 0 2px 3px rgba(60, 82, 47, 0.18);
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+}
+
+.statki-cell::after {
+  content: "";
+  position: absolute;
+  inset: auto 14% 12% 14%;
+  height: 3px;
+  border-bottom: 1px solid rgba(100, 131, 83, 0.28);
+  border-radius: 0 0 50% 50%;
+  pointer-events: none;
+}
+
+button.statki-cell {
+  cursor: pointer;
+}
+
+button.statki-cell:focus-visible,
+.statki-fleet-row:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+button.statki-cell:disabled {
+  cursor: default;
+}
+
+.statki-cell-target:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fbf4dd 0%, #efe3bd 100%);
+}
+
+.statki-cell.is-preview {
+  background: linear-gradient(180deg, #f7ecc9 0%, #e9d59c 100%);
+  box-shadow: inset 0 0 0 2px var(--gold-text);
+}
+
+.statki-cell.is-preview-invalid {
+  background: var(--danger-wash);
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+
+.statki-mark {
+  position: relative;
+  z-index: 2;
+  display: block;
+  border-radius: 50%;
+}
+
+.statki-mark-miss {
+  width: 45%;
+  height: 45%;
+  border: 2.5px solid rgba(125, 145, 132, 0.85);
+  background: transparent;
+}
+
+.statki-mark-hit {
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 50% 45%, #d9683f 0%, var(--danger) 52%, transparent 76%);
+  box-shadow: 0 0 12px 2px rgba(164, 67, 47, 0.55);
+}
+
+.statki-cell.is-hit {
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 247, 235, 0.55),
+    inset 0 0 14px rgba(164, 67, 47, 0.65);
+}
+
+.statki-cell.is-sunk {
+  opacity: 0.9;
+}
+
+/* Sekwencja strzału: spadająca kropka, rozbłysk trafienia / fala pudła. */
+.statki-cell.is-last-shot::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--gold) 55%, var(--gold-soft) 100%);
+  box-shadow: 0 0 8px rgba(212, 181, 121, 0.8);
+  animation: statki-shot-drop 0.35s cubic-bezier(0.55, 0.06, 0.68, 0.19) both;
+  pointer-events: none;
+}
+
+.statki-cell.is-last-shot .statki-mark-hit {
+  animation: statki-hit-pop 0.6s ease-out both;
+}
+
+.statki-cell.is-last-shot .statki-mark-miss {
+  animation: statki-miss-ripple 0.55s ease-out both;
+}
+
+@keyframes statki-shot-drop {
+  from {
+    transform: translateY(calc(-1 * var(--statki-cell)));
+    opacity: 0;
+  }
+  55% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes statki-hit-pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.4;
+  }
+  45% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes statki-miss-ripple {
+  0% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.statki-status-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-control);
+  border-radius: 14px;
+  color: var(--text-label);
+  font-size: 13px;
+}
+
+.statki-status-line strong {
+  color: var(--text-strong);
+}
+
+.statki-status-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-control);
+}
+
+.statki-fleet-panel {
+  padding-bottom: 16px;
+}
+
+.statki-fleet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.statki-fleet-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  font: inherit;
+  color: var(--text-strong);
+  text-align: left;
+  cursor: pointer;
+}
+
+.statki-fleet-row:disabled {
+  cursor: default;
+}
+
+.statki-fleet-row.is-placed {
+  background: var(--bg-soft);
+}
+
+.statki-fleet-row.is-armed {
+  border-color: var(--gold-text);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 30%, transparent);
+}
+
+.statki-fleet-row.is-sunk {
+  opacity: 0.7;
+  text-decoration: line-through;
+}
+
+.statki-fleet-bar {
+  flex: none;
+  width: calc(14px + (var(--ship-len) - 2) * 12px);
+  height: 12px;
+  border: 1.5px solid var(--gold-text);
+  border-radius: 4px;
+  background: linear-gradient(180deg, #ecd9a8, #c3a058);
+}
+
+.statki-fleet-row:not(.is-placed) .statki-fleet-bar {
+  background: transparent;
+  border-style: dashed;
+}
+
+.statki-fleet-name {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.statki-fleet-meta {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-label);
+}
+
+.statki-fleet-status {
+  margin-left: auto;
+  color: var(--gold-text);
+  font-weight: 700;
+}
+
+.statki-setup-controls {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.statki-orientation {
+  display: flex;
+  gap: 6px;
+}
+
+.statki-orientation button {
+  flex: 1;
+  padding: 7px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  color: var(--text-label);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.statki-orientation button.is-active {
+  border-color: var(--gold-text);
+  background: color-mix(in srgb, var(--gold) 22%, var(--bg-panel));
+  color: var(--gold-text);
+}
+
+.statki-setup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.statki-hint {
+  margin: 0;
+  color: var(--text-label);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.statki-result-detail {
+  color: var(--text-label);
+  font-size: 12px;
+}
+
+.statki-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+@media (max-width: 1100px) {
+  .statki-layout {
+    --statki-cell: 36px;
+  }
+}
+
+@media (max-width: 767px) {
+  .statki-layout {
+    --statki-cell: 32px;
+  }
+  .statki-mobile-tabs {
+    display: none;
+  }
+  .statki-board-wrap {
+    flex-basis: 100%;
+  }
+  .statki-board {
+    width: 100%;
+  }
+  .statki-board-columns {
+    grid-template-columns: 16px repeat(10, minmax(0, 1fr));
+  }
+  .statki-board-main {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+  .statki-grid {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    grid-template-rows: repeat(10, minmax(0, 1fr));
+  }
+  .statki-cell {
+    width: auto;
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .statki-board-rows {
+    grid-template-rows: repeat(10, minmax(0, 1fr));
+  }
+  .statki-opponent-strip {
+    flex-wrap: wrap;
+  }
+  .statki-turn-chip {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 430px) {
+  .statki-layout {
+    --statki-cell: 28px;
+  }
+  .statki-board {
+    padding: 8px 8px 10px;
+  }
+  .statki-board-columns span,
+  .statki-board-rows span {
+    font-size: 11px;
+  }
+  .statki-board-columns {
+    grid-template-columns: 12px repeat(10, minmax(0, 1fr));
+  }
+  .statki-board-main {
+    grid-template-columns: 12px minmax(0, 1fr);
+  }
+  .statki-ship-label {
+    font-size: 8px;
+    padding: 0 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .statki-cell.is-last-shot::before,
+  .statki-cell.is-last-shot .statki-mark-hit,
+  
+/* Kadłub rysowany per pole — wspólny dla obu wariantów floty.
+   2 px poświata mostkuje 4 px przerwy siatki, więc kształty (także
+   nieliniowe) czytają się jako jeden statek. */
+.statki-cell.has-ship {
+  z-index: 1;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #ecd9a8 0%, #d8bc7d 55%, #c3a058 100%);
+  box-shadow:
+    inset 0 0 0 1.5px var(--gold-text),
+    0 0 0 2px #d8bc7d;
+}
+
+.statki-cell.has-ship::after {
+  display: none;
+}
+
+.statki-cell.has-ship.is-sunk {
+  background: linear-gradient(180deg, #b9b3a4 0%, #8d8677 100%);
+  box-shadow:
+    inset 0 0 0 1.5px #7a7264,
+    0 0 0 2px #8d8677;
+}
+
+.statki-cell.is-last-shot .statki-mark-miss {
+    animation: none;
+  }
+  .statki-ship {
+    transition: none;
+  }
+}
+
+/* Kafelek gry z emblematem (Statki) — ikona w stylu menu, bez nowych kolorów. */
+.game-tile-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.game-tile-name .game-tile-svg {
+  width: 20px;
+  height: 22px;
+  margin-top: 0;
+}

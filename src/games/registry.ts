@@ -2,7 +2,13 @@
  * Rejestr gier dostępnych w menu. Menu startowe renderuje się z tej tablicy —
  * dodanie gry to nowy wpis, nie zmiana ekranu.
  */
-export type GameId = "tysiac" | "pan" | "kierki" | "memory" | "connect";
+export type GameId =
+  | "tysiac"
+  | "pan"
+  | "kierki"
+  | "memory"
+  | "connect"
+  | "statki";
 export type GameStatus = "gotowa" | "wkrotce";
 /** Kategoria menu głównego (SPEC 20): wybór z logo filtruje listę gier. */
 export type GameCategory = "karty" | "kosci" | "inne";
@@ -84,6 +90,17 @@ export const GAMES: GameEntry[] = [
     storageKey: "connect.table.v1",
     eyebrow: "CZTERY W LINII",
     headline: "Cztery żetony, jedna wygrana.",
+  },
+  {
+    id: "statki",
+    name: "Statki",
+    tagline:
+      "Ułóż flotę na planszy 10×10 i zatop wszystkie statki przeciwnika. Jeden strzał na turę, bez litości.",
+    status: "gotowa",
+    category: "inne",
+    storageKey: "statki.table.v1",
+    eyebrow: "ZATOP CAŁĄ FLOTĘ",
+    headline: "Jeden strzał, jedna odpowiedź.",
   },
 ];
 

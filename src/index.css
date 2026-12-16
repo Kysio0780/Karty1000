@@ -8272,7 +8272,16 @@ button.statki-cell:disabled {
 /* ── Statki: obie plansze na jednym ekranie + podświetlenie kolejki ───── */
 .statki-phase-playing .play-column,
 .statki-phase-gameOver .play-column {
-  padding-bottom: 6px;
+  padding-bottom: 5px;
+}
+
+/* Na wąskich ekranach (360–430) obie plansze mieszczą się w 100dvh co do
+   piksela, więc wyłączamy zbędny 1 px przewijania zamiast pokazywać pasek. */
+@media (max-width: 767px) {
+  .statki-phase-playing .play-column,
+  .statki-phase-gameOver .play-column {
+    overflow: clip;
+  }
 }
 
 /* Faza gry: szerokość planszy ograniczona wysokością stołu (100dvh), więc

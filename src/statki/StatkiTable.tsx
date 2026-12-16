@@ -174,9 +174,6 @@ export default function StatkiTable({
   );
   const lockTimerRef = useRef<number | undefined>(undefined);
   const lastShotRef = useRef<StatkiGameState["lastShot"]>(state.lastShot);
-  const lastOverStateRef = useRef<StatkiGameState | null>(
-    state.phase === "gameOver" ? state : null,
-  );
 
   const dispatch = useCallback(
     (action: StatkiAction) => {
@@ -270,22 +267,42 @@ export default function StatkiTable({
   );
 
   // Modal końca po sekwencji strzału; odtworzenie zapisu bez animacji.
+  // Efekt zależy WYŁĄCZNIE od fazy (nie od tożsamości stanu) i timer trzyma
+  // ref: ponowny render albo nowa referencja stanu nie może skasować timera
+  // i ustawić go od nowa (to podwajało czas 2,4 s → ~4,6 s).
+  const modalTimerRef = useRef<number | undefined>(undefined);
+  const overHandledRef = useRef(state.phase === "gameOver");
   useEffect(() => {
-    if (state.phase !== "gameOver") {
+    if (statePhase !== "gameOver") {
+      if (modalTimerRef.current) {
+        window.clearTimeout(modalTimerRef.current);
+        modalTimerRef.current = undefined;
+      }
+      overHandledRef.current = false;
       setModalShown(false);
       return;
     }
-    if (lastOverStateRef.current === state) {
-      setModalShown(true);
-      return;
-    }
-    lastOverStateRef.current = state;
-    const timer = window.setTimeout(
-      () => setModalShown(true),
+    if (overHandledRef.current) return;
+    overHandledRef.current = true;
+    if (modalTimerRef.current) window.clearTimeout(modalTimerRef.current);
+    modalTimerRef.current = window.setTimeout(
+      () => {
+        modalTimerRef.current = undefined;
+        setModalShown(true);
+      },
       prefersReducedMotion() ? WIN_REDUCED_MS : WIN_LOCK_MS,
     );
-    return () => window.clearTimeout(timer);
-  }, [state]);
+  }, [statePhase]);
+
+  useEffect(
+    () => () => {
+      if (modalTimerRef.current) {
+        window.clearTimeout(modalTimerRef.current);
+        modalTimerRef.current = undefined;
+      }
+    },
+    [],
+  );
 
   // Offline: AI strzela po zakończeniu animacji poprzedniego strzału.
   // Trafienie zostawia kolejkę przy AI, więc efekt odpala kolejny strzał.

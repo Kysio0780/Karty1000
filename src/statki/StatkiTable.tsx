@@ -77,20 +77,25 @@ import fxOgien1 from "../assets/statki/efekty/ogien-1.svg";
 import fxOgien2 from "../assets/statki/efekty/ogien-2.svg";
 import imgKolo from "../assets/statki/efekty/kolo-ratunkowe.svg";
 import imgPudlo from "../assets/statki/efekty/pudlo-kropka.svg";
+import fwRakieta from "../assets/statki/efekty/rakieta.svg";
 import fwK1 from "../assets/statki/efekty/fajerwerk-k1.svg";
 import fwK2 from "../assets/statki/efekty/fajerwerk-k2.svg";
 import fwK3 from "../assets/statki/efekty/fajerwerk-k3.svg";
 import fwSerpA from "../assets/statki/efekty/serpentyna-a.svg";
-import fwSerpB from "../assets/statki/efekty/serpentyna-b.svg";
-import fwIskra from "../assets/statki/efekty/iskra.svg";
 
 const speedDelay = { slow: 1300, normal: 800, fast: 380 };
 const SHOT_LOCK_MS = 900;
-// Fajerwerki nad ocalałymi okrętami zwycięzcy: pełna sekwencja 5 s, przy
-// prefers-reduced-motion statyczny odpowiednik widoczny 2,4 s. Klik zamyka
-// efekt od razu; dopiero potem pokazuje się modal wyniku.
-const FX_SHOW_MS = 5000;
+// Fajerwerki v2 nad ocalałymi okrętami zwycięzcy: nad każdym okrętem rakieta
+// (lot ~2 pola) i sekwencja rozbłysk k1 → wybuch k2 → gaśnięcie k3 (5,2 s na
+// okręt); kolejne okręty odpalają co 0,9 s. Całkowity czas efektu rośnie
+// o 0,3 s na dodatkowy okręt (pojedynczy okręt: pełne 5,2 s), maks. 6,4 s.
+// Przy prefers-reduced-motion statyczny k2 widoczny 2,4 s. Klik zamyka efekt
+// od razu; dopiero po nim pokazuje się modal wyniku.
+const FX_SHOW_MS = 5200;
 const FX_REDUCED_MS = 2400;
+const FX_SHIP_STEP_MS = 900;
+const FX_SHIP_TAIL_MS = 300;
+const FX_MAX_MS = 6400;
 // Koniec partii: blokada wejścia na czas pełnej sekwencji strzału (spadek
 // 0,35 + trafienie 0,6 + zatopienie 0,6 + przytrzymanie ~0,5) = ~2,4 s.
 const WIN_LOCK_MS = 2400;
@@ -414,19 +419,21 @@ function StatkiPudlo() {
   );
 }
 
-/** Fajerwerki i serpentyny nad jednym ocalałym okrętem zwycięzcy. Kotwica
-    leży w środku wizualnego prostokąta statku (--vc/--vr/--vw/--vh), a wybuch,
-    serpentyny i iskry są liczone w kratkach ponad górną krawędzią kadłuba.
-    Dla statku pionowego serpentyna jest obracana o 90° (--serp-rot). */
-function StatkiFxFajerwerki({ visual }: { visual: StatkiShipVisual }) {
-  const vertical = visual.vh > visual.vw;
-  const sparks = [
-    { sx: -1.9, sy: -1.0, sd: "0.05s", ss: 1.05 },
-    { sx: 1.8, sy: -1.35, sd: "0.4s", ss: 0.95 },
-    { sx: -0.7, sy: -2.0, sd: "0.75s", ss: 1.1 },
-    { sx: 1.15, sy: -0.75, sd: "1.05s", ss: 0.85 },
-    { sx: -2.4, sy: -1.9, sd: "0.25s", ss: 0.8 },
-  ];
+/** Fajerwerki v2 nad jednym ocalałym okrętem zwycięzcy. Rakieta ze złotą
+    smugą iskier startuje ze środka górnej krawędzi kadłuba (--vc/--vw,
+    głowica w punkcie zaczepienia SVG), leci ~2 pola i tam następuje
+    rozbłysk k1 → pełny wybuch k2 → gaśnięcie k3 (łącznie 5,2 s). Kolejne
+    okręty startują co 0,9 s (--fw-delay przesuwa całą sekwencję). Wybuch
+    jest radialny, więc pionowe kadłuby nie wymagają obrotu iskier.
+    Serpentyna A zostaje wyłącznie jako statyczny dodatek przy
+    prefers-reduced-motion (normalnie ukryta dla czytelności planszy). */
+function StatkiFxFajerwerki({
+  visual,
+  delayMs = 0,
+}: {
+  visual: StatkiShipVisual;
+  delayMs?: number;
+}) {
   return (
     <div
       className="statki-fw"
@@ -437,10 +444,16 @@ function StatkiFxFajerwerki({ visual }: { visual: StatkiShipVisual }) {
           "--vr": visual.vrow,
           "--vw": visual.vw,
           "--vh": visual.vh,
-          "--serp-rot": vertical ? "90deg" : "0deg",
+          "--fw-delay": `${delayMs}ms`,
         } as StatkiShipStyle
       }
     >
+      <img
+        className="statki-fw-rocket"
+        src={fwRakieta}
+        alt=""
+        draggable={false}
+      />
       <div className="statki-fw-burst">
         <img className="statki-fw-img statki-fw-k1" src={fwK1} alt="" draggable={false} />
         <img className="statki-fw-img statki-fw-k2" src={fwK2} alt="" draggable={false} />
@@ -448,27 +461,6 @@ function StatkiFxFajerwerki({ visual }: { visual: StatkiShipVisual }) {
       </div>
       <div className="statki-fw-serp statki-fw-serp-a">
         <img className="statki-fw-wave" src={fwSerpA} alt="" draggable={false} />
-      </div>
-      <div className="statki-fw-serp statki-fw-serp-b">
-        <img className="statki-fw-wave" src={fwSerpB} alt="" draggable={false} />
-      </div>
-      <div className="statki-fw-sparks">
-        {sparks.map((spark, index) => (
-          <span
-            key={index}
-            className="statki-fw-spark"
-            style={
-              {
-                "--sx": spark.sx,
-                "--sy": spark.sy,
-                "--sd": spark.sd,
-                "--ss": spark.ss,
-              } as StatkiShipStyle
-            }
-          >
-            <img src={fwIskra} alt="" draggable={false} />
-          </span>
-        ))}
       </div>
     </div>
   );
@@ -713,8 +705,9 @@ export default function StatkiTable({
     [],
   );
 
-  // Koniec partii: najpierw efekt fajerwerków nad ocalałymi okrętami zwycięzcy
-  // (maks. 5 s; klik zamyka od razu, przy reduced-motion statyczny odpowiednik
+  // Koniec partii: najpierw efekt fajerwerków v2 nad ocalałymi okrętami
+  // zwycięzcy (rakieta + wybuch, 5,2 s na okręt, kolejne co 0,9 s, maks.
+  // 6,4 s; klik zamyka od razu, przy reduced-motion statyczny odpowiednik
   // ~2,4 s), a dopiero po nim modal wyniku. Efekt zależy WYŁĄCZNIE od fazy
   // (nie od tożsamości stanu) i timer trzyma ref: ponowny render albo nowa
   // referencja stanu nie może skasować timera i ustawić go od nowa.
@@ -751,11 +744,21 @@ export default function StatkiTable({
     setModalShown(false);
     fxActiveRef.current = true;
     setFxActive(true);
+    // Czas efektu zależy od liczby ocalałych okrętów zwycięzcy: kolejne
+    // rakiety startują co 0,9 s, a modal czeka na koniec całej sekwencji.
+    const winnerFleet =
+      state.winner != null ? state.fleets[state.winner] : undefined;
+    const survivors =
+      winnerFleet?.ships.filter((ship) => !ship.sunk && ship.cells.length > 0)
+        .length ?? 0;
+    const duration = prefersReducedMotion()
+      ? FX_REDUCED_MS
+      : Math.min(
+          FX_MAX_MS,
+          FX_SHOW_MS + Math.max(0, survivors - 1) * FX_SHIP_TAIL_MS,
+        );
     if (fxTimerRef.current) window.clearTimeout(fxTimerRef.current);
-    fxTimerRef.current = window.setTimeout(
-      () => finishGameOverFx(),
-      prefersReducedMotion() ? FX_REDUCED_MS : FX_SHOW_MS,
-    );
+    fxTimerRef.current = window.setTimeout(() => finishGameOverFx(), duration);
   }, [statePhase, finishGameOverFx]);
 
   useEffect(
@@ -998,13 +1001,17 @@ export default function StatkiTable({
     const ownFireworks = showOwnFireworks
       ? fleet.ships
           .filter((ship) => !ship.sunk && ship.cells.length > 0)
-          .map((ship) => {
+          .map((ship, index) => {
             const visual =
               variant === "classic"
                 ? statkiClassicVisual(ship.id, ship.cells, false)
                 : statkiShapeVisual(ship.cells, false);
             return visual ? (
-              <StatkiFxFajerwerki key={`fw-own-${ship.id}`} visual={visual} />
+              <StatkiFxFajerwerki
+                key={`fw-own-${ship.id}`}
+                visual={visual}
+                delayMs={index * FX_SHIP_STEP_MS}
+              />
             ) : null;
           })
       : null;
@@ -1206,13 +1213,17 @@ export default function StatkiTable({
     const enemyFireworks = showEnemyFireworks
       ? revealedEnemyShips
           .filter((ship) => !ship.sunk)
-          .map((ship) => {
+          .map((ship, index) => {
             const visual =
               state.variant === "classic"
                 ? statkiClassicVisual(ship.id, ship.cells, false)
                 : statkiShapeVisual(ship.cells, false);
             return visual ? (
-              <StatkiFxFajerwerki key={`fw-foe-${ship.id}`} visual={visual} />
+              <StatkiFxFajerwerki
+                key={`fw-foe-${ship.id}`}
+                visual={visual}
+                delayMs={index * FX_SHIP_STEP_MS}
+              />
             ) : null;
           })
       : null;

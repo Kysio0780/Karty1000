@@ -7881,12 +7881,16 @@ button.connect-cell:focus-visible {
   }
 }
 
-/* ── Fajerwerki i serpentyny nad ocalałymi okrętami zwycięzcy (gameOver) ─────
+/* ── Fajerwerki v2 nad ocalałymi okrętami zwycięzcy (gameOver) ─────────────
    Warstwa efektów jest nad planszą (pointer-events: none) i pozycjonuje się
-   w układzie pól z kontenera zapytań, jak kadłuby v3. Wybuch wisi ~2,9 kratki
-   nad górną krawędzią kadłuba (nie zasłania go), serpentyny falują tuż nad
-   dziobem, iskry są rozsiane wyżej. Animacja trwa 5 s; przy reduced-motion
-   zostaje statyczny fajerwerk-k2 + serpentyna A bez ruchu. */
+   w układzie pól z kontenera zapytań, jak kadłuby v3. Rakieta ze smugą
+   iskier startuje ze środka górnej krawędzi kadłuba (głowica w punkcie
+   zaczepienia (0,-108) viewBoxu = 7,8% wysokości obrazka), leci ~2 pola,
+   a wybuch (~2,7 pola) wybucha nad środkiem okrętu: rozbłysk k1 → pełny
+   wybuch k2 → gaśnięcie k3, łącznie 5,2 s na okręt. Kolejne okręty
+   startują co 0,9 s (--fw-delay z komponentu). Wybuch jest radialny, więc
+   pionowe kadłuby nie wymagają obrotu. Przy reduced-motion bez rakiety
+   i ruchu: statyczny k2 + serpentyna A. */
 .statki-fw-layer {
   position: absolute;
   inset: 0;
@@ -7900,6 +7904,11 @@ button.connect-cell:focus-visible {
 .statki-fw {
   --statki-cell: calc((100cqw - 9 * var(--statki-gap, 4px)) / 10);
   --statki-step: calc(var(--statki-cell) + var(--statki-gap, 4px));
+  /* Górna krawędź kadłuba względem środka okrętu (kotwicy). */
+  --fw-top: calc(-0.5 * var(--vh) * var(--statki-step));
+  /* Wysokość lotu rakiety = odległość środka wybuchu nad górną krawędzią
+     kadłuba: 2 pola. Poniżej nadpisanie dla górnej planszy. */
+  --fw-rise: calc(2 * var(--statki-cell));
   position: absolute;
   left: calc(
     (var(--vc) + var(--vw) / 2) * var(--statki-step) - var(--statki-gap, 4px) / 2
@@ -7918,11 +7927,35 @@ button.connect-cell:focus-visible {
   user-select: none;
 }
 
+/* Rakieta: szerokość ~2,2 pola, głowica na górnej krawędzi kadłuba,
+   smuga iskier w dół należy tylko do rakiety i znika przy rozbłysku. */
+.statki-fw-rocket {
+  position: absolute;
+  left: calc(-1.1 * var(--statki-cell));
+  top: calc(var(--fw-top) - 0.344 * var(--statki-cell));
+  width: calc(2.2 * var(--statki-cell));
+  aspect-ratio: 1 / 2;
+  opacity: 0;
+}
+
+/* Górna plansza (strzały) leży tuż pod paskiem przeciwnika i górną belką,
+   a kontener gry przycina to, co wychodzi ponad jego górną krawędź. Dla
+   okrętów w pierwszych rzędach (zwłaszcza zwycięskiego AI) wybuch unosi się
+   tylko tyle, ile mieści się nad siatką (76 px zapasu na pasek i odstępy),
+   żeby nie został ucięty. Pozostałe okręty i dolna plansza mają pełne 2 pola. */
+.statki-board-tracking .statki-fw {
+  --fw-rise: min(
+    calc(2 * var(--statki-cell)),
+    calc(76px + var(--vr, 0) * var(--statki-step) - 1.62 * var(--statki-cell))
+  );
+}
+
 .statki-fw-burst {
   position: absolute;
   left: 0;
-  top: calc(-0.5 * var(--vh) * var(--statki-step) - 2.9 * var(--statki-cell));
-  width: calc(3.4 * var(--statki-cell));
+  /* Środek wybuchu nad górną krawędzią kadłuba. */
+  top: calc(var(--fw-top) - var(--fw-rise));
+  width: calc(2.7 * var(--statki-cell));
   aspect-ratio: 1 / 1;
   transform: translate(-50%, -50%);
   transform-origin: 50% 50%;
@@ -7967,14 +8000,8 @@ button.connect-cell:focus-visible {
 }
 
 .statki-fw-serp-a {
-  top: calc(-0.5 * var(--vh) * var(--statki-step) - 0.55 * var(--statki-cell));
-  transform: translate(-50%, -50%) rotate(var(--serp-rot, 0deg));
-}
-
-.statki-fw-serp-b {
-  top: calc(-0.5 * var(--vh) * var(--statki-step) - 1.55 * var(--statki-cell));
-  width: calc(3.6 * var(--statki-cell));
-  transform: translate(-50%, -50%) rotate(var(--serp-rot, 0deg));
+  top: calc(var(--fw-top) - 0.55 * var(--statki-cell));
+  transform: translate(-50%, -50%);
 }
 
 .statki-fw-wave {
@@ -7982,34 +8009,10 @@ button.connect-cell:focus-visible {
   height: 100%;
 }
 
-.statki-fw-sparks {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-}
-
-.statki-fw-spark {
-  position: absolute;
-  left: calc(var(--sx) * var(--statki-cell));
-  top: calc(
-    -0.5 * var(--vh) * var(--statki-step) + var(--sy) * var(--statki-cell)
-  );
-  width: calc(var(--ss, 1) * var(--statki-cell));
-  aspect-ratio: 1 / 1;
-  transform: translate(-50%, -50%);
-  opacity: 0;
-}
-
-.statki-fw-spark img {
-  width: 100%;
-  height: 100%;
-}
-
 @media (prefers-reduced-motion: reduce) {
+  .statki-fw .statki-fw-rocket,
   .statki-fw .statki-fw-k1,
-  .statki-fw .statki-fw-k3,
-  .statki-fw .statki-fw-serp-b,
-  .statki-fw .statki-fw-sparks {
+  .statki-fw .statki-fw-k3 {
     display: none;
   }
   .statki-fw .statki-fw-k2,
@@ -8023,132 +8026,97 @@ button.connect-cell:focus-visible {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Serpentyny tylko dla reduced-motion: normalnie ukryte, żeby nie
+     zaśmiecać sekwencji rakieta → wybuch na planszy 10 na 10. */
+  .statki-fw-serp {
+    display: none;
+  }
+  .statki-fw-rocket {
+    animation: statki-fw-fly 0.8s cubic-bezier(0.33, 1, 0.68, 1)
+      var(--fw-delay, 0ms) both;
+  }
   .statki-fw-k1 {
-    animation: statki-fw-flash 5s ease-out both;
+    animation: statki-fw-flash 0.22s ease-out
+      calc(var(--fw-delay, 0ms) + 0.78s) both;
   }
   .statki-fw-k2 {
-    animation: statki-fw-burst 5s ease-out both;
+    animation: statki-fw-burst 3.4s cubic-bezier(0.22, 1, 0.36, 1)
+      calc(var(--fw-delay, 0ms) + 0.9s) both;
   }
   .statki-fw-k3 {
-    animation: statki-fw-fall 5s ease-out both;
+    animation: statki-fw-fall 3.3s linear
+      calc(var(--fw-delay, 0ms) + 1.9s) both;
   }
-  .statki-fw-serp {
-    animation: statki-fw-hold 5s linear both;
+}
+
+@keyframes statki-fw-fly {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
   }
-  .statki-fw-serp-a .statki-fw-wave {
-    animation: statki-fw-wave 1.2s ease-in-out infinite alternate;
+  88% {
+    opacity: 1;
   }
-  .statki-fw-serp-b .statki-fw-wave {
-    animation: statki-fw-wave 1.35s ease-in-out 0.15s infinite alternate-reverse;
-  }
-  .statki-fw-sparks {
-    animation: statki-fw-hold 5s linear both;
-  }
-  .statki-fw-spark img {
-    animation: statki-fw-spark 0.85s ease-in-out var(--sd, 0s) infinite alternate;
+  100% {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--fw-rise)));
   }
 }
 
 @keyframes statki-fw-flash {
   0% {
     opacity: 0;
-    transform: scale(0.3) rotate(-18deg);
+    transform: scale(0.35);
   }
-  3% {
+  60% {
     opacity: 1;
+    transform: scale(0.8);
   }
-  8% {
-    opacity: 1;
-    transform: scale(1) rotate(0deg);
-  }
-  10%,
   100% {
     opacity: 0;
-    transform: scale(1.12) rotate(6deg);
+    transform: scale(0.95);
   }
 }
 
 @keyframes statki-fw-burst {
-  0%,
-  7.5% {
+  0% {
     opacity: 0;
-    transform: scale(0.55);
+    transform: scale(0.8);
   }
-  9% {
+  3% {
     opacity: 1;
-    transform: scale(0.9);
+    transform: scale(0.82);
   }
-  32% {
+  38% {
     opacity: 1;
-    transform: scale(1.25);
-  }
-  42% {
-    opacity: 0.96;
     transform: scale(1.18);
   }
-  52% {
-    opacity: 0.9;
-    transform: scale(1.25);
+  44% {
+    opacity: 1;
+    transform: scale(1.19);
   }
-  62% {
-    opacity: 0.55;
-    transform: scale(1.2);
-  }
-  72%,
+  91%,
   100% {
     opacity: 0;
-    transform: scale(1.1);
+    transform: scale(1.18);
   }
 }
 
 @keyframes statki-fw-fall {
-  0%,
-  32% {
-    opacity: 0;
-    transform: translateY(0) scale(0.95);
-  }
-  36% {
-    opacity: 0.95;
-    transform: translateY(2px) scale(1);
-  }
-  64%,
-  100% {
-    opacity: 0;
-    transform: translateY(7px) scale(1.04);
-  }
-}
-
-@keyframes statki-fw-hold {
   0% {
     opacity: 0;
+    transform: translateY(0) scale(1.02);
   }
-  5%,
-  64% {
-    opacity: 1;
+  6% {
+    opacity: 0.95;
   }
-  80%,
+  24% {
+    opacity: 0.9;
+    transform: translateY(calc(0.06 * var(--statki-cell))) scale(1.06);
+  }
   100% {
     opacity: 0;
-  }
-}
-
-@keyframes statki-fw-wave {
-  from {
-    transform: rotate(-3deg) translateY(-3px);
-  }
-  to {
-    transform: rotate(3deg) translateY(3px);
-  }
-}
-
-@keyframes statki-fw-spark {
-  from {
-    opacity: 0.2;
-    transform: scale(0.8);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1.1);
+    transform: translateY(calc(0.23 * var(--statki-cell))) scale(1.24);
   }
 }
 

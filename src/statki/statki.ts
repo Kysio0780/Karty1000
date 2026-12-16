@@ -161,6 +161,8 @@ export type StatkiAction =
   | { type: "ROTATE"; seat: number; shipId: string }
   | { type: "RANDOMIZE"; seat: number }
   | { type: "SETUP"; seat: number; ships: StatkiShip[] }
+  /** Zdejmuje umieszczony statek z planszy w fazie setup (można go ułożyć ponownie). */
+  | { type: "UNPLACE"; seat: number; shipId: string }
   | { type: "READY"; seat: number }
   | { type: "SHOT"; seat: number; index: number };
 
@@ -726,6 +728,20 @@ export function statkiReducer(
   if (previous.phase !== "setup") return previous;
   const fleet = previous.fleets[seat];
   if (!fleet || fleet.ready) return previous;
+
+  if (action.type === "UNPLACE") {
+    // Usuwamy cały statek (w obu wariantach floty). Brak statku na planszy
+    // to stan bez zmian — podwójne wywołanie niczego nie psuje.
+    const placed = fleet.ships.some(
+      (entry) => entry.id === action.shipId && entry.cells.length > 0,
+    );
+    if (!placed) return previous;
+    const state: StatkiGameState = structuredClone(previous);
+    state.fleets[seat].ships = state.fleets[seat].ships.filter(
+      (entry) => entry.id !== action.shipId,
+    );
+    return state;
+  }
 
   if (action.type === "READY") {
     if (!statkiValidFleet(fleet.ships, previous.variant)) return previous;

@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Ship,
   UsersRound,
+  X,
 } from "lucide-react";
 import { type AIDifficulty, type Difficulty } from "../game";
 import Modal from "../components/Modal";
@@ -153,6 +154,10 @@ export default function StatkiTable({
   const isSetup = state.phase === "setup";
   const gameOver = state.phase === "gameOver";
   const myTurn = state.phase === "playing" && state.turn === humanSeat && online;
+  // Tura przeciwnika: strzela/próbuje strzelać w naszą flotę. Wtedy aktywna
+  // (rozjaśniona) jest własna plansza, a plansza strzałów jest przyciemniona.
+  const rivalTurn =
+    state.phase === "playing" && state.turn !== humanSeat && online;
   const opponentSeat = 1 - humanSeat;
   const fleet = state.fleets[humanSeat];
   const variant = state.variant;
@@ -425,6 +430,31 @@ export default function StatkiTable({
     }
   }
 
+  /**
+   * Usuwa umieszczony statek z planszy (w obu wariantach floty i u gościa
+   * w saloniku). Arming innego statku zostaje nietknięty; jeśli usunięty
+   * statek był uzbrojony, arming jest czyszczony.
+   */
+  function removePlacedShip(shipId: string) {
+    if (!isSetup || fleet.ready || !online) return;
+    const target = fleet.ships.find((ship) => ship.id === shipId);
+    if (!target || target.cells.length === 0) return;
+    dispatch({ type: "UNPLACE", seat: humanSeat, shipId });
+    setHoverCell(null);
+    setArmed((current) => (current === shipId ? null : current));
+  }
+
+  /** Klik w wiersz listy: umieszczony statek zdejmuje z planszy, wolny uzbraja. */
+  function handleFleetRowClick(shipId: string) {
+    if (!isSetup || fleet.ready || !online) return;
+    const target = fleet.ships.find((ship) => ship.id === shipId);
+    if (target && target.cells.length > 0) {
+      removePlacedShip(shipId);
+      return;
+    }
+    selectShip(shipId);
+  }
+
   function handleShot(index: number) {
     if (!myTurn || locked || !online) return;
     // Blokujemy tylko powtórkę własnego strzału — strzał przeciwnika w to
@@ -456,11 +486,16 @@ export default function StatkiTable({
   const rowOrder =
     state.winner !== null ? [state.winner, 1 - state.winner] : [0, 1];
 
-  function renderOwnBoard() {
+  function renderOwnBoard(active: boolean) {
     // Na własnej flocie rysujemy wyłącznie strzały przeciwnika (seat !== humanSeat).
     const rivalShots = state.shots.filter((entry) => entry.seat !== humanSeat);
     return (
-      <div className="statki-board statki-board-own" aria-label="Twoja flota">
+      <div
+        className={`statki-board statki-board-own ${
+          active ? "is-active" : "is-idle"
+        }`}
+        aria-label="Twoja flota"
+      >
         <div className="statki-board-columns" aria-hidden="true">
           <span />
           {COLUMN_LETTERS.map((letter) => (
@@ -563,7 +598,7 @@ export default function StatkiTable({
     );
   }
 
-  function renderTrackingBoard() {
+  function renderTrackingBoard(active: boolean) {
     // Plansza „Strzały” pokazuje wyłącznie strzały gracza (seat === humanSeat).
     const myShots = statkiShotsBy(state, humanSeat);
     // Statek zatopiony: wszystkie jego pola są trafione, a ostatni strzał ma
@@ -576,7 +611,9 @@ export default function StatkiTable({
     );
     return (
       <div
-        className="statki-board statki-board-tracking"
+        className={`statki-board statki-board-tracking ${
+          active ? "is-active" : "is-idle"
+        }`}
         aria-label="Plansza strzałów"
       >
         <div className="statki-board-columns" aria-hidden="true">
@@ -674,33 +711,57 @@ export default function StatkiTable({
           const ship = fleet.ships.find((entry) => entry.id === spec.id);
           const built = ship?.cells.length ?? 0;
           const isArmed = armed === spec.id;
+          const placedOnBoard = built > 0;
           return (
-            <button
+            <div
               key={spec.id}
-              type="button"
-              className={`statki-fleet-row${built > 0 ? " is-placed" : ""}${
+              className={`statki-fleet-row${placedOnBoard ? " is-placed" : ""}${
                 ship?.sunk ? " is-sunk" : ""
               }${isArmed ? " is-armed" : ""}`}
-              onClick={() => selectShip(spec.id)}
-              disabled={fleet.ready || !online}
-              aria-pressed={isArmed}
             >
-              <span
-                className="statki-fleet-bar"
-                style={{ "--ship-len": spec.length } as CSSProperties}
-                aria-hidden="true"
-              />
-              <span className="statki-fleet-name">
-                {spec.name}
-                <span className="statki-fleet-meta">
-                  {spec.length} pól ·{" "}
-                  {built > 0 ? `${built}/${spec.length} pól` : "do ułożenia"}
+              <button
+                type="button"
+                className="statki-fleet-main"
+                onClick={() => handleFleetRowClick(spec.id)}
+                disabled={fleet.ready || !online}
+                aria-pressed={placedOnBoard ? undefined : isArmed}
+                aria-label={
+                  placedOnBoard
+                    ? `Zdejmij statek z planszy: ${spec.name}`
+                    : undefined
+                }
+              >
+                <span
+                  className="statki-fleet-bar"
+                  style={{ "--ship-len": spec.length } as CSSProperties}
+                  aria-hidden="true"
+                />
+                <span className="statki-fleet-name">
+                  {spec.name}
+                  <span className="statki-fleet-meta">
+                    {spec.length} pól ·{" "}
+                    {placedOnBoard
+                      ? `${built}/${spec.length} pól`
+                      : "do ułożenia"}
+                  </span>
                 </span>
-              </span>
-              <span className="statki-fleet-status" aria-hidden="true">
-                {built >= spec.length ? "✓" : "—"}
-              </span>
-            </button>
+                <span className="statki-fleet-status" aria-hidden="true">
+                  {built >= spec.length ? "✓" : "—"}
+                </span>
+              </button>
+              {placedOnBoard && (
+                <button
+                  type="button"
+                  className="statki-fleet-remove"
+                  onClick={() => removePlacedShip(spec.id)}
+                  disabled={fleet.ready || !online}
+                  aria-label={`Usuń statek z planszy: ${spec.name}`}
+                  title="Usuń z planszy"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
+            </div>
           );
         })}
       </div>
@@ -756,15 +817,15 @@ export default function StatkiTable({
               ? "Czekam na drugiego gracza…"
               : "Flota gotowa."
             : variant === "classic"
-              ? "Kliknij statek z listy, potem pole na planszy. Kliknięcie ustawionego statku obraca go."
-              : "Klikaj pola, żeby budować statek — każde kolejne pole musi dotykać poprzednich bokiem. Kliknięcie pola statku usuwa je."}
+              ? "Kliknij statek z listy, potem pole na planszy. Kliknięcie ustawionego statku na planszy obraca go, a „×” przy nazwie usuwa go z planszy."
+              : "Klikaj pola, żeby budować statek — każde kolejne pole musi dotykać poprzednich bokiem. Kliknięcie pola statku usuwa je, a „×” przy nazwie usuwa cały statek z planszy."}
         </p>
       </div>
     </section>
   );
 
   return (
-    <div className="game-layout statki-layout">
+    <div className={`game-layout statki-layout statki-phase-${state.phase}`}>
       <section className="play-column" aria-label="Stół do gry w Statki">
         <div className="section-heading">
           <h2>
@@ -775,33 +836,38 @@ export default function StatkiTable({
           </span>
         </div>
 
-        <div className="statki-opponent-strip">
-          <span className="avatar avatar-1 avatar-small">
-            <Ship size={17} strokeWidth={1.5} />
-          </span>
-          <div>
-            <strong>{state.playerNames[opponentSeat]}</strong>
-            <span>
-              {statkiRemainingShips(state, opponentSeat)} z{" "}
-              {state.fleets[opponentSeat].ships.length || specs.length} statków ·{" "}
-              {statkiHitsBy(state, opponentSeat)} trafień
+        {/* W fazie układania chowamy plakietkę przeciwnika — wraca w playing. */}
+        {!isSetup && (
+          <div className="statki-opponent-strip">
+            <span className="avatar avatar-1 avatar-small" aria-hidden="true">
+              <Ship size={17} strokeWidth={1.5} />
             </span>
-          </div>
-          <span className={`statki-turn-chip${myTurn ? " is-mine" : ""}`}>
-            <Crosshair size={13} />
-            {gameOver
-              ? "Koniec"
-              : isSetup
-                ? "Układanie floty"
+            <div>
+              <strong>{state.playerNames[opponentSeat]}</strong>
+              <span>
+                {statkiRemainingShips(state, opponentSeat)} z{" "}
+                {state.fleets[opponentSeat].ships.length || specs.length}{" "}
+                statków · {statkiHitsBy(state, opponentSeat)} trafień
+              </span>
+            </div>
+            <span
+              className={`statki-turn-chip${myTurn ? " is-mine" : ""}${
+                rivalTurn ? " is-rival" : ""
+              }`}
+            >
+              <Crosshair size={13} aria-hidden="true" />
+              {gameOver
+                ? "Koniec"
                 : myTurn
                   ? "Twój strzał"
                   : `Strzela ${state.playerNames[state.turn]}`}
-          </span>
-        </div>
+            </span>
+          </div>
+        )}
 
         {isSetup ? (
           <div className="statki-setup-stage">
-            {renderOwnBoard()}
+            {renderOwnBoard(true)}
             {setupPanel}
             <div className="statki-setup-help">
               <span className="eyebrow">ROZMIESZCZENIE</span>
@@ -822,14 +888,14 @@ export default function StatkiTable({
             </div>
           </div>
         ) : (
+          // Obie plansze pionowo, bez opisów „Strzały”/„Twoja flota” (oszczędność
+          // wysokości); czytelne są litery A–J, numery 1–10 i podświetlenie.
           <div className="statki-boards">
-            <div className="statki-board-wrap is-active">
-              <span className="statki-board-title">Strzały</span>
-              {renderTrackingBoard()}
+            <div className="statki-board-wrap statki-board-wrap-tracking">
+              {renderTrackingBoard(myTurn)}
             </div>
-            <div className="statki-board-wrap is-active">
-              <span className="statki-board-title">Twoja flota</span>
-              {renderOwnBoard()}
+            <div className="statki-board-wrap statki-board-wrap-own">
+              {renderOwnBoard(rivalTurn)}
             </div>
           </div>
         )}
@@ -963,11 +1029,12 @@ export default function StatkiTable({
                   </span>
                   <span className="statki-result-detail">
                     <span>
-                      zatopione u przeciwnika: {statkiSunkShips(state, seat)}/
+                      zatopione u przeciwnika:{" "}
+                      {statkiSunkShips(state, 1 - seat)}/
                       {state.fleets[1 - seat].ships.length || specs.length}
                     </span>
                     <span>
-                      stracone: {statkiSunkShips(state, 1 - seat)}/
+                      stracone: {statkiSunkShips(state, seat)}/
                       {state.fleets[seat].ships.length || specs.length}
                     </span>
                   </span>

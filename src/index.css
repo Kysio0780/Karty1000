@@ -7495,48 +7495,71 @@ button.connect-cell:focus-visible {
 
 .statki-layout {
   --statki-cell: 44px;
+  /* Szerokość jednej planszy w fazie gry: połowa wysokości stołu po odjęciu
+     paska przeciwnika, statusu, odstępu i zapasu (~188 px). Wysokość planszy
+     jest niemal równa jej szerokości, więc obie plansze (strzały + własna
+     flota) mieszczą się od razu na ekranie bez przewijania. */
+  --statki-play-board-max: max(200px, calc((100dvh - 188px) / 2));
 }
 
 .statki-opponent-strip {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  margin-bottom: 12px;
+  flex-wrap: nowrap;
+  gap: 10px;
+  height: 44px;
+  padding: 0 10px;
+  margin-bottom: 6px;
+  overflow: hidden;
   background: var(--bg-panel);
   border: 1px solid var(--border-control);
-  border-radius: 14px;
+  border-radius: 12px;
+}
+
+.statki-opponent-strip > .avatar {
+  flex: none;
 }
 
 .statki-opponent-strip > div {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  flex: 1 1 auto;
+  gap: 1px;
   min-width: 0;
 }
 
 .statki-opponent-strip strong {
   color: var(--text-strong);
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .statki-opponent-strip > div span {
   color: var(--text-label);
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .statki-turn-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  flex: none;
+  gap: 5px;
   margin-left: auto;
-  padding: 6px 12px;
+  padding: 4px 9px;
   border: 1px solid var(--border-control);
   border-radius: 999px;
   background: var(--bg-soft);
   color: var(--text-label);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
+  line-height: 1.3;
   white-space: nowrap;
 }
 
@@ -7544,6 +7567,12 @@ button.connect-cell:focus-visible {
   border-color: var(--gold-text);
   background: color-mix(in srgb, var(--gold) 22%, var(--bg-panel));
   color: var(--gold-text);
+}
+
+.statki-turn-chip.is-rival {
+  border-color: var(--border-control);
+  background: var(--bg-soft);
+  color: var(--text-label);
 }
 
 .statki-setup-stage {
@@ -7610,7 +7639,7 @@ button.connect-cell:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 8px;
 }
 
 .statki-board-wrap {
@@ -7754,7 +7783,8 @@ button.statki-cell {
 }
 
 button.statki-cell:focus-visible,
-.statki-fleet-row:focus-visible {
+.statki-fleet-main:focus-visible,
+.statki-fleet-remove:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
@@ -7931,24 +7961,41 @@ button.statki-cell:disabled {
 .statki-status-line {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 14px;
-  padding: 10px 16px;
+  flex-wrap: nowrap;
+  gap: 8px;
+  height: 36px;
+  margin-top: 6px;
+  padding: 0 10px;
+  overflow: hidden;
   background: var(--bg-panel);
   border: 1px solid var(--border-control);
-  border-radius: 14px;
+  border-radius: 10px;
   color: var(--text-label);
-  font-size: 13px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.statki-status-line > .avatar {
+  flex: none;
 }
 
 .statki-status-line strong {
   color: var(--text-strong);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statki-status-line > span:not(.statki-status-sep):not(.avatar) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .statki-status-sep {
+  flex: none;
   width: 1px;
-  height: 18px;
+  height: 16px;
   background: var(--border-control);
 }
 
@@ -7965,20 +8012,65 @@ button.statki-cell:disabled {
 .statki-fleet-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 2px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 0;
   border: 1px solid var(--border-control);
   border-radius: 10px;
   background: var(--bg-panel);
-  font: inherit;
   color: var(--text-strong);
+}
+
+.statki-fleet-main {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 6px 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.statki-fleet-row:disabled {
+.statki-fleet-main:hover:not(:disabled) {
+  background: var(--hover-wash);
+}
+
+.statki-fleet-main:disabled {
   cursor: default;
+}
+
+/* Mały czerwony przycisk „×” przy umieszczonym statku (usuwa z planszy). */
+.statki-fleet-remove {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-right: 6px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--danger) 55%, var(--border-control));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 12%, var(--bg-panel));
+  color: var(--danger);
+  cursor: pointer;
+}
+
+.statki-fleet-remove:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 22%, var(--bg-panel));
+}
+
+.statki-fleet-remove:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .statki-fleet-row.is-placed {
@@ -8177,13 +8269,71 @@ button.statki-cell:disabled {
   min-height: 40px;
 }
 
-@media (max-width: 767px) {
-  .statki-opponent-strip {
-    flex-wrap: wrap;
+/* ── Statki: obie plansze na jednym ekranie + podświetlenie kolejki ───── */
+.statki-phase-playing .play-column,
+.statki-phase-gameOver .play-column {
+  padding-bottom: 6px;
+}
+
+/* Faza gry: szerokość planszy ograniczona wysokością stołu (100dvh), więc
+   plansza strzałów (góra) i własna flota (dół) mieszczą się w całości bez
+   przewijania; kolumny A–J i wiersze 1–10 nigdy nie są przycinane. */
+.statki-phase-playing .statki-board,
+.statki-phase-gameOver .statki-board {
+  width: min(100%, 476px);
+  width: min(100%, 476px, var(--statki-play-board-max));
+}
+
+/* Aktywna plansza jest rozjaśniona i obwiedziona złotem; nieaktywna
+   przyciemniona. Działa na tokenach, więc równie czytelnie w ciemnym motywie. */
+@media (prefers-reduced-motion: no-preference) {
+  .statki-board {
+    transition: filter 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease;
   }
-  .statki-turn-chip {
-    margin-left: 0;
-  }
+}
+
+.statki-board.is-active {
+  filter: none;
+  opacity: 1;
+}
+
+.statki-board.is-idle {
+  filter: brightness(0.7) saturate(0.72);
+  opacity: 0.82;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 6px 14px rgba(15, 35, 27, 0.2);
+}
+
+.statki-board-tracking.is-active {
+  border-color: var(--gold-soft);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 0 0 2px var(--gold),
+    0 0 18px rgba(212, 181, 121, 0.5),
+    0 14px 30px rgba(15, 35, 27, 0.28);
+}
+
+.statki-board-own.is-active {
+  border-color: var(--gold-soft);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 0 0 2px var(--gold),
+    0 0 18px rgba(212, 181, 121, 0.42),
+    0 14px 30px rgba(15, 35, 27, 0.28);
+}
+
+/* Kolej gracza: wolne pola planszy strzałów jaśniejsze i wyraźnie klikalne. */
+.statki-board-tracking.is-active .statki-cell-target:not(:disabled) {
+  background: linear-gradient(180deg, #fbf4dd 0%, #f0e4bd 100%);
+}
+
+.statki-board-tracking.is-active .statki-cell-target:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fff8e2 0%, #f3e2b2 100%);
+}
+
+.statki-board-tracking.is-idle .statki-cell-target:disabled {
+  cursor: default;
 }
 
 @media (max-width: 430px) {
@@ -8208,8 +8358,14 @@ button.statki-cell:disabled {
   .statki-board-rows span {
     font-size: 11px;
   }
-  .statki-board-title {
-    padding-left: 0;
+  .statki-opponent-strip {
+    height: 42px;
+    padding: 0 8px;
+  }
+  .statki-status-line {
+    gap: 6px;
+    padding: 0 8px;
+    font-size: 11px;
   }
 }
 

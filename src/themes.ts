@@ -117,14 +117,6 @@ export function isCardBackThemeId(value: unknown): value is string {
   );
 }
 
-export function normalizeTableTheme(value: unknown): string {
-  return isTableThemeId(value) ? value : DEFAULT_TABLE_THEME_ID;
-}
-
-export function normalizeCardBackTheme(value: unknown): string {
-  return isCardBackThemeId(value) ? value : DEFAULT_CARD_BACK_THEME_ID;
-}
-
 export function normalizeUiTheme(value: unknown): UiTheme {
   return value === "dark" ? "dark" : DEFAULT_UI_THEME;
 }
@@ -144,23 +136,6 @@ function hexToRgb(hex: string): [number, number, number] {
     parseInt(raw.slice(2, 4), 16),
     parseInt(raw.slice(4, 6), 16),
   ];
-}
-
-function rgbToHex(rgb: [number, number, number]): string {
-  return (
-    "#" +
-    rgb
-      .map((n) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, "0"))
-      .join("")
-  );
-}
-
-/** Mieszanie koloru z białym (`ratio > 0`) albo czarnym (`ratio < 0`). */
-export function mixHex(hex: string, ratio: number): string {
-  const [r, g, b] = hexToRgb(hex);
-  const target = ratio >= 0 ? 255 : 0;
-  const amount = Math.abs(ratio);
-  return rgbToHex([r + (target - r) * amount, g + (target - g) * amount, b + (target - b) * amount]);
 }
 
 export function getTableGradient(settings: { tableTheme: string }): string {
@@ -229,9 +204,4 @@ export const CardBackStyleContext = createContext<CardBackStyle>({
 
 export function useCardBackStyle(): CardBackStyle {
   return useContext(CardBackStyleContext);
-}
-
-/** Adapter dla starszych użyć: zwraca sam identyfikator koloru rewersu. */
-export function useCardBackThemeId(): string {
-  return useCardBackStyle().theme;
 }

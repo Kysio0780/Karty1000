@@ -15,7 +15,6 @@ import {
   AI_NAMES,
   createDeck,
   NAMES,
-  RANKS,
   SUITS,
   type AIDifficulty,
   type Card,
@@ -211,10 +210,6 @@ export function panLegalPlays(
     if (nines.length === 3) plays.push({ kind: "nines", cards: nines });
   }
   return plays;
-}
-
-export function panCanPlay(state: PanGameState, player: number): boolean {
-  return panLegalPlays(state, player).length > 0;
 }
 
 function endRound(
@@ -465,10 +460,6 @@ export function createPanGame(
   );
 }
 
-export function isPanRoundOver(state: PanGameState): boolean {
-  return state.phase === "roundEnd" || state.phase === "gameOver";
-}
-
 /**
  * AI Pana: heurystyka zamiast planowania.
  * - easy: losowy legalny ruch (z braniem, gdy brak wyłożenia),
@@ -624,17 +615,9 @@ export function choosePanAIAction(
   return pick(singles[0]);
 }
 
-export function panCardRankLabel(card: Card): string {
-  return card.rank;
-}
-
 /** Litery jako napis, np. "P A ·" — do UI. */
 export function panLettersLabel(letters: number): string {
   return PAN_LETTERS.map((letter, index) =>
     index < letters ? letter : "·",
   ).join(" ");
-}
-
-export function isPanRank(value: unknown): value is Rank {
-  return RANKS.includes(value as Rank);
 }

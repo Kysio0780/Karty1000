@@ -325,10 +325,6 @@ export function createMemoryGame(
   return state;
 }
 
-export function isMemoryGameOver(state: MemoryGameState): boolean {
-  return state.phase === "gameOver";
-}
-
 function indicesWith(
   cards: MemoryCard[],
   predicate: (card: MemoryCard, index: number) => boolean,

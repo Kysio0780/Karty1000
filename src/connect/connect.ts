@@ -597,7 +597,3 @@ export function chooseConnectAIAction(
   }
   return make(bestCol);
 }
-
-export function isConnectGameOver(state: ConnectGameState): boolean {
-  return state.phase === "gameOver";
-}

@@ -130,19 +130,6 @@ export interface LobbyMatchInfo {
   selfReady: boolean;
 }
 
-/** Maksymalna liczba miejsc (ludzie + AI) w grze saloniku. */
-export function lobbyGameMaxSeats(gameId: LobbyGameId): number {
-  switch (gameId) {
-    case "tysiac":
-      return 3;
-    case "connect":
-    case "statki":
-      return 2;
-    default:
-      return 4;
-  }
-}
-
 /**
  * Liczba miejsc gry respektowana w saloniku: Tysiąc = 3, Kierki = 4,
  * Connect/Statki = 2 (stałe), Pan = 2–4, Memory = 1–4.

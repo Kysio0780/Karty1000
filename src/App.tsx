@@ -416,7 +416,6 @@ export default function App() {
   const [mpViaLobby, setMpViaLobby] = useState(false);
   const [multiOpen, setMultiOpen] = useState(false);
   const [multiSeen, setMultiSeen] = useState(0);
-  const [, setPendingGuestId] = useState<string | null>(null);
   const pendingJoinQueueRef = useRef<{ id: string; name: string }[]>([]);
   // SPEC 15: prośby o wejście gości widoczne w panelu Online (host).
   const [pendingJoins, setPendingJoins] = useState<{ id: string; name: string }[]>([]);
@@ -441,6 +440,7 @@ export default function App() {
   const offerCreatedRef = useRef(false);
   const offerHandledRef = useRef(false);
   const wasMpClientRef = useRef(false);
+  const hostDisconnectTimerRef = useRef<number | undefined>(undefined);
 
   // Reset signaling deduplication flags on new game
   useEffect(() => {
@@ -631,6 +631,10 @@ export default function App() {
           if (connected) {
             // Free the table once the session is live; the WiFi nav item stays active.
             setDialog((d) => (d === "multiplayer" ? null : d));
+            if (hostDisconnectTimerRef.current !== undefined) {
+              window.clearTimeout(hostDisconnectTimerRef.current);
+              hostDisconnectTimerRef.current = undefined;
+            }
           } else if (isMultiplayer && gameStarted) {
             // Show toast in game view when disconnected mid-game
             const toastMessage = isHost
@@ -639,7 +643,11 @@ export default function App() {
             setMpDisconnectToast(toastMessage);
             if (isHost) {
               // Host: auto-dismiss toast and return to menu after a delay
-              setTimeout(() => {
+              if (hostDisconnectTimerRef.current !== undefined) {
+                window.clearTimeout(hostDisconnectTimerRef.current);
+              }
+              hostDisconnectTimerRef.current = window.setTimeout(() => {
+                hostDisconnectTimerRef.current = undefined;
                 setMpDisconnectToast(null);
                 setIsMultiplayer(false); // Trigger transport cleanup
                 setIsHost(false);
@@ -719,6 +727,10 @@ export default function App() {
     return () => {
       unsubscribeState();
       unsubscribeAction();
+      if (hostDisconnectTimerRef.current !== undefined) {
+        window.clearTimeout(hostDisconnectTimerRef.current);
+        hostDisconnectTimerRef.current = undefined;
+      }
       // Only notify connection loss if we're still in multiplayer mode
       // (not during intentional cleanup like mode switch or new game)
       if (isMultiplayer) {
@@ -978,7 +990,6 @@ export default function App() {
     setMpConnected(false);
     setMpHumanSeats([0]);
     setPanHumanSeats([0, 1]);
-    setPendingGuestId(null);
     setPendingJoinName(null);
     pendingJoinQueueRef.current = [];
     setPendingJoins([]);
@@ -1028,40 +1039,7 @@ export default function App() {
     lobbyRef.current?.destroy();
     lobbyRef.current = null;
     setLobby(null);
-    setMultiOpen(false);
-    setMpViaLobby(false);
-    setIsMultiplayer(false);
-    setIsHost(false);
-    setMpConnected(false);
-    setMpHumanSeats([0]);
-    setPanHumanSeats([0, 1]);
-    setPendingGuestId(null);
-    setPendingJoinName(null);
-    pendingJoinQueueRef.current = [];
-    setPendingJoins([]);
-    setPendingGame(null);
-    setPanMode(null);
-    setPanInProgress(false);
-    setKierkiMode(null);
-    setKierkiState(null);
-    kierkiStateRef.current = null;
-    setKierkiInProgress(false);
-    setMemoryMode(null);
-    setMemoryState(null);
-    memoryStateRef.current = null;
-    setMemoryInProgress(false);
-    setConnectMode(null);
-    setConnectState(null);
-    connectStateRef.current = null;
-    setConnectInProgress(false);
-    setStatkiMode(null);
-    setStatkiState(null);
-    statkiStateRef.current = null;
-    setStatkiInProgress(false);
-    setGameStarted(false);
-    setStartPageOpen(true);
-    setDialog(null);
-    clearSavedGame();
+    resetLocalGameView();
     setStartNotice(notice);
     window.setTimeout(() => {
       lobbyLeavingRef.current = false;
@@ -3696,7 +3674,6 @@ export default function App() {
                 return;
               }
               setPendingJoinName(null);
-              setPendingGuestId(null);
               setDialog((d) =>
                 d === "wifiJoinConfirm"
                   ? currentGame === "pan"

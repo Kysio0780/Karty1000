@@ -30,7 +30,6 @@ import {
 export const STATKI_SIZE = 10;
 export const STATKI_CELLS = STATKI_SIZE * STATKI_SIZE;
 export const STATKI_PLAYERS = 2;
-export const STATKI_CELL = 44;
 
 export type StatkiPhase = "setup" | "playing" | "gameOver";
 export type StatkiOrientation = "h" | "v";
@@ -614,10 +613,6 @@ export function statkiHitsBy(state: StatkiGameState, seat: number): number {
   return statkiShotsBy(state, seat).filter((shot) => shot.hit).length;
 }
 
-export function statkiFleetReady(state: StatkiGameState, seat: number): boolean {
-  return state.fleets[seat]?.ready === true;
-}
-
 /** Czy faza `playing` może się rozpocząć (obie floty gotowe). */
 export function statkiBothReady(state: StatkiGameState): boolean {
   return (
@@ -979,8 +974,4 @@ export function chooseStatkiAIAction(
     return make(scored[0]);
   }
   return make(pick(pool, random));
-}
-
-export function isStatkiGameOver(state: StatkiGameState): boolean {
-  return state.phase === "gameOver";
 }

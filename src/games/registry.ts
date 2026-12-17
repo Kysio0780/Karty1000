@@ -115,6 +115,3 @@ export function getGame(id: GameId): GameEntry {
 }
 
 /** Gry, w które można teraz zagrać (status „gotowa"). */
-export function playableGames(): GameEntry[] {
-  return GAMES.filter((game) => game.status === "gotowa");
-}

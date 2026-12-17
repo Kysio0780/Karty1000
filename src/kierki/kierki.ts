@@ -633,10 +633,6 @@ export function createKierkiGame(
   );
 }
 
-export function isKierkiRoundOver(state: KierkiGameState): boolean {
-  return state.phase === "roundEnd" || state.phase === "gameOver";
-}
-
 /* ── AI ─────────────────────────────────────────────────────────────── */
 
 /** „Niebezpieczeństwo" karty przy przekazywaniu — wyższe = chętniej oddajemy. */

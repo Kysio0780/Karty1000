@@ -15,6 +15,18 @@ import {
 } from "./roomCode";
 import { isRoomBusy } from "./sessionGuard";
 
+/**
+ * SPEC 26: domyślny chmurny broker PeerJS, z którego korzysta `new Peer()`
+ * w saloniku. Wspólny adres dla saloniku i próby dostępności Wi-Fi w menu.
+ */
+export const PEER_BROKER = {
+  host: "0.peerjs.com",
+  port: 443,
+  path: "/",
+  secure: true,
+  key: "peerjs",
+} as const;
+
 /** Kanał w formie niezależnej od tego, czy to PeerJS, czy ręczny WebRTC. */
 export interface PeerRoom {
   /** Wyślij dane przez DataChannel. */

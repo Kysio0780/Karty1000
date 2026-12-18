@@ -5094,9 +5094,77 @@ body {
   overflow: visible;
   line-height: 1.25;
 }
-/* SPEC 25: trzy tryby gry (Komputer / Salonik / Lokalnie Hot Seat). */
-.start-online-roles.game-mode-options {
+/* SPEC 26: wspólny pasek trybów gry (Komputer / Wi-Fi / Lokalnie) —
+   3 równe segmenty 44 px, tokeny motywu, Wi-Fi wyłączone = 40% krycia. */
+.game-mode-menu {
+  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  border: 1px solid var(--border-control);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-panel);
+}
+.game-mode-segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-body);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    opacity 120ms ease;
+}
+.game-mode-segment + .game-mode-segment {
+  border-left: 1px solid var(--border-control);
+}
+.game-mode-segment.is-active {
+  background: var(--green);
+  color: var(--on-green);
+}
+.game-mode-segment:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.game-mode-segment:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+  border-radius: 8px;
+}
+.game-mode-segment svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+.game-mode-note {
+  margin-top: 4px;
+}
+@media (max-width: 370px) {
+  .game-mode-segment {
+    gap: 4px;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-mode-segment {
+    transition: none;
+  }
 }
 .start-online-field {
   width: 100%;

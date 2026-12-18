@@ -34,6 +34,8 @@ import {
 } from "../network/lobbySession";
 import LobbyStatusButton from "./LobbyStatusButton";
 import OnlinePanel, { type OnlineJoinRequest } from "./OnlinePanel";
+import GameModeMenu from "./GameModeMenu";
+import { useWifiAvailable } from "../network/useWifiAvailable";
 
 /** Kategorie osiągalne gestem swipe: tylko te, które mają co najmniej jedną
     grę (pusta „kości” jest pomijana, żeby gest nie lądował na pustym ekranie). */
@@ -161,6 +163,20 @@ export default function StartPage({
   const lobbySnapshot = multi?.snapshot ?? null;
   const lobbyHost = !!lobbySnapshot?.isHost;
   const guestInLobby = !!lobbySnapshot && !lobbySnapshot.isHost;
+  // SPEC 26: dostępność Wi-Fi (broker PeerJS) — trwający salonik jest dowodem
+  // połączenia, więc gospodarz i połączony gość mają Wi-Fi aktywne od razu.
+  const wifiKeepAlive =
+    !!lobbySnapshot &&
+    lobbySnapshot.status !== "disconnected" &&
+    (lobbySnapshot.isHost ||
+      lobbySnapshot.status === "connected" ||
+      lobbySnapshot.status === "playing");
+  const wifiRecheckKey = `${expandedGameId ?? ""}:${lobbySnapshot?.status ?? ""}:${lobbySnapshot?.error ?? ""}`;
+  const wifiState = useWifiAvailable(true, {
+    poll: expandedGameId !== null,
+    keepAlive: wifiKeepAlive,
+    recheckKey: wifiRecheckKey,
+  });
   const chatLength = lobbySnapshot?.chat.length ?? 0;
   const lobbyMatch = lobbySnapshot?.match ?? null;
   const lobbySpectating = !!lobbySnapshot?.spectating;
@@ -652,6 +668,33 @@ export default function StartPage({
       : supportsModes
         ? configMode
         : "komputer";
+    const modeNote = !activeGame
+      ? ""
+      : effectiveMode === "salonik"
+        ? lobbyHost
+          ? `Wi-Fi: gospodarz wybiera skład — goście zajmują miejsca 1–${Math.max(1, (config?.playerCount ?? 2) - 1)}, brakujące miejsca zajmuje AI.`
+          : "Wi-Fi: utwórz salonik jako gospodarz albo dołącz do saloniku kodem. Goście zajmują miejsca przy stole, brakujące miejsca zajmuje AI."
+        : effectiveMode === "hotseat"
+          ? activeGame.id === "kolko"
+            ? "Lokalnie (Hot Seat): 2 graczy na zmianę na tym urządzeniu, bez AI. Runda 1 — Gracz 1 jako X, potem znaki i zaczynający się zamieniają."
+            : activeGame.id === "connect"
+              ? "Lokalnie (Hot Seat): 2 graczy na zmianę na tym urządzeniu, bez AI. Gracz 1 gra żółtymi, Gracz 2 czerwonymi."
+              : `Lokalnie (Hot Seat): ${config?.playerCount ?? 2} graczy na zmianę na tym urządzeniu, bez AI. Wszyscy widzą tę samą planszę.`
+          : activeGame.id === "kolko"
+            ? "Komputer: grasz jako X na jednym urządzeniu przeciwko AI. Drugą osobę zaprosisz w trybie Wi-Fi."
+            : activeGame.id === "connect"
+              ? "Komputer: grasz żółtymi przeciwko AI z wybranym poziomem. Drugą osobę zaprosisz w trybie Wi-Fi."
+              : "Komputer: grasz przeciwko AI (albo solo na jednym miejscu). Więcej osób zaprosisz w trybie Wi-Fi.";
+
+    // SPEC 26: wybrane Wi-Fi, ale sieć zniknęła przed utworzeniem saloniku —
+    // wracamy do Komputera (bez utraty liczby miejsc i poziomu AI).
+    useEffect(() => {
+      if (!supportsModes || configMode !== "salonik" || lobbySnapshot) return;
+      if (wifiState !== "unavailable") return;
+      setGameMode("komputer");
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [supportsModes, configMode, lobbySnapshot, wifiState]);
+
     // Skład gry w saloniku: kto z gości siedzi na miejscach 2..N.
     const lobbyGuests = (lobbySnapshot?.players ?? []).filter(
       (player) => player.role === "guest",
@@ -1251,65 +1294,14 @@ export default function StartPage({
                                 )}
 
                                 {supportsModes && (
-                                  <div className="config-field">
-                                    <span className="config-label">
-                                      Tryb gry
-                                    </span>
-                                    <div
-                                      className="config-options start-online-roles game-mode-options"
-                                      role="group"
-                                      aria-label="Tryb gry"
-                                    >
-                                      <button
-                                        type="button"
-                                        className={`config-option ${effectiveMode === "komputer" ? "is-active" : ""}`}
-                                        aria-pressed={
-                                          effectiveMode === "komputer"
-                                        }
-                                        disabled={lobbyHost}
-                                        onClick={() => setGameMode("komputer")}
-                                      >
-                                        Komputer
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className={`config-option ${effectiveMode === "salonik" ? "is-active" : ""}`}
-                                        aria-pressed={
-                                          effectiveMode === "salonik"
-                                        }
-                                        onClick={() => setGameMode("salonik")}
-                                      >
-                                        Salonik
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className={`config-option ${effectiveMode === "hotseat" ? "is-active" : ""}`}
-                                        aria-pressed={
-                                          effectiveMode === "hotseat"
-                                        }
-                                        disabled={lobbyHost}
-                                        onClick={() => setGameMode("hotseat")}
-                                      >
-                                        Lokalnie (Hot Seat)
-                                      </button>
-                                    </div>
-                                    <p className="config-note">
-                                      {effectiveMode === "salonik"
-                                        ? lobbyHost
-                                          ? `Salonik: gospodarz wybiera skład — goście zajmują miejsca 1–${Math.max(1, config.playerCount - 1)}, brakujące miejsca zajmuje AI.`
-                                          : "Salonik: utwórz stół jako gospodarz albo dołącz kodem. Goście zajmują miejsca przy stole, brakujące miejsca zajmuje AI."
-                                        : effectiveMode === "hotseat"
-                                          ? activeGame.id === "kolko"
-                                            ? "Lokalnie (Hot Seat): 2 graczy na zmianę na tym urządzeniu, bez AI. Runda 1 — Gracz 1 jako X, potem znaki i zaczynający się zamieniają."
-                                            : activeGame.id === "connect"
-                                              ? "Lokalnie (Hot Seat): 2 graczy na zmianę na tym urządzeniu, bez AI. Gracz 1 gra żółtymi, Gracz 2 czerwonymi."
-                                              : `Lokalnie (Hot Seat): ${config.playerCount} graczy na zmianę na tym urządzeniu, bez AI. Wszyscy widzą tę samą planszę.`
-                                          : activeGame.id === "kolko"
-                                            ? "Komputer: grasz jako X na jednym urządzeniu przeciwko AI. Drugą osobę zaprosisz w salonie przez Wi-Fi."
-                                            : activeGame.id === "connect"
-                                              ? "Komputer: grasz żółtymi przeciwko AI z wybranym poziomem. Drugą osobę zaprosisz w salonie przez Wi-Fi."
-                                              : "Komputer: grasz przeciwko AI (albo solo na jednym miejscu). Więcej osób zaprosisz w salonie przez Wi-Fi."}
-                                    </p>
+                                  <>
+                                    <GameModeMenu
+                                      value={effectiveMode}
+                                      onChange={setGameMode}
+                                      wifiState={wifiState}
+                                      hostLocked={lobbyHost}
+                                      note={modeNote}
+                                    />
                                     {effectiveMode === "hotseat" && (
                                       <p className="config-note">
                                         Gracze:{" "}
@@ -1320,7 +1312,7 @@ export default function StartPage({
                                         jednym urządzeniu.
                                       </p>
                                     )}
-                                  </div>
+                                  </>
                                 )}
 
                                 {supportsModes &&
@@ -1623,13 +1615,13 @@ export default function StartPage({
                                       : activeGame.id === "kierki"
                                         ? "Kierki: cztery miejsca, jedno Twoje i trzej przeciwnicy AI."
                                         : activeGame.id === "connect"
-                                          ? "Connect: dwa miejsca — Twoje i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w saloniku przez Wi-Fi."
+                                          ? "Connect: dwa miejsca — Twoje i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w trybie Wi-Fi."
                                           : activeGame.id === "statki"
                                             ? "Statki: dwa miejsca — Twoje i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w saloniku przez Wi-Fi."
                                             : activeGame.id === "kolko"
-                                              ? "Kółko i Krzyżyk: dwa miejsca — Ty jako X i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w saloniku przez Wi-Fi."
+                                              ? "Kółko i Krzyżyk: dwa miejsca — Ty jako X i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w trybie Wi-Fi."
                                             : activeGame.id === "memory"
-                                          ? "Memory: jedno miejsce Twoje, pozostałe AI z wybranym poziomem. Więcej osób zagrasz w saloniku przez Wi-Fi."
+                                          ? "Memory: jedno miejsce Twoje, pozostałe AI z wybranym poziomem. Więcej osób zagrasz w trybie Wi-Fi."
                                           : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
                                 </p>
 

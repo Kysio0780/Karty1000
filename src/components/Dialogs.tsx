@@ -48,6 +48,7 @@ import { KierkiRulesBody } from "../kierki/KierkiRules";
 import { MemoryRulesBody } from "../memory/MemoryRules";
 import { ConnectRulesBody } from "../connect/ConnectRules";
 import { StatkiRulesBody } from "../statki/StatkiRules";
+import { KolkoRulesBody } from "../kolko/KolkoRules";
 import { TrophyIcon } from "./TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
 
@@ -521,6 +522,17 @@ export default function Dialogs({
         wide
       >
         <StatkiRulesBody onClose={onClose} />
+      </Modal>
+    );
+  if (kind === "rules" && currentGameId === "kolko")
+    return (
+      <Modal
+        title="Kółko i Krzyżyk: trzy w linii."
+        subtitle="Plansza 3×3, dwa znaki i seria do pięciu wygranych rund. Ustaw trzy swoje znaki w rzędzie, kolumnie albo po przekątnej."
+        onClose={onClose}
+        wide
+      >
+        <KolkoRulesBody onClose={onClose} />
       </Modal>
     );
   if (kind === "rules")

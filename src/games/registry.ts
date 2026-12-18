@@ -8,7 +8,8 @@ export type GameId =
   | "kierki"
   | "memory"
   | "connect"
-  | "statki";
+  | "statki"
+  | "kolko";
 export type GameStatus = "gotowa" | "wkrotce";
 /** Kategoria menu głównego (SPEC 20): wybór z logo filtruje listę gier. */
 export type GameCategory = "karty" | "kosci" | "inne";
@@ -101,6 +102,17 @@ export const GAMES: GameEntry[] = [
     storageKey: "statki.table.v1",
     eyebrow: "ZATOP CAŁĄ FLOTĘ",
     headline: "Jeden strzał, jedna odpowiedź.",
+  },
+  {
+    id: "kolko",
+    name: "Kółko i Krzyżyk",
+    tagline:
+      "Trzy znaki w linii na planszy 3×3. Graj z komputerem albo w salonie przez Wi-Fi — seria do pięciu wygranych rund.",
+    status: "gotowa",
+    category: "inne",
+    storageKey: "kolko.table.v1",
+    eyebrow: "TRZY W LINII",
+    headline: "X albo O. Trzy w rzędzie.",
   },
 ];
 

@@ -54,6 +54,18 @@ import {
 } from "../connect/connect";
 import { isConnectGameState } from "../connect/storage";
 import {
+  chooseKolkoAIAction,
+  createKolkoGame,
+  KOLKO_CELLS,
+  KOLKO_NEXT_ROUND_MS,
+  kolkoReducer,
+  normalizeKolkoDifficulty,
+  normalizeKolkoTarget,
+  type KolkoAction,
+  type KolkoGameState,
+} from "../kolko/kolko";
+import { isKolkoGameState } from "../kolko/storage";
+import {
   createStatkiGame,
   statkiReducer,
   type StatkiAction,
@@ -74,14 +86,16 @@ export type LobbyGameId =
   | "kierki"
   | "memory"
   | "connect"
-  | "statki";
+  | "statki"
+  | "kolko";
 export type LobbyGameState =
   | GameState
   | PanGameState
   | KierkiGameState
   | MemoryGameState
   | ConnectGameState
-  | StatkiGameState;
+  | StatkiGameState
+  | KolkoGameState;
 export type LobbyStatus = "connecting" | "connected" | "disconnected" | "playing";
 
 export interface LobbyPlayer {
@@ -107,6 +121,8 @@ export interface LobbyGameConfig {
   playerCount: number;
   /** Statki: wybrany wariant floty (domyślnie klasyczna). */
   fleetVariant?: StatkiFleetVariant;
+  /** Kółko i Krzyżyk: cel serii (1–5 wygranych rund, domyślnie 3). */
+  targetWins?: number;
 }
 
 /** SPEC 23: długość odliczania startu meczu (pokaźny „Gotowy”). */
@@ -132,7 +148,7 @@ export interface LobbyMatchInfo {
 
 /**
  * Liczba miejsc gry respektowana w saloniku: Tysiąc = 3, Kierki = 4,
- * Connect/Statki = 2 (stałe), Pan = 2–4, Memory = 1–4.
+ * Connect/Statki/Kółko i Krzyżyk = 2 (stałe), Pan = 2–4, Memory = 1–4.
  */
 export function lobbyPlayerCountFor(
   gameId: LobbyGameId,
@@ -144,7 +160,9 @@ export function lobbyPlayerCountFor(
       : undefined;
   if (gameId === "tysiac") return 3;
   if (gameId === "kierki") return 4;
-  if (gameId === "connect" || gameId === "statki") return 2;
+  if (gameId === "connect" || gameId === "statki" || gameId === "kolko") {
+    return 2;
+  }
   if (gameId === "memory") {
     return Math.min(4, Math.max(1, wanted ?? 4));
   }
@@ -163,6 +181,8 @@ export function lobbyGameLabel(gameId: LobbyGameId): string {
       return "Connect";
     case "statki":
       return "Statki";
+    case "kolko":
+      return "Kółko i Krzyżyk";
     default:
       return "Tysiąc";
   }
@@ -221,6 +241,7 @@ type LobbyMessage =
   | { type: "memory-action"; action: MemoryAction }
   | { type: "connect-action"; action: ConnectAction }
   | { type: "statki-action"; action: StatkiAction }
+  | { type: "kolko-action"; action: KolkoAction }
   | { type: "rename"; name: string }
   | { type: "join-declined"; reason?: string }
   | {
@@ -281,6 +302,7 @@ export interface LobbySession {
   sendMemoryAction: (action: MemoryAction) => void;
   sendConnectAction: (action: ConnectAction) => void;
   sendStatkiAction: (action: StatkiAction) => void;
+  sendKolkoAction: (action: KolkoAction) => void;
   destroy: () => void;
 }
 
@@ -301,6 +323,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   let memory: MemoryGameState | null = null;
   let connect: ConnectGameState | null = null;
   let statki: StatkiGameState | null = null;
+  let kolko: KolkoGameState | null = null;
   let timer: number | null = null;
 
   interface HostMatchSeat {
@@ -477,6 +500,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     if (connect?.aiLevels?.[Math.max(0, seat - 1)]) {
       return connect.aiLevels[Math.max(0, seat - 1)] as AIDifficulty;
     }
+    if (kolko) {
+      return normalizeKolkoDifficulty(
+        kolko.aiLevels?.[Math.max(0, seat - 1)] ??
+          pendingGame?.aiLevel ??
+          "medium",
+      );
+    }
     return pendingGame?.aiLevel ?? "hard";
   }
 
@@ -624,6 +654,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     memory = null;
     connect = null;
     statki = null;
+    kolko = null;
     started = false;
     status = "connected";
     error = "";
@@ -695,6 +726,17 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       );
       state.playerNames = [selfName, guestName(1) ?? state.playerNames[1]];
       connect = state;
+    } else if (gameConfig.gameId === "kolko") {
+      const level = normalizeKolkoDifficulty(gameConfig.aiLevel);
+      const state = createKolkoGame(
+        config.random,
+        selfName,
+        level,
+        [level],
+        { targetWins: normalizeKolkoTarget(gameConfig.targetWins) },
+      );
+      state.playerNames = [selfName, guestName(1) ?? state.playerNames[1]];
+      kolko = state;
     } else if (gameConfig.gameId === "statki") {
       const state = createStatkiGame(
         config.random,
@@ -802,6 +844,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           state: filterStatkiForSeat(statki, guest.seat),
           seat: guest.seat,
         });
+      } else if (kolko) {
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "kolko",
+          state: filterKolkoForGuest(kolko),
+          seat: guest.seat,
+        });
       }
     }
     push();
@@ -822,6 +871,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       scheduleConnect();
     } else if (statki) {
       config.onGameStart?.("statki", statki);
+    } else if (kolko) {
+      config.onGameStart?.("kolko", kolko);
+      scheduleKolko();
     }
   }
 
@@ -1081,6 +1133,69 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     scheduleConnect();
   }
 
+  function broadcastKolko() {
+    if (!kolko) return;
+    const publicState = filterKolkoForGuest(kolko);
+    for (const guest of guests.values()) {
+      if (guest.seat < 0 || guest.seat >= kolko.playerCount || !guest.connected) {
+        continue;
+      }
+      hub?.sendTo(guest.id, {
+        type: "state-update",
+        gameId: "kolko",
+        state: publicState,
+      });
+    }
+    config.onGameState?.("kolko", kolko);
+    push();
+  }
+
+  /**
+   * Host: po rundzie (wygrana/remis) zatwierdza nową rundę po przerwie na
+   * animację linii; w rundzie gra za AI, gdy miejsce należy do rozłączonego
+   * gościa (albo w ogóle nie ma gościa).
+   */
+  function scheduleKolko() {
+    clearTimer();
+    if (!isHost || !kolko || !started) return;
+    if (kolko.phase === "gameOver") return;
+    if (kolko.phase === "roundOver") {
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (!kolko || destroyed) return;
+        kolko = kolkoReducer(kolko, { type: "NEXT_ROUND" });
+        broadcastKolko();
+        scheduleKolko();
+      }, KOLKO_NEXT_ROUND_MS);
+      return;
+    }
+    const seat = kolko.turn;
+    if (humanSeats().has(seat)) return;
+    const action = chooseKolkoAIAction(
+      kolko,
+      seat,
+      aiLevelForSeat(seat),
+      config.random,
+    );
+    if (!action) return;
+    timer = window.setTimeout(() => {
+      timer = null;
+      if (!kolko || destroyed) return;
+      kolko = kolkoReducer(kolko, action);
+      broadcastKolko();
+      scheduleKolko();
+    }, Math.max(650, delayFor("normal")));
+  }
+
+  function applyKolko(action: KolkoAction) {
+    if (!kolko) return;
+    const next = kolkoReducer(kolko, action);
+    if (next === kolko) return;
+    kolko = next;
+    broadcastKolko();
+    scheduleKolko();
+  }
+
   function broadcastStatki() {
     if (!statki) return;
     for (const guest of guests.values()) {
@@ -1160,6 +1275,21 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       action.type === "DROP" &&
       Number.isInteger(action.seat) &&
       action.seat === seat
+    );
+  }
+
+  /**
+   * Gość Kółka i Krzyżyka może tylko postawić znak ze swojego miejsca.
+   * Rozpoczęcie kolejnej rundy (NEXT_ROUND) należy do hosta (timer).
+   */
+  function ownsKolko(action: KolkoAction, seat: number): boolean {
+    return (
+      action.type === "PLACE" &&
+      Number.isInteger(action.seat) &&
+      action.seat === seat &&
+      Number.isInteger(action.index) &&
+      action.index >= 0 &&
+      action.index < KOLKO_CELLS
     );
   }
 
@@ -1299,6 +1429,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         applyStatki(message.action);
         return;
       }
+      case "kolko-action": {
+        const guest = guests.get(guestId);
+        if (!guest || !kolko || guest.seat < 0) return;
+        if (!ownsKolko(message.action, guest.seat)) return;
+        applyKolko(message.action);
+        return;
+      }
       default:
         return;
     }
@@ -1362,7 +1499,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           message.gameId !== "kierki" &&
           message.gameId !== "memory" &&
           message.gameId !== "connect" &&
-          message.gameId !== "statki"
+          message.gameId !== "statki" &&
+          message.gameId !== "kolko"
         ) {
           return;
         }
@@ -1378,6 +1516,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           return;
         }
         if (message.gameId === "statki" && !isStatkiGameState(message.state)) {
+          return;
+        }
+        if (message.gameId === "kolko" && !isKolkoGameState(message.state)) {
           return;
         }
         if (typeof message.seat === "number" && message.seat >= 0) {
@@ -1489,6 +1630,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         if (message.gameId === "statki" && !isStatkiGameState(message.state)) {
           return;
         }
+        if (message.gameId === "kolko" && !isKolkoGameState(message.state)) {
+          return;
+        }
         config.onGameState?.(message.gameId, message.state);
         return;
       }
@@ -1558,6 +1702,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             else if (kierki) scheduleKierki();
             else if (memory) scheduleMemory();
             else if (connect) scheduleConnect();
+            else if (kolko) scheduleKolko();
           } else {
             system(`${name} opuścił salonik.`);
           }
@@ -1710,6 +1855,10 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         playerCount,
         fleetVariant:
           next.gameId === "statki" ? next.fleetVariant ?? "classic" : undefined,
+        targetWins:
+          next.gameId === "kolko"
+            ? normalizeKolkoTarget(next.targetWins)
+            : undefined,
       };
       // Ręczny skład hosta zostaje (bez dopełniania); automatyczny dopełniamy.
       materializeLineup(!lineupManual);
@@ -1861,6 +2010,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         hub?.send({ type: "statki-action", action });
       }
     },
+    sendKolkoAction(action: KolkoAction) {
+      if (destroyed) return;
+      if (isHost) {
+        applyKolko(action);
+      } else {
+        hub?.send({ type: "kolko-action", action });
+      }
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -1917,6 +2074,12 @@ function filterConnectForGuest(state: ConnectGameState): ConnectGameState {
   return structuredClone(state);
 }
 
+/** Stan Kółka i Krzyżyka dla gościa: plansza i wynik są jawne — wysyłamy kopię. */
+function filterKolkoForGuest(state: KolkoGameState): KolkoGameState {
+  return structuredClone(state);
+}
+
+
 /**
  * Stan Statków dla gościa: własna flota jawna, flota przeciwnika bez pól
  * (maskowane `cells: []`). Nazwy, długości i status zatopienia zostają, bo
@@ -1950,9 +2113,11 @@ function isGameConfig(value: unknown): value is LobbyGameConfig {
       config.gameId === "kierki" ||
       config.gameId === "memory" ||
       config.gameId === "connect" ||
-      config.gameId === "statki") &&
+      config.gameId === "statki" ||
+      config.gameId === "kolko") &&
     typeof config.playerCount === "number" &&
-    typeof config.aiLevel === "string"
+    typeof config.aiLevel === "string" &&
+    (config.targetWins === undefined || typeof config.targetWins === "number")
   );
 }
 

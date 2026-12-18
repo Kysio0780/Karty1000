@@ -8136,3 +8136,537 @@ button.statki-cell:disabled {
     gap: 2px;
   }
 }
+
+/* ── Gra „Kółko i Krzyżyk" (kolko.table.v1, SPEC 24 / 24-kolko-ui) ──────
+   Plansza 3×3 w centrum stołu; kolory wyłącznie z tokenów motywu
+   (--table-gold, --on-green, --table-text, --table-text-dim), tło stołu
+   z globalnego .game-table (var(--table-gradient)). Bez własnych kolorów tła. */
+.game-table.kolko-table {
+  --ttt-cell-base: 64px;
+  --ttt-cell: var(--ttt-cell-base);
+}
+.game-table.kolko-table .table-watermark {
+  z-index: 1;
+}
+.game-table.kolko-table .table-center {
+  top: max(200px, 26%);
+  bottom: 76px;
+  min-width: 0;
+  max-width: calc(100% - 8px);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Pasek wyniku serii nad planszą (widoczny na każdej szerokości, bo w
+   jednostronicowym układzie 430 px .game-aside jest ukryte globalnie). */
+.game-layout.kolko-layout .play-column > .section-heading.kolko-heading {
+  display: flex !important;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 28px;
+  min-height: 28px;
+  margin: 0 0 4px;
+  padding: 0 2px;
+  overflow: hidden;
+}
+.kolko-scorebar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(207, 188, 139, 0.4);
+  background: rgba(12, 44, 37, 0.88);
+  color: var(--on-green, #f6efdc);
+  line-height: 1;
+}
+.kolko-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.kolko-dot {
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px solid rgba(220, 197, 142, 0.75);
+  background: transparent;
+}
+.kolko-dot.is-filled {
+  background: var(--table-gold, #dcc58e);
+  border-color: var(--table-gold, #dcc58e);
+}
+.kolko-scorebar-text {
+  min-width: 28px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-green, #f6efdc);
+}
+.kolko-heading .round-number {
+  flex: 0 0 auto;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+/* Plakietki: pierścień tury (bez zmiany pozycji) i chip znaku X/O. */
+.kolko-hud-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.game-table.kolko-table .opponent-badge.is-active {
+  border-color: var(--table-gold);
+  box-shadow: 0 0 0 2px var(--table-gold);
+}
+.game-table.kolko-table .human-seat.your-turn {
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--table-gold);
+}
+.kolko-mark-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(220, 197, 142, 0.5);
+  background: rgba(8, 26, 18, 0.72);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.2px;
+}
+.kolko-mark-chip.kolko-mark-x {
+  color: var(--table-gold);
+}
+.kolko-mark-chip.kolko-mark-o {
+  color: var(--on-green);
+}
+.kolko-human-seat {
+  gap: 6px;
+}
+.kolko-human-seat strong {
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kolko-human-seat > .human-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+}
+
+/* Plansza 3×3: przezroczysty ciemny klej, złota ramka, komórki z linią siatki. */
+.ttt-center {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ttt-board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, var(--ttt-cell));
+  grid-template-rows: repeat(3, var(--ttt-cell));
+  gap: 8px;
+  padding: 12px;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: content-box;
+  border: 2px solid var(--table-gold);
+  border-radius: 18px;
+  background: rgba(6, 20, 14, 0.35);
+  box-shadow: 0 10px 22px rgba(6, 20, 14, 0.28);
+  margin: 0 auto;
+}
+.ttt-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ttt-cell);
+  height: var(--ttt-cell);
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(246, 239, 220, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(246, 239, 220, 0.28);
+  color: inherit;
+  font: inherit;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button.ttt-cell {
+  cursor: default;
+}
+button.ttt-cell.is-playable {
+  cursor: pointer;
+}
+button.ttt-cell.is-playable:hover {
+  background: rgba(246, 239, 220, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(246, 239, 220, 0.5);
+}
+button.ttt-cell:focus-visible {
+  outline: 3px solid var(--focus, #f7e2a0);
+  outline-offset: 2px;
+}
+
+/* Znaki: SVG stroke rysowany 0,28 s; X = var(--table-gold), O = var(--on-green). */
+.ttt-mark {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: center;
+  transition: opacity 0.2s ease;
+}
+.ttt-stroke {
+  fill: none;
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ttt-mark-draw 0.28s ease-out forwards;
+}
+.ttt-mark-x .ttt-stroke {
+  stroke: var(--table-gold);
+}
+.ttt-mark-o .ttt-stroke {
+  stroke: var(--on-green);
+}
+@keyframes ttt-mark-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Wygrywająca trójka: scale(1.05) + złoty glow, pozostałe znaki przygaszone. */
+.ttt-board.is-over .ttt-cell.is-winning {
+  z-index: 2;
+  background: rgba(246, 239, 220, 0.08);
+  box-shadow:
+    inset 0 0 0 1px rgba(247, 226, 160, 0.65),
+    0 0 12px rgba(220, 197, 142, 0.35);
+}
+.ttt-board.is-over:not(.is-win-live) .ttt-cell.is-winning .ttt-mark {
+  transform: scale(1.05);
+  filter:
+    drop-shadow(0 0 5px rgba(247, 226, 160, 0.9))
+    drop-shadow(0 0 12px rgba(220, 197, 142, 0.55));
+}
+.ttt-board.is-over .ttt-cell:not(.is-winning) .ttt-mark {
+  opacity: 0.5;
+}
+.ttt-board.is-win-live .ttt-cell.is-winning .ttt-mark {
+  animation:
+    ttt-win-pop 0.32s ease-out 0.14s both,
+    ttt-win-glow 1.15s ease-in-out 0.46s infinite;
+}
+@keyframes ttt-win-pop {
+  0% {
+    transform: scale(1);
+    filter: none;
+  }
+  60% {
+    transform: scale(1.1);
+    filter:
+      drop-shadow(0 0 8px rgba(247, 226, 160, 1))
+      drop-shadow(0 0 18px rgba(220, 197, 142, 0.75));
+  }
+  100% {
+    transform: scale(1.05);
+    filter:
+      drop-shadow(0 0 5px rgba(247, 226, 160, 0.9))
+      drop-shadow(0 0 12px rgba(220, 197, 142, 0.55));
+  }
+}
+@keyframes ttt-win-glow {
+  0%,
+  100% {
+    transform: scale(1.05);
+    filter:
+      drop-shadow(0 0 5px rgba(247, 226, 160, 0.9))
+      drop-shadow(0 0 12px rgba(220, 197, 142, 0.55));
+  }
+  50% {
+    transform: scale(1.07);
+    filter:
+      drop-shadow(0 0 8px rgba(247, 226, 160, 1))
+      drop-shadow(0 0 18px rgba(220, 197, 142, 0.75));
+  }
+}
+.ttt-board.is-win-live .ttt-cell:not(.is-winning) .ttt-mark {
+  opacity: 0.5;
+  transition: opacity 0.25s ease 0.2s;
+}
+
+/* Linia wygranej: halo #7a551d + rdzeń #f7e2a0, grow 0,5 s, końce ~10 px
+   poza planszą (geometria w kolkoWinLinePath). */
+.ttt-win-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 4;
+}
+.ttt-win-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+.ttt-win-line-halo {
+  stroke: #7a551d;
+}
+.ttt-win-line-core {
+  stroke: #f7e2a0;
+}
+.ttt-board:not(.is-win-live) .ttt-win-line {
+  opacity: 1;
+  stroke-dashoffset: 0;
+}
+.ttt-board.is-win-live .ttt-win-line {
+  animation: ttt-win-line-grow 0.5s ease-out both;
+}
+@keyframes ttt-win-line-grow {
+  0% {
+    opacity: 1;
+    stroke-dashoffset: 1;
+  }
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Zapowiedź rundy nad planszą (aria-live="polite", ~1,6 s). */
+.kolko-round-banner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  width: max-content;
+  max-width: calc(100vw - 48px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(220, 197, 142, 0.55);
+  background: rgba(8, 26, 18, 0.9);
+  color: var(--on-green, #f6efdc);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+.kolko-round-banner.is-visible {
+  visibility: visible;
+  animation: kolko-banner 1.6s ease both;
+}
+@keyframes kolko-banner {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 5px));
+  }
+  10% {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+  82% {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Modal końca meczu — ton spokojny, bez czerwieni (także przy porażce). */
+.kolko-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kolko-result-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--bg-soft);
+  color: var(--text-body);
+}
+.kolko-result-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.kolko-result-side strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kolko-result-side.is-winner strong {
+  color: var(--accent-green, var(--green));
+}
+.kolko-result-score {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  color: var(--text-strong);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.kolko-result-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-subtle);
+  text-align: center;
+}
+.kolko-result-mark {
+  display: inline-flex;
+  align-items: center;
+}
+.kolko-modal-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.kolko-modal-actions .modal-primary {
+  flex: 1 1 0;
+  min-height: 44px;
+}
+.kolko-tip {
+  border-top: 1px solid var(--line);
+}
+
+/* Konfiguracja: wiersz przeciwnika (AI) w trybie „Komputer". */
+.kolko-seat-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.kolko-seat-name strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.kolko-seat-name small {
+  font-size: 11px;
+  color: var(--text-subtle);
+}
+
+/* Rozmiar komórki: 64 / 72 / 84 / 96 px (SPEC 24-ui §2). */
+@media (min-width: 431px) {
+  .game-table.kolko-table {
+    --ttt-cell-base: 72px;
+  }
+}
+@media (min-width: 768px) {
+  .game-table.kolko-table {
+    --ttt-cell-base: 84px;
+  }
+}
+@media (min-width: 1024px) {
+  .game-table.kolko-table {
+    --ttt-cell-base: 96px;
+  }
+}
+/* Niskie ekrany: komórka ≤ 15vh (SPEC) oraz dodatkowo clamp wysokością
+   okna, żeby przy szerokich, niskich oknach plansza nie weszła w plakietkę
+   (188 px od góry stołu) ani w dolny pasek (76 px). Gdy stół nie mieści się
+   w kolumnie (bardzo niskie okna), kolumna przewija się pionowo. */
+@media (max-height: 700px) {
+  .game-table.kolko-table {
+    --ttt-cell: max(
+      40px,
+      min(var(--ttt-cell-base), 15vh, calc((100dvh - 426px) / 3))
+    );
+    min-height: 500px;
+  }
+  .game-layout.kolko-layout .play-column {
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ttt-stroke {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .ttt-board.is-win-live .ttt-cell.is-winning .ttt-mark {
+    animation: none;
+  }
+  .ttt-board.is-win-live .ttt-cell.is-winning .ttt-mark,
+  .ttt-board.is-over:not(.is-win-live) .ttt-cell.is-winning .ttt-mark {
+    transform: scale(1.05);
+    filter:
+      drop-shadow(0 0 5px rgba(247, 226, 160, 0.9))
+      drop-shadow(0 0 12px rgba(220, 197, 142, 0.55));
+  }
+  .ttt-board.is-win-live .ttt-cell:not(.is-winning) .ttt-mark {
+    opacity: 0.5;
+    transition: none;
+  }
+  .ttt-board.is-win-live .ttt-win-line,
+  .ttt-board:not(.is-win-live) .ttt-win-line {
+    animation: none;
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  .kolko-round-banner.is-visible {
+    animation: none;
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+  .ttt-mark {
+    transition: none;
+  }
+}

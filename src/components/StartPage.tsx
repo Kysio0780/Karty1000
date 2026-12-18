@@ -20,6 +20,12 @@ import type { Settings } from "../storage";
 import type { StatkiFleetVariant } from "../statki/statki";
 import { STATKI_FLEET_VARIANTS } from "../statki/statki";
 import {
+  KOLKO_DEFAULT_TARGET,
+  KOLKO_TARGETS,
+  normalizeKolkoDifficulty,
+  normalizeKolkoTarget,
+} from "../kolko/kolko";
+import {
   lobbyGameLabel,
   lobbyPlayerCountFor,
   type LobbyGameConfig,
@@ -55,6 +61,8 @@ export interface GameConfig {
   seats: GameSeatConfig[];
   /** Statki: wariant floty wybrany w konfiguracji (domyślnie klasyczna). */
   fleetVariant?: StatkiFleetVariant;
+  /** Kółko i Krzyżyk: cel serii (1–5 wygranych rund, domyślnie 3). */
+  targetWins?: number;
 }
 
 /** Strona startowa: wybór gry z listy. Brak przycisków Kontynuuj/Nowa gra.
@@ -119,6 +127,11 @@ export default function StartPage({
   const [confirmed, setConfirmed] = useState(false);
   const [expandedGameId, setExpandedGameId] = useState<GameId | null>(null);
   const [configDraft, setConfigDraft] = useState<GameConfig | null>(null);
+  // SPEC 24: tryb gry w Kółku i Krzyżyku (Komputer / Salonik). W saloniku
+  // wybór jest efektownie „Salonik”, gdy jesteśmy gospodarzem.
+  const [kolkoMode, setKolkoMode] = useState<"komputer" | "salonik">(
+    "komputer",
+  );
   // SPEC 15 (poprawka): panel Online ukryty po załadowaniu; przełącza go
   // przycisk statusu połączenia (także offline).
   const [onlineOpen, setOnlineOpen] = useState(false);
@@ -418,6 +431,23 @@ export default function StartPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lobbyHost]);
 
+  // SPEC 24: gospodarz, który w konfiguracji Kółka i Krzyżyka wybrał „Salonik"
+  // i dopiero tam utworzył stół (panel Online), od razu przekazuje grę do
+  // saloniku — goście dostają miejsca, a skład uzupełnia się automatycznie.
+  useEffect(() => {
+    if (expandedGameId !== "kolko" || !configDraft) return;
+    if (!lobbyHost || kolkoMode !== "salonik") return;
+    if (lobbySnapshot?.gameConfig?.gameId === "kolko") return;
+    syncLobbyConfig("kolko", configDraft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    lobbyHost,
+    expandedGameId,
+    lobbySnapshot?.gameConfig?.gameId,
+    configDraft,
+    kolkoMode,
+  ]);
+
   useEffect(() => {
       if (!notice) return;
       const grid = document.getElementById("start-games");
@@ -437,31 +467,37 @@ export default function StartPage({
             ? 2
             : id === "statki"
               ? 2
-              : id === "kierki"
-              ? 4
-              : id === "memory"
-                ? lobbyHost
-                  ? 4
-                  : 1
-                : lobbyHost
-                  ? id === "pan"
+              : id === "kolko"
+                ? 2
+                : id === "kierki"
+                ? 4
+                : id === "memory"
+                  ? lobbyHost
                     ? 4
-                    : 3
-                  : 3;
+                    : 1
+                  : lobbyHost
+                    ? id === "pan"
+                      ? 4
+                      : 3
+                    : 3;
+        // Kółko i Krzyżyk nie zna poziomu „Trudny" — mapujemy go na Średni.
+        const seatLevel: Difficulty =
+          id === "kolko" ? normalizeKolkoDifficulty(level) : level;
         const seats: GameSeatConfig[] = [
-          { name: name || "Gracz", mode: "human", difficulty: level },
+          { name: name || "Gracz", mode: "human", difficulty: seatLevel },
         ];
         while (seats.length < count) {
           seats.push({
             name: `AI ${seats.length + 1}`,
             mode: "ai",
-            difficulty: level,
+            difficulty: seatLevel,
           });
         }
         return {
           playerCount: count,
           seats,
           fleetVariant: id === "statki" ? "classic" : undefined,
+          targetWins: id === "kolko" ? KOLKO_DEFAULT_TARGET : undefined,
         };
       }
 
@@ -472,19 +508,29 @@ export default function StartPage({
           draft.seats.find((seat) => seat.mode === "ai")?.difficulty ??
           draft.seats[0]?.difficulty ??
           difficulty;
-        const level: AIDifficulty = picked === "random" ? "hard" : picked;
+        const level: AIDifficulty =
+          id === "kolko"
+            ? normalizeKolkoDifficulty(picked)
+            : picked === "random"
+              ? "hard"
+              : picked;
         multi.onSelectGame({
           gameId: id as LobbyGameId,
           aiLevel: level,
           playerCount: lobbyPlayerCountFor(id as LobbyGameId, draft.playerCount),
           fleetVariant:
             id === "statki" ? draft.fleetVariant ?? "classic" : undefined,
+          targetWins:
+            id === "kolko"
+              ? normalizeKolkoTarget(draft.targetWins)
+              : undefined,
         });
       }
 
       function openConfig(id: GameId) {
         onConfigureGame(id);
         setExpandedGameId(id);
+        setKolkoMode("komputer");
         const draft = defaultConfig(id, playerName, difficulty);
         setConfigDraft(draft);
         syncLobbyConfig(id, draft);
@@ -534,6 +580,9 @@ export default function StartPage({
 
   const activeGame = expandedGameId ? getGame(expandedGameId) : null;
     const config = configDraft;
+    const effectiveKolkoMode: "komputer" | "salonik" = lobbyHost
+      ? "salonik"
+      : kolkoMode;
     // Skład gry w saloniku: kto z gości siedzi na miejscach 2..N.
     const lobbyGuests = (lobbySnapshot?.players ?? []).filter(
       (player) => player.role === "guest",
@@ -571,7 +620,8 @@ export default function StartPage({
     (activeGame?.id !== "tysiac" || config.playerCount === 3) &&
     (activeGame?.id !== "kierki" || config.playerCount === 4) &&
     (activeGame?.id !== "connect" || config.playerCount === 2) &&
-    (activeGame?.id !== "statki" || config.playerCount === 2);
+    (activeGame?.id !== "statki" || config.playerCount === 2) &&
+    (activeGame?.id !== "kolko" || config.playerCount === 2);
 
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;
@@ -876,6 +926,52 @@ export default function StartPage({
                       >
                         <span className="game-tile-top">
                           <span className="game-tile-name">
+                            {entry.id === "kolko" && (
+                              <svg
+                                className="start-brand-svg game-tile-svg"
+                                viewBox="0 0 20 22"
+                                aria-hidden="true"
+                                focusable="false"
+                              >
+                                <rect
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  x="2"
+                                  y="3"
+                                  width="16"
+                                  height="16"
+                                  rx="3.2"
+                                />
+                                <g
+                                  className="start-brand-accent"
+                                  transform="translate(6.6 8.4)"
+                                >
+                                  <rect
+                                    x="-2.1"
+                                    y="-0.55"
+                                    width="4.2"
+                                    height="1.1"
+                                    rx="0.5"
+                                    transform="rotate(45)"
+                                  />
+                                  <rect
+                                    x="-2.1"
+                                    y="-0.55"
+                                    width="4.2"
+                                    height="1.1"
+                                    rx="0.5"
+                                    transform="rotate(-45)"
+                                  />
+                                </g>
+                                <circle
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  cx="13.4"
+                                  cy="13.8"
+                                  r="1.9"
+                                />
+                              </svg>
+                            )}
                             {entry.id === "statki" && (
                               <svg
                                 className="start-brand-svg game-tile-svg"
@@ -966,6 +1062,7 @@ export default function StartPage({
                                                                     </button>
                                 </div>
 
+                                {activeGame.id !== "kolko" && (
                                 <div className="config-field">
                                   <span className="config-label">Liczba graczy</span>
                                   <div className="config-options">
@@ -1027,6 +1124,116 @@ export default function StartPage({
                                     </p>
                                   ) : null}
                                 </div>
+                                )}
+
+                                {activeGame.id === "kolko" && (
+                                  <>
+                                    <div className="config-field">
+                                      <span className="config-label">
+                                        Seria do wygranych
+                                      </span>
+                                      <div
+                                        className="config-options"
+                                        role="group"
+                                        aria-label="Seria do wygranych"
+                                      >
+                                        {KOLKO_TARGETS.map((target) => {
+                                          const active =
+                                            (config.targetWins ??
+                                              KOLKO_DEFAULT_TARGET) === target;
+                                          return (
+                                            <button
+                                              key={target}
+                                              type="button"
+                                              className={`config-option ${active ? "is-active" : ""}`}
+                                              aria-pressed={active}
+                                              onClick={() => {
+                                                const next = {
+                                                  ...config,
+                                                  targetWins: target,
+                                                };
+                                                setConfigDraft(next);
+                                                if (lobbyHost && expandedGameId) {
+                                                  syncLobbyConfig(
+                                                    expandedGameId,
+                                                    next,
+                                                  );
+                                                }
+                                              }}
+                                            >
+                                              {target}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                      <p className="config-note">
+                                        Kolejna runda: zaczynający i znaki się
+                                        zamieniają. Remis nie daje punktu.
+                                      </p>
+                                    </div>
+
+                                    <div className="config-field">
+                                      <span className="config-label">
+                                        Tryb gry
+                                      </span>
+                                      <div
+                                        className="config-options start-online-roles"
+                                        role="group"
+                                        aria-label="Tryb gry"
+                                      >
+                                        <button
+                                          type="button"
+                                          className={`config-option ${effectiveKolkoMode === "komputer" ? "is-active" : ""}`}
+                                          aria-pressed={
+                                            effectiveKolkoMode === "komputer"
+                                          }
+                                          disabled={lobbyHost}
+                                          onClick={() => setKolkoMode("komputer")}
+                                        >
+                                          Komputer
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className={`config-option ${effectiveKolkoMode === "salonik" ? "is-active" : ""}`}
+                                          aria-pressed={
+                                            effectiveKolkoMode === "salonik"
+                                          }
+                                          onClick={() => setKolkoMode("salonik")}
+                                        >
+                                          Salonik
+                                        </button>
+                                      </div>
+                                      <p className="config-note">
+                                        {effectiveKolkoMode === "salonik"
+                                          ? lobbyHost
+                                            ? "Salonik: gospodarz wybiera skład — goście zajmują miejsca 1–2, brakujące miejsce zajmuje AI."
+                                            : "Salonik: utwórz stół jako gospodarz albo dołącz kodem. Goście zajmują miejsca 1–2, brakujące miejsce zajmuje AI."
+                                          : "Komputer: grasz jako X na jednym urządzeniu przeciwko AI. Drugą osobę zaprosisz w salonie przez Wi-Fi."}
+                                      </p>
+                                    </div>
+
+                                    {effectiveKolkoMode === "salonik" &&
+                                      !lobbyHost && (
+                                        <OnlinePanel
+                                          snapshot={lobbySnapshot}
+                                          playerName={playerName}
+                                          wifiEntry={wifiEntry}
+                                          pendingJoins={
+                                            multi?.pendingJoins ?? []
+                                          }
+                                          onConnect={onConnect}
+                                          onOpenManual={onOpenManual}
+                                          onResolveJoin={(guestId, admit) =>
+                                            multi?.onResolveJoin(guestId, admit)
+                                          }
+                                          onSendChat={(text) =>
+                                            multi?.onSendChat(text)
+                                          }
+                                          onLeave={() => multi?.onLeave()}
+                                        />
+                                      )}
+                                  </>
+                                )}
 
                                 {activeGame.id === "statki" && (
                                   <div className="config-field">
@@ -1065,6 +1272,7 @@ export default function StartPage({
                                   </div>
                                 )}
 
+                                {!(activeGame.id === "kolko" && effectiveKolkoMode === "komputer") && (
                                 <div className="config-seats">
                                   {config.seats.map((seat, index) => {
                                     const seatGuest =
@@ -1148,7 +1356,9 @@ export default function StartPage({
                                           >
                                             <option value="easy">Łatwy</option>
                                             <option value="medium">Średni</option>
-                                            <option value="hard">Trudny</option>
+                                            {activeGame.id !== "kolko" && (
+                                              <option value="hard">Trudny</option>
+                                            )}
                                             <option value="master">Mistrz</option>
                                           </select>
                                         )}
@@ -1156,6 +1366,56 @@ export default function StartPage({
                                     );
                                   })}
                                 </div>
+                                )}
+
+                                {activeGame.id === "kolko" && effectiveKolkoMode === "komputer" && (
+                                  <div className="config-seats">
+                                    <div className="config-seat">
+                                      <span className="config-seat-index">02</span>
+                                      <span className="config-seat-name kolko-seat-name">
+                                        <strong>Przeciwnik</strong>
+                                        <small>{config.seats[1]?.name || "AI 2"}</small>
+                                      </span>
+                                      <div
+                                        className="config-seat-modes"
+                                        role="group"
+                                        aria-label="Miejsce 2: człowiek lub AI"
+                                      >
+                                        <button
+                                          type="button"
+                                          className="config-mode"
+                                          disabled
+                                        >
+                                          Człowiek
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="config-mode is-active"
+                                          disabled
+                                        >
+                                          AI
+                                        </button>
+                                      </div>
+                                      <select
+                                        className="config-difficulty"
+                                        value={normalizeKolkoDifficulty(
+                                          config.seats[1]?.difficulty ?? difficulty,
+                                        )}
+                                        onChange={(event) =>
+                                          updateSeat(1, {
+                                            mode: "ai",
+                                            difficulty: event.target.value as Difficulty,
+                                          })
+                                        }
+                                        aria-label="Poziom AI przeciwnika"
+                                      >
+                                        <option value="easy">Łatwy</option>
+                                        <option value="medium">Średni</option>
+                                        <option value="master">Mistrz</option>
+                                      </select>
+                                    </div>
+                                  </div>
+                                )}
 
                                 {lobbyHost && config.playerCount > 1 && (
                                   <div
@@ -1234,6 +1494,8 @@ export default function StartPage({
                                           ? "Connect: dwa miejsca — Twoje i wybranego gościa; wolne miejsce zajmuje AI."
                                           : activeGame.id === "statki"
                                             ? "Statki: dwa miejsca — Twoje i wybranego gościa. Każdy układa własną flotę u siebie."
+                                            : activeGame.id === "kolko"
+                                              ? "Kółko i Krzyżyk: dwa miejsca — Twoje i wybranego gościa; wolne miejsce zajmuje AI."
                                             : activeGame.id === "memory"
                                           ? `Memory: ${config.playerCount} ${config.playerCount === 1 ? "miejsce" : "miejsca"} — Twoje i wybranych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu.`
                                           : `Pan: ${config.playerCount} ${config.playerCount === 1 ? "miejsce" : "miejsca"} — Twoje i wybranych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu.`
@@ -1245,6 +1507,8 @@ export default function StartPage({
                                           ? "Connect: dwa miejsca — Twoje i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w saloniku przez Wi-Fi."
                                           : activeGame.id === "statki"
                                             ? "Statki: dwa miejsca — Twoje i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w saloniku przez Wi-Fi."
+                                            : activeGame.id === "kolko"
+                                              ? "Kółko i Krzyżyk: dwa miejsca — Ty jako X i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w saloniku przez Wi-Fi."
                                             : activeGame.id === "memory"
                                           ? "Memory: jedno miejsce Twoje, pozostałe AI z wybranym poziomem. Więcej osób zagrasz w saloniku przez Wi-Fi."
                                           : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}

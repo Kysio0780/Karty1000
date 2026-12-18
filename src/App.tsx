@@ -105,6 +105,19 @@ import {
   type ConnectAction,
   type ConnectGameState,
 } from "./connect/connect";
+import KolkoTable, { type KolkoSnapshot } from "./kolko/KolkoTable";
+import {
+  clearSavedKolkoGame,
+  loadSavedKolkoGame,
+} from "./kolko/storage";
+import {
+  createKolkoGame,
+  kolkoAILevel,
+  normalizeKolkoDifficulty,
+  normalizeKolkoTarget,
+  type KolkoAction,
+  type KolkoGameState,
+} from "./kolko/kolko";
 import StatkiTable, { type StatkiSnapshot } from "./statki/StatkiTable";
 import {
   clearSavedStatkiGame,
@@ -356,6 +369,23 @@ export default function App() {
   );
   const connectStateRef = useRef<ConnectGameState | null>(null);
   const [connectSnapshot, setConnectSnapshot] = useState<ConnectSnapshot | null>(
+    null,
+  );
+  // Kółko i Krzyżyk (SPEC 24): stan offline z panelu oraz stan sesji saloniku.
+  const [kolkoKey, setKolkoKey] = useState(0);
+  const [kolkoConfig, setKolkoConfig] = useState<{
+    initialState: KolkoGameState;
+    humanSeats: number[];
+  } | null>(null);
+  const [kolkoInProgress, setKolkoInProgress] = useState(false);
+  const [kolkoMode, setKolkoMode] = useState<{
+    role: "host" | "guest";
+    localSeat: 0 | 1;
+    connected: boolean;
+  } | null>(null);
+  const [kolkoState, setKolkoState] = useState<KolkoGameState | null>(null);
+  const kolkoStateRef = useRef<KolkoGameState | null>(null);
+  const [kolkoSnapshot, setKolkoSnapshot] = useState<KolkoSnapshot | null>(
     null,
   );
   // Statki (SPEC 22): stan offline z panelu oraz stan sesji saloniku.
@@ -776,6 +806,8 @@ export default function App() {
             ? memoryInProgress || (gameStarted && !startPageOpen)
             : currentGame === "connect"
               ? connectInProgress || (gameStarted && !startPageOpen)
+              : currentGame === "kolko"
+                ? kolkoInProgress || (gameStarted && !startPageOpen)
               : currentGame === "statki"
                 ? statkiInProgress || (gameStarted && !startPageOpen)
                 : gameStarted && !roundOver;
@@ -1008,6 +1040,10 @@ export default function App() {
     setConnectState(null);
     connectStateRef.current = null;
     setConnectInProgress(false);
+    setKolkoMode(null);
+    setKolkoState(null);
+    kolkoStateRef.current = null;
+    setKolkoInProgress(false);
     setStatkiMode(null);
     setStatkiState(null);
     statkiStateRef.current = null;
@@ -1054,7 +1090,8 @@ export default function App() {
       | KierkiGameState
       | MemoryGameState
       | ConnectGameState
-      | StatkiGameState,
+      | StatkiGameState
+      | KolkoGameState,
   ) {
     const snap = lobbyRef.current?.getSnapshot();
     const seat = snap?.selfSeat ?? 0;
@@ -1129,6 +1166,17 @@ export default function App() {
       });
       setConnectInProgress(next.phase === "playing");
       setConnectKey((key) => key + 1);
+    } else if (gameId === "kolko") {
+      const next = state as KolkoGameState;
+      kolkoStateRef.current = next;
+      setKolkoState(next);
+      setKolkoMode({
+        role: snap?.isHost ? "host" : "guest",
+        localSeat: seat as 0 | 1,
+        connected: true,
+      });
+      setKolkoInProgress(next.phase !== "gameOver");
+      setKolkoKey((key) => key + 1);
     } else if (gameId === "statki") {
       const next = state as StatkiGameState;
       statkiStateRef.current = next;
@@ -1151,7 +1199,8 @@ export default function App() {
       | KierkiGameState
       | MemoryGameState
       | ConnectGameState
-      | StatkiGameState,
+      | StatkiGameState
+      | KolkoGameState,
   ) {
     if (gameId === "tysiac") {
       dispatch({ type: "HYDRATE", state: state as GameState });
@@ -1167,6 +1216,9 @@ export default function App() {
     } else if (gameId === "connect") {
       connectStateRef.current = state as ConnectGameState;
       setConnectState(state as ConnectGameState);
+    } else if (gameId === "kolko") {
+      kolkoStateRef.current = state as KolkoGameState;
+      setKolkoState(state as KolkoGameState);
     } else if (gameId === "statki") {
       statkiStateRef.current = state as StatkiGameState;
       setStatkiState(state as StatkiGameState);
@@ -1301,7 +1353,11 @@ export default function App() {
           config.seats[0]?.difficulty ??
           settings.difficulty;
         const level: AIDifficulty =
-          pickedLevel === "random" ? "hard" : pickedLevel;
+          id === "kolko"
+            ? normalizeKolkoDifficulty(pickedLevel)
+            : pickedLevel === "random"
+              ? "hard"
+              : pickedLevel;
         setSettings((previous) => ({
           ...previous,
           difficulty: level,
@@ -1316,8 +1372,55 @@ export default function App() {
             id === "statki"
               ? (config.fleetVariant ?? "classic")
               : undefined,
+          targetWins:
+            id === "kolko"
+              ? normalizeKolkoTarget(config.targetWins)
+              : undefined,
         });
         lobbyRef.current?.startGame();
+        return;
+      }
+      if (id === "kolko") {
+        const human = config.seats[0];
+        const ai = config.seats.slice(1);
+        const level = normalizeKolkoDifficulty(
+          ai[0]?.difficulty ?? settings.difficulty,
+        );
+        const targetWins = normalizeKolkoTarget(config.targetWins);
+        // Zapis po powrocie/reloadzie: rozpoczęty mecz o tej samej serii i
+        // poziomie AI jest kontynuowany zamiast nowego.
+        const saved = loadSavedKolkoGame();
+        const resumable =
+          saved &&
+          saved.phase === "playing" &&
+          (saved.moveCount > 0 || saved.round > 1) &&
+          saved.targetWins === targetWins &&
+          kolkoAILevel(saved, 1) === level
+            ? saved
+            : null;
+        const initial =
+          resumable ??
+          createKolkoGame(Math.random, human.name, level, [level], {
+            targetWins,
+          });
+        kolkoStateRef.current = null;
+        setKolkoConfig({ initialState: initial, humanSeats: [0] });
+        setKolkoMode(null);
+        setKolkoState(null);
+        setKolkoInProgress(false);
+        setSettings((previous) => ({
+          ...previous,
+          difficulty: level,
+          lastGame: "kolko",
+        }));
+        setPendingGame(null);
+        setGameStarted(true);
+        setStartPageOpen(false);
+        setStartNotice("");
+        if (!resumable) clearSavedKolkoGame();
+        setTransition({ gameId: "kolko", active: true });
+        setKolkoKey((key) => key + 1);
+        setDialog(null);
         return;
       }
       if (id === "connect") {
@@ -1642,6 +1745,35 @@ export default function App() {
     setConnectInProgress(false);
     clearSavedConnectGame();
     setConnectKey((key) => key + 1);
+  }
+
+  /** Akcje Kółka i Krzyżyka w saloniku (offline KolkoTable woła lokalny reducer sam). */
+  function kolkoSendAction(action: KolkoAction) {
+    if (lobbyRef.current && mpViaLobby) {
+      lobbyRef.current.sendKolkoAction(action);
+    }
+  }
+
+  /** „Jeszcze raz" w Kółku i Krzyżyku offline: nowy mecz z tą samą serią i poziomem AI. */
+  function restartKolkoGame() {
+    if (lobbyRef.current || kolkoMode) {
+      openStartPage();
+      return;
+    }
+    const source = kolkoConfig?.initialState ?? kolkoStateRef.current ?? null;
+    const level = source ? kolkoAILevel(source, 1) : normalizeKolkoDifficulty(settings.difficulty);
+    const targetWins = normalizeKolkoTarget(
+      source?.targetWins ?? undefined,
+    );
+    const next = createKolkoGame(Math.random, playerName, level, [level], {
+      targetWins,
+    });
+    kolkoStateRef.current = null;
+    setKolkoConfig({ initialState: next, humanSeats: [0] });
+    setKolkoState(null);
+    setKolkoInProgress(false);
+    clearSavedKolkoGame();
+    setKolkoKey((key) => key + 1);
   }
 
   /** Akcje Statków w saloniku (offline StatkiTable woła lokalny reducer sam). */
@@ -2370,7 +2502,9 @@ export default function App() {
                   ? "CONNECT. UŁÓŻ CZTERY W LINII."
                   : currentGame === "statki"
                     ? "STATKI. ZATOP CAŁĄ FLOTĘ."
-                    : DEFAULT_MODAL_EYEBROW
+                    : currentGame === "kolko"
+                      ? "KÓŁKO I KRZYŻYK. TRZY W LINII."
+                      : DEFAULT_MODAL_EYEBROW
         }
       >
       <div className="app-shell">
@@ -2412,6 +2546,7 @@ export default function App() {
                           kierkiMode !== null ||
                           memoryMode !== null ||
                           connectMode !== null ||
+                          kolkoMode !== null ||
                           statkiMode !== null
                         }
                         difficulty={settings.difficulty}
@@ -2462,7 +2597,7 @@ export default function App() {
                     karty<span className="brand-period">.</span>
                   </div>
                   <span className="topbar-round">
-                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : game.round).padStart(2, "0")}
+                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
                     <LobbyStatusButton
@@ -2694,6 +2829,30 @@ export default function App() {
                   : undefined
               }
               onSnapshot={setConnectSnapshot}
+            />
+          ) : currentGame === "kolko" ? (
+            <KolkoTable
+              key={kolkoKey}
+              playerName={playerName}
+              difficulty={settings.difficulty}
+              speed={settings.speed}
+              onNewGame={kolkoMode ? openStartPage : restartKolkoGame}
+              onMenu={openStartPage}
+              onProgressChange={setKolkoInProgress}
+              initialState={kolkoConfig?.initialState}
+              initialHumanSeats={kolkoConfig?.humanSeats}
+              link={
+                kolkoMode && kolkoState
+                  ? {
+                      state: kolkoState,
+                      localSeat: kolkoMode.localSeat,
+                      humanSeats: mpHumanSeats,
+                      connected: kolkoMode.connected,
+                      send: kolkoSendAction,
+                    }
+                  : undefined
+              }
+              onSnapshot={setKolkoSnapshot}
             />
           ) : currentGame === "statki" ? (
             <StatkiTable
@@ -3518,6 +3677,15 @@ export default function App() {
                               value: `${player.tokens}`,
                               isHuman: player.isHuman,
                             }))
+                        : currentGame === "kolko" && kolkoSnapshot
+                          ? kolkoSnapshot.players.map((player) => ({
+                              name: player.name,
+                              detail: `znak ${player.mark} · ${player.wins} ${
+                                player.wins === 1 ? "wygrana" : "wygranych"
+                              }`,
+                              value: `${player.wins}`,
+                              isHuman: player.isHuman,
+                            }))
                         : currentGame === "statki" && statkiSnapshot
                           ? statkiSnapshot.players.map((player) => ({
                               name: player.name,
@@ -3551,8 +3719,10 @@ export default function App() {
                             ? memorySnapshot.events
                             : currentGame === "connect" && connectSnapshot
                               ? connectSnapshot.events
-                              : currentGame === "statki" && statkiSnapshot
-                                ? statkiSnapshot.events
+                              : currentGame === "kolko" && kolkoSnapshot
+                                ? kolkoSnapshot.events
+                                : currentGame === "statki" && statkiSnapshot
+                                  ? statkiSnapshot.events
                                 : recentEvents.map((event) => ({ text: event.text }))
                     }
                     onRules={() => {
@@ -3628,7 +3798,8 @@ export default function App() {
               panMode !== null ||
               kierkiMode !== null ||
               memoryMode !== null ||
-              connectMode !== null
+              connectMode !== null ||
+              kolkoMode !== null
             }
             // Multiplayer
             isMultiplayer={isMultiplayer}

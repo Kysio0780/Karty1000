@@ -1134,7 +1134,7 @@ export default function StartPage({
                                 {activeGame.id !== "kolko" &&
                                   !(
                                     activeGame.id === "connect" &&
-                                    effectiveMode === "hotseat"
+                                    effectiveMode !== "salonik"
                                   ) && (
                                 <div className="config-field">
                                   <span className="config-label">Liczba graczy</span>

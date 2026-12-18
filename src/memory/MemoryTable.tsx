@@ -284,7 +284,7 @@ export default function MemoryTable({
           opponents={opponents}
           status={statusLine}
           bottomLeftLabel="TWOJE PARY"
-          tableClassName={`memory-table memory-count-${state.playerCount}${solo ? " is-solo" : ""}`}
+          tableClassName={`memory-table memory-count-${state.playerCount}${solo ? " is-solo" : ""}${hotSeat ? " memory-hotseat" : ""}`}
           center={
             <div
               className="memory-grid"

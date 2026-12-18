@@ -6046,6 +6046,15 @@ button.memory-cell:focus-visible {
     --memory-gap: 2px;
   }
 }
+/* SPEC 25 / P3: Hot Seat 4 graczy na wąskich, niskich ekranach — kompaktowe
+   plakietki (mniejsze padding i gap) mieszczą się nad bocznymi bez nakładki. */
+@media (max-width: 430px) and (max-height: 700px) {
+  .game-table.memory-table.memory-hotseat.memory-count-4 .opponent-badge.no-cards.compact {
+    padding-top: 3px;
+    padding-bottom: 5px;
+    gap: 2px;
+  }
+}
 @supports not (width: 1cqw) {
   .game-table.memory-table {
     --memory-card-w: min(calc((90vw - 18px) / 4), 64px);
@@ -8222,6 +8231,20 @@ button.statki-cell:disabled {
   flex: 0 0 auto;
   font-size: 9px;
   white-space: nowrap;
+}
+/* P3: wąskie ekrany (360–380 px) — „Runda 01” z zapasem od prawej krawędzi. */
+@media (max-width: 380px) {
+  .game-layout.kolko-layout .play-column > .section-heading.kolko-heading {
+    gap: 4px;
+    padding-right: 4px;
+  }
+  .kolko-scorebar {
+    gap: 4px;
+    padding: 0 8px;
+  }
+  .kolko-heading .round-number {
+    font-size: 8px;
+  }
 }
 
 /* Plakietki: pierścień tury (bez zmiany pozycji) i chip znaku X/O. */

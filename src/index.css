@@ -5094,6 +5094,10 @@ body {
   overflow: visible;
   line-height: 1.25;
 }
+/* SPEC 25: trzy tryby gry (Komputer / Salonik / Lokalnie Hot Seat). */
+.start-online-roles.game-mode-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .start-online-field {
   width: 100%;
 }

@@ -9,6 +9,10 @@ import {
   type Difficulty,
 } from "../game";
 import {
+  isValidHumanSeats,
+  normalizeHumanSeats,
+} from "../games/humanSeats";
+import {
   CONNECT_CELLS,
   CONNECT_PLAYERS,
   createConnectGame,
@@ -134,6 +138,7 @@ export function isConnectGameState(value: unknown): value is ConnectGameState {
   ) {
     return false;
   }
+  if (!isValidHumanSeats(value.humanSeats, CONNECT_PLAYERS)) return false;
   return true;
 }
 
@@ -176,6 +181,8 @@ function normalizeConnectState(saved: ConnectGameState): ConnectGameState {
   if (!Array.isArray(saved.log)) saved.log = [];
   if (typeof saved.eventId !== "number") saved.eventId = 0;
   if (!Array.isArray(saved.aiLevels)) saved.aiLevels = [];
+  // SPEC 25: brak humanSeats w starym zapisie => [0] (jeden człowiek, reszta AI).
+  saved.humanSeats = normalizeHumanSeats(saved.humanSeats, CONNECT_PLAYERS);
   return saved;
 }
 

@@ -94,7 +94,12 @@ export default function MemoryTable({
     () => initialState ?? loadMemoryGame(playerName, difficulty),
   );
   const state = link ? link.state : localState;
-  const humanSeats = link ? link.humanSeats : (initialHumanSeats ?? [0]);
+  // SPEC 25: w Hot Seat wszystkie wybrane miejsca są ludzkie (stały układ
+  // plakietek: miejsce 1 u dołu, pozostałe u góry). Online rządzi localSeat.
+  const humanSeats = link
+    ? link.humanSeats
+    : (initialHumanSeats ?? localState.humanSeats ?? [0]);
+  const hotSeat = !link && humanSeats.length > 1;
   const humanSeat = link ? link.localSeat : (humanSeats[0] ?? 0);
   const dispatch = useCallback(
     (action: MemoryAction) => {
@@ -108,8 +113,11 @@ export default function MemoryTable({
   const prevMatchedRef = useRef<Set<number>>(new Set());
   const solo = state.playerCount <= 1;
   const online = !link || link.connected;
-  const myTurn =
-    state.phase === "playing" && state.turn === humanSeat && online;
+  const activeSeatIsHuman =
+    state.phase === "playing" &&
+    (link ? state.turn === humanSeat : humanSeats.includes(state.turn));
+  const myTurn = activeSeatIsHuman && online;
+  const localTurn = state.phase === "playing" && state.turn === humanSeat && online;
   const matchedPairs = memoryMatchedCount(state);
   const hiddenCards = MEMORY_CARD_COUNT - matchedPairs * 2;
   const recentEvents = [...state.log].slice(-6).reverse();
@@ -132,7 +140,7 @@ export default function MemoryTable({
         name,
         pairs: state.pairs[player],
         attempts: state.attempts[player] ?? 0,
-        isHuman: player === humanSeat,
+        isHuman: link ? player === humanSeat : humanSeats.includes(player),
       })),
       events: state.log.slice(-6).reverse().map((event) => ({
         text: event.text,
@@ -169,7 +177,8 @@ export default function MemoryTable({
       );
       return () => window.clearTimeout(timer);
     }
-    if (state.phase !== "playing" || state.turn === humanSeat) return;
+    // SPEC 25: Hot Seat wyłącza AI dla wszystkich miejsc ludzkich.
+    if (state.phase !== "playing" || humanSeats.includes(state.turn)) return;
     const level = state.aiLevels?.[Math.max(0, state.turn - 1)] ?? "hard";
     const action = chooseMemoryAIAction(state, state.turn, level);
     if (!action) return;
@@ -178,12 +187,12 @@ export default function MemoryTable({
       Math.max(650, speedDelay[speed]),
     );
     return () => window.clearTimeout(timer);
-  }, [state, speed, link, humanSeat]);
+  }, [state, speed, link, humanSeats]);
 
   function flip(index: number) {
     if (!myTurn) return;
     if (!link && !online) return;
-    dispatch({ type: "FLIP", seat: humanSeat, index });
+    dispatch({ type: "FLIP", seat: state.turn, index });
   }
 
   const opponents = Array.from(
@@ -195,14 +204,21 @@ export default function MemoryTable({
       seat: (index + 1) as 1 | 2 | 3,
       name: state.playerNames[seat],
       cards: hiddenCards,
-      type: link ? ("remote" as const) : ("ai" as const),
-      difficulty: (link
+      type: link
+        ? ("remote" as const)
+        : hotSeat
+          ? ("human" as const)
+          : ("ai" as const),
+      difficulty: (link || hotSeat
         ? undefined
         : (state.aiLevels?.[Math.max(0, seat - 1)] ?? "hard")) as
         | AIDifficulty
         | undefined,
       active: !gameOver && state.turn === seat,
-      status: null,
+      status:
+        hotSeat && !gameOver && state.turn === seat
+          ? ("playing" as const)
+          : null,
       avatar: getAvatarForPlayer(state.playerNames[seat]),
       extra: (
         <span className="memory-pairs-pill">Pary: {state.pairs[seat]}</span>
@@ -226,9 +242,11 @@ export default function MemoryTable({
     ? "Koniec gry"
     : state.phase === "resolve"
       ? "Zakrywanie kart…"
-      : myTurn
+      : localTurn
         ? "Twój ruch"
-        : `${state.playerNames[state.turn]} myśli…`;
+        : hotSeat
+          ? `Ruch: ${state.playerNames[state.turn]}`
+          : `${state.playerNames[state.turn]} myśli…`;
 
   // Puchary 1–3 w modalu końca gry: pary malejąco, competition ranking.
   const finalRanks = gameOver
@@ -322,7 +340,7 @@ export default function MemoryTable({
           hand={null}
           humanSeatNode={
             <div
-              className={`human-seat memory-human-seat ${myTurn ? "your-turn" : ""}`}
+              className={`human-seat memory-human-seat ${localTurn ? "your-turn" : ""}`}
             >
               <span className="avatar avatar-0 avatar-small">
                 <Hand size={17} strokeWidth={1.5} />
@@ -373,7 +391,7 @@ export default function MemoryTable({
           <div className="score-list">
             {state.playerNames.map((name, player) => (
               <div
-                className={`score-row ${player === humanSeat ? "your-score" : ""}`}
+                className={`score-row ${!hotSeat && player === humanSeat ? "your-score" : ""}`}
                 key={player}
               >
                 <span className="score-position">
@@ -382,7 +400,7 @@ export default function MemoryTable({
                 <div className="score-name">
                   <strong>
                     {name}
-                    {player === humanSeat && <span> to Ty</span>}
+                    {!hotSeat && player === humanSeat && <span> to Ty</span>}
                   </strong>
                   <span className="memory-round-points">
                     Próby: {state.attempts[player] ?? 0}

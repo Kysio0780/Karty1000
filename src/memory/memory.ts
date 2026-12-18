@@ -21,6 +21,10 @@ import {
   type Rank,
   type Suit,
 } from "../game";
+import {
+  normalizeHumanSeats,
+  resolveHumanSeatNames,
+} from "../games/humanSeats";
 
 export const MEMORY_CARD_COUNT = 24;
 export const MEMORY_PAIR_COUNT = 12;
@@ -71,6 +75,8 @@ export interface MemoryGameState {
   eventId: number;
   aiLevels?: AIDifficulty[];
   aiDifficulty?: Difficulty;
+  /** SPEC 25: miejsca ludzkie (Hot Seat 0..N-1 albo [0] w trybie z AI / solo). */
+  humanSeats?: number[];
 }
 
 export type MemoryAction =
@@ -283,12 +289,17 @@ export function createMemoryGame(
   difficulty: Difficulty = "hard",
   playerCount: number = 1,
   aiLevels?: (Difficulty | undefined)[],
+  options: { humanSeats?: number[]; playerNames?: string[] } = {},
 ): MemoryGameState {
   const count = Math.min(
     MEMORY_MAX_PLAYERS,
     Math.max(MEMORY_MIN_PLAYERS, Math.round(playerCount)),
   );
-  const playerNames = createMemoryPlayerNames(playerName, count, random);
+  const playerNames = resolveHumanSeatNames(
+    options.playerNames,
+    count,
+    createMemoryPlayerNames(playerName, count, random),
+  );
   const deck = shuffle(createMemoryDeck(), random);
   const cards: MemoryCard[] = deck.map((card) => ({
     ...card,
@@ -315,6 +326,7 @@ export function createMemoryGame(
     eventId: 0,
     aiLevels: resolveMemoryAiLevels(difficulty, count, random, aiLevels),
     aiDifficulty: difficulty,
+    humanSeats: normalizeHumanSeats(options.humanSeats, count),
   };
   addEvent(
     state,

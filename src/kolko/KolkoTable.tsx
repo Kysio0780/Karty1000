@@ -148,9 +148,15 @@ export default function KolkoTable({
     () => initialState ?? loadKolkoGame(playerName, difficulty),
   );
   const state = link ? link.state : localState;
+  // SPEC 25: Hot Seat = oba miejsca ludzkie (stały układ: miejsce 1 u dołu,
+  // miejsce 2 u góry). Online: link.localSeat wyznacza miejsce lokalne.
+  const humanSeats = link
+    ? link.humanSeats
+    : (initialHumanSeats ?? localState.humanSeats ?? [0]);
+  const hotSeat = !link && humanSeats.length > 1;
   const humanSeat = link
     ? link.localSeat
-    : (initialHumanSeats?.[0] ?? 0);
+    : (humanSeats[0] ?? 0);
   const dispatch = useCallback(
     (action: KolkoAction) => {
       if (link) link.send(action);
@@ -180,14 +186,21 @@ export default function KolkoTable({
   const gameOver = state.phase === "gameOver";
   const roundOver = state.phase === "roundOver";
   const over = gameOver || roundOver;
-  const myTurn = state.phase === "playing" && state.turn === humanSeat && online;
+  const activeSeatIsHuman =
+    state.phase === "playing" &&
+    (link ? state.turn === humanSeat : humanSeats.includes(state.turn));
+  const myTurn = activeSeatIsHuman && online;
   const canPlay = myTurn;
+  const localTurn = state.phase === "playing" && state.turn === humanSeat && online;
   const opponentSeat = humanSeat === 0 ? 1 : 0;
+  // W saloniku po rozłączeniu gościa gospodarz przejmuje jego miejsce jako AI
+  // (link.humanSeats go nie zawiera) — plakietka pokazuje wtedy „AI · poziom".
+  const opponentIsAi = link ? !humanSeats.includes(opponentSeat) : !hotSeat;
   const humanMark = kolkoMarkForSeat(state, humanSeat);
   const opponentMark = kolkoMarkForSeat(state, opponentSeat);
-  const opponentAiLevel: AIDifficulty | undefined = link
-    ? undefined
-    : kolkoAILevel(state, opponentSeat);
+  const opponentAiLevel: AIDifficulty | undefined = opponentIsAi
+    ? kolkoAILevel(state, opponentSeat)
+    : undefined;
   const wins = state.wins;
   const targetWins = state.targetWins;
   const matchWinnerSeat =
@@ -209,7 +222,7 @@ export default function KolkoTable({
         name,
         mark: kolkoMarkForSeat(state, seat),
         wins: wins[seat] ?? 0,
-        isHuman: seat === humanSeat,
+        isHuman: link ? seat === humanSeat : humanSeats.includes(seat),
       })),
       events: state.log.slice(-6).reverse().map((event) => ({
         text: event.text,
@@ -285,9 +298,10 @@ export default function KolkoTable({
   );
 
   // Offline: AI (miejsce przeciwnika) gra po zakończeniu ruchu człowieka.
+  // SPEC 25: w Hot Seat pętla AI jest wyłączona dla obu miejsc ludzkich.
   useEffect(() => {
     if (link) return;
-    if (state.phase !== "playing" || state.turn === humanSeat) return;
+    if (state.phase !== "playing" || humanSeats.includes(state.turn)) return;
     const seat = state.turn;
     const level = kolkoAILevel(state, seat);
     const action = chooseKolkoAIAction(state, seat, level);
@@ -297,7 +311,7 @@ export default function KolkoTable({
       Math.max(520, speedDelay[speed]),
     );
     return () => window.clearTimeout(timer);
-  }, [state, speed, link, humanSeat]);
+  }, [state, speed, link, humanSeats]);
 
   // Pomiar planszy do nakładki SVG (linia wygranej w pikselach planszy).
   useEffect(() => {
@@ -330,7 +344,7 @@ export default function KolkoTable({
   function handleCellClick(index: number) {
     if (!canPlay) return;
     if (state.board[index] !== null) return;
-    dispatch({ type: "PLACE", seat: humanSeat, index });
+    dispatch({ type: "PLACE", seat: state.turn, index });
   }
 
   const statusText = gameOver
@@ -339,8 +353,10 @@ export default function KolkoTable({
       ? state.roundDraw
         ? "Remis w rundzie"
         : `Rundę wygrywa ${state.playerNames[state.roundWinner ?? 0]}`
-      : myTurn
-        ? "Twój ruch"
+      : activeSeatIsHuman && online
+        ? hotSeat
+          ? `Twój ruch: ${state.playerNames[state.turn]}`
+          : "Twój ruch"
         : "Ruch przeciwnika";
 
   const humanStatus = gameOver
@@ -351,9 +367,11 @@ export default function KolkoTable({
         : state.roundWinner === humanSeat
           ? "Wygrana runda"
           : "Runda dla przeciwnika"
-      : myTurn
+      : localTurn
         ? "Twój ruch"
-        : "Ruch przeciwnika";
+        : hotSeat
+          ? `Ruch: ${state.playerNames[state.turn]}`
+          : "Ruch przeciwnika";
 
   const statusLine = (
     <span className="kolko-hud-status">{statusText}</span>
@@ -411,14 +429,17 @@ export default function KolkoTable({
               seat: 1,
               name: state.playerNames[opponentSeat],
               cards: 0,
-              type: link ? "remote" : "ai",
+              type: opponentIsAi ? "ai" : link ? "remote" : "human",
               difficulty: opponentAiLevel,
               active: state.phase === "playing" && state.turn === opponentSeat,
-              status: null,
+              status:
+                hotSeat && !gameOver && state.phase === "playing" && state.turn === opponentSeat
+                  ? "playing"
+                  : null,
               avatar: getAvatarForPlayer(state.playerNames[opponentSeat]),
               extra: <MarkChip mark={opponentMark} />,
               variant: "standard" as const,
-              disconnected: link ? !link.connected : false,
+              disconnected: link && !opponentIsAi ? !link.connected : false,
               showCards: false,
             },
           ]}
@@ -538,7 +559,7 @@ export default function KolkoTable({
           hand={null}
           humanSeatNode={
             <div
-              className={`human-seat kolko-human-seat${myTurn ? " your-turn" : ""}`}
+              className={`human-seat kolko-human-seat${localTurn ? " your-turn" : ""}`}
             >
               <span className="avatar avatar-0 avatar-small">
                 <Hand size={17} strokeWidth={1.5} />
@@ -579,7 +600,7 @@ export default function KolkoTable({
           <div className="score-list">
             {state.playerNames.map((name, seat) => (
               <div
-                className={`score-row ${seat === humanSeat ? "your-score" : ""}`}
+                className={`score-row ${!hotSeat && seat === humanSeat ? "your-score" : ""}`}
                 key={seat}
               >
                 <span className="score-position">
@@ -588,7 +609,7 @@ export default function KolkoTable({
                 <div className="score-name">
                   <strong>
                     {name}
-                    {seat === humanSeat && <span> to Ty</span>}
+                    {!hotSeat && seat === humanSeat && <span> to Ty</span>}
                   </strong>
                   <span className="kolko-result-mark">
                     <MarkChip mark={kolkoMarkForSeat(state, seat)} />

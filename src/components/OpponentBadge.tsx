@@ -10,8 +10,8 @@ export interface OpponentBadgeProps {
   name: string;
   /** Liczba kart w ręku (0–10+) */
   cards: number;
-  /** Typ: "ai" | "remote" */
-  type: "ai" | "remote";
+  /** Typ: "ai" | "remote" (Wi-Fi) | "human" (Hot Seat — drugi człowiek na tym urządzeniu) */
+  type: "ai" | "remote" | "human";
   /** Poziom AI (tylko gdy type==="ai") */
   difficulty?: AIDifficulty;
   /** Czy to tura tego gracza */
@@ -81,9 +81,11 @@ export function OpponentBadge({
   const typeLabel =
     type === "remote"
       ? "Wi‑Fi"
-      : difficulty
-        ? `AI · ${difficultyLabel(difficulty)}`
-        : "AI";
+      : type === "human"
+        ? "Gracz"
+        : difficulty
+          ? `AI · ${difficultyLabel(difficulty)}`
+          : "AI";
 
   // Status text pod nazwą
   const statusText =
@@ -121,7 +123,12 @@ export function OpponentBadge({
       <div className="opponent-badge-head">
         {/* Plakietka zawsze dotyczy przeciwnika: AI i gość Wi-Fi dostają
             zdjęcie awatara, ikona człowieka należy tylko do miejsca lokalnego. */}
-        <Avatar player={seat} avatar={avatar as string} small human={false} />
+        <Avatar
+          player={seat}
+          avatar={avatar as string}
+          small
+          human={type === "human"}
+        />
         <div className="player-seat-copy">
           <strong>{name}</strong>
           <small>{typeLabel}</small>

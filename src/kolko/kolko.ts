@@ -20,6 +20,10 @@ import {
   type AIDifficulty,
   type Difficulty,
 } from "../game";
+import {
+  normalizeHumanSeats,
+  resolveHumanSeatNames,
+} from "../games/humanSeats";
 
 export const KOLKO_SIZE = 3;
 export const KOLKO_CELLS = KOLKO_SIZE * KOLKO_SIZE;
@@ -104,6 +108,8 @@ export interface KolkoGameState {
   eventId: number;
   aiLevels?: AIDifficulty[];
   aiDifficulty?: Difficulty;
+  /** SPEC 25: miejsca ludzkie (Hot Seat [0, 1] albo [0] w trybie z AI). */
+  humanSeats?: number[];
 }
 
 export type KolkoAction =
@@ -401,9 +407,17 @@ export function createKolkoGame(
   playerName: string = NAMES[0],
   difficulty: Difficulty = "medium",
   aiLevels?: (Difficulty | undefined)[],
-  options: { targetWins?: number } = {},
+  options: {
+    targetWins?: number;
+    humanSeats?: number[];
+    playerNames?: string[];
+  } = {},
 ): KolkoGameState {
-  const playerNames = createKolkoPlayerNames(playerName, random);
+  const playerNames = resolveHumanSeatNames(
+    options.playerNames,
+    KOLKO_PLAYERS,
+    createKolkoPlayerNames(playerName, random),
+  );
   const targetWins = normalizeKolkoTarget(options.targetWins);
   const resolvedDifficulty: Difficulty =
     difficulty === "random" ? "random" : normalizeKolkoDifficulty(difficulty);
@@ -429,6 +443,7 @@ export function createKolkoGame(
     eventId: 0,
     aiLevels: resolveKolkoAiLevels(difficulty, random, aiLevels),
     aiDifficulty: resolvedDifficulty,
+    humanSeats: normalizeHumanSeats(options.humanSeats, KOLKO_PLAYERS),
   };
   addEvent(
     state,

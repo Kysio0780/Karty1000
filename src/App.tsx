@@ -89,7 +89,10 @@ import {
   type KierkiGameState,
 } from "./kierki/kierki";
 import MemoryTable, { type MemorySnapshot } from "./memory/MemoryTable";
-import { clearSavedMemoryGame } from "./memory/storage";
+import {
+  clearSavedMemoryGame,
+  loadSavedMemoryGame,
+} from "./memory/storage";
 import {
   createMemoryGame,
   type MemoryAction,
@@ -1387,24 +1390,38 @@ export default function App() {
           ai[0]?.difficulty ?? settings.difficulty,
         );
         const targetWins = normalizeKolkoTarget(config.targetWins);
-        // Zapis po powrocie/reloadzie: rozpoczęty mecz o tej samej serii i
-        // poziomie AI jest kontynuowany zamiast nowego.
+        // SPEC 25: Hot Seat = oba miejsca ludzkie (imiona z panelu).
+        const hotSeat = config.playMode === "hotseat";
+        const humanSeats = hotSeat
+          ? config.seats.map((_, index) => index)
+          : [0];
+        const playerNames = hotSeat
+          ? config.seats.map((seat) => seat.name)
+          : undefined;
+        // Zapis po powrocie/reloadzie: rozpoczęty mecz o tej samej serii,
+        // poziomie AI i składzie miejsc ludzkich jest kontynuowany.
         const saved = loadSavedKolkoGame();
         const resumable =
           saved &&
           saved.phase === "playing" &&
           (saved.moveCount > 0 || saved.round > 1) &&
           saved.targetWins === targetWins &&
-          kolkoAILevel(saved, 1) === level
+          kolkoAILevel(saved, 1) === level &&
+          (saved.humanSeats ?? [0]).join(",") === humanSeats.join(",")
             ? saved
             : null;
         const initial =
           resumable ??
           createKolkoGame(Math.random, human.name, level, [level], {
             targetWins,
+            humanSeats,
+            playerNames,
           });
         kolkoStateRef.current = null;
-        setKolkoConfig({ initialState: initial, humanSeats: [0] });
+        setKolkoConfig({
+          initialState: initial,
+          humanSeats: initial.humanSeats ?? humanSeats,
+        });
         setKolkoMode(null);
         setKolkoState(null);
         setKolkoInProgress(false);
@@ -1428,18 +1445,36 @@ export default function App() {
         const ai = config.seats.slice(1);
         const level = ai[0]?.difficulty ?? settings.difficulty;
         const seatLevels = ai.map((seat) => seat.difficulty);
+        // SPEC 25: Hot Seat = oba miejsca ludzkie (imiona z panelu).
+        const hotSeat = config.playMode === "hotseat";
+        const humanSeats = hotSeat
+          ? config.seats.map((_, index) => index)
+          : [0];
+        const playerNames = hotSeat
+          ? config.seats.map((seat) => seat.name)
+          : undefined;
         // Zapis po powrocie/reloadzie: rozpoczęta partia Connect (co najmniej
-        // jeden żeton, w toku) jest kontynuowana zamiast nowej.
+        // jeden żeton, w toku) o tym samym składzie miejsc ludzkich jest
+        // kontynuowana zamiast nowej.
         const saved = loadSavedConnectGame();
         const resumable =
-          saved && saved.phase === "playing" && saved.moveCount > 0
+          saved &&
+          saved.phase === "playing" &&
+          saved.moveCount > 0 &&
+          (saved.humanSeats ?? [0]).join(",") === humanSeats.join(",")
             ? saved
             : null;
         const initial =
           resumable ??
-          createConnectGame(Math.random, human.name, level, seatLevels);
+          createConnectGame(Math.random, human.name, level, seatLevels, undefined, {
+            humanSeats,
+            playerNames,
+          });
         connectStateRef.current = null;
-        setConnectConfig({ initialState: initial, humanSeats: [0] });
+        setConnectConfig({
+          initialState: initial,
+          humanSeats: initial.humanSeats ?? humanSeats,
+        });
         setConnectMode(null);
         setConnectState(null);
         setConnectInProgress(false);
@@ -1503,15 +1538,42 @@ export default function App() {
         const ai = config.seats.slice(1);
         const level = ai[0]?.difficulty ?? settings.difficulty;
         const seatLevels = ai.map((seat) => seat.difficulty);
-        const initial = createMemoryGame(
-          Math.random,
-          human.name,
-          level,
-          config.playerCount,
-          seatLevels,
-        );
+        // SPEC 25: Hot Seat = wszystkie wybrane miejsca ludzkie (2–4).
+        const hotSeat = config.playMode === "hotseat";
+        const humanSeats = hotSeat
+          ? config.seats.map((_, index) => index)
+          : [0];
+        const playerNames = hotSeat
+          ? config.seats.map((seat) => seat.name)
+          : undefined;
+        // Zapis po powrocie/reloadzie: partia Memory w toku o tym samym
+        // składzie miejsc ludzkich wraca zamiast startować od nowa.
+        const saved = loadSavedMemoryGame();
+        const resumable =
+          saved &&
+          saved.phase !== "gameOver" &&
+          saved.playerCount === config.playerCount &&
+          (saved.attempts.some((attempts) => attempts > 0) ||
+            saved.currentPicks.length > 0 ||
+            saved.pairs.some((pairs) => pairs > 0)) &&
+          (saved.humanSeats ?? [0]).join(",") === humanSeats.join(",")
+            ? saved
+            : null;
+        const initial =
+          resumable ??
+          createMemoryGame(
+            Math.random,
+            human.name,
+            level,
+            config.playerCount,
+            seatLevels,
+            { humanSeats, playerNames },
+          );
         memoryStateRef.current = null;
-        setMemoryConfig({ initialState: initial, humanSeats: [0] });
+        setMemoryConfig({
+          initialState: initial,
+          humanSeats: initial.humanSeats ?? humanSeats,
+        });
         setMemoryMode(null);
         setMemoryState(null);
         setMemoryInProgress(false);
@@ -1524,7 +1586,7 @@ export default function App() {
         setGameStarted(true);
         setStartPageOpen(false);
         setStartNotice("");
-        clearSavedMemoryGame();
+        if (!resumable) clearSavedMemoryGame();
         setTransition({ gameId: "memory", active: true });
         setMemoryKey((key) => key + 1);
         setDialog(null);
@@ -1704,15 +1766,21 @@ export default function App() {
       return;
     }
     const source = memoryStateRef.current ?? memoryConfig?.initialState ?? null;
+    // SPEC 25: rewanż w Hot Seat zachowuje miejsca ludzkie i imiona graczy.
+    const humanSeats = source?.humanSeats ?? [0];
     const next = createMemoryGame(
       Math.random,
       playerName,
       source?.aiDifficulty ?? settings.difficulty,
       source?.playerCount ?? 1,
       source?.aiLevels ?? [],
+      {
+        humanSeats,
+        playerNames: humanSeats.length > 1 ? source?.playerNames : undefined,
+      },
     );
     memoryStateRef.current = null;
-    setMemoryConfig({ initialState: next, humanSeats: [0] });
+    setMemoryConfig({ initialState: next, humanSeats });
     setMemoryState(null);
     setMemoryInProgress(false);
     clearSavedMemoryGame();
@@ -1733,14 +1801,21 @@ export default function App() {
       return;
     }
     const source = connectStateRef.current ?? connectConfig?.initialState ?? null;
+    // SPEC 25: rewanż w Hot Seat zachowuje oba miejsca ludzkie i imiona.
+    const humanSeats = source?.humanSeats ?? [0];
     const next = createConnectGame(
       Math.random,
       playerName,
       source?.aiDifficulty ?? settings.difficulty,
       source?.aiLevels ?? [],
+      undefined,
+      {
+        humanSeats,
+        playerNames: humanSeats.length > 1 ? source?.playerNames : undefined,
+      },
     );
     connectStateRef.current = null;
-    setConnectConfig({ initialState: next, humanSeats: [0] });
+    setConnectConfig({ initialState: next, humanSeats });
     setConnectState(null);
     setConnectInProgress(false);
     clearSavedConnectGame();
@@ -1765,11 +1840,15 @@ export default function App() {
     const targetWins = normalizeKolkoTarget(
       source?.targetWins ?? undefined,
     );
+    // SPEC 25: rewanż w Hot Seat zachowuje oba miejsca ludzkie i imiona.
+    const humanSeats = source?.humanSeats ?? [0];
     const next = createKolkoGame(Math.random, playerName, level, [level], {
       targetWins,
+      humanSeats,
+      playerNames: humanSeats.length > 1 ? source?.playerNames : undefined,
     });
     kolkoStateRef.current = null;
-    setKolkoConfig({ initialState: next, humanSeats: [0] });
+    setKolkoConfig({ initialState: next, humanSeats });
     setKolkoState(null);
     setKolkoInProgress(false);
     clearSavedKolkoGame();
@@ -2486,6 +2565,15 @@ export default function App() {
   const continueAvailable = startPageOpen
     ? hasSavedGame(settings.lastGame)
     : false;
+  // SPEC 25 / FIX QA: aktualne miejsca ludzkie w saloniku — po rozłączeniu
+  // gościa jego miejsce znika z listy (tabela pokazuje wtedy AI · poziom).
+  const lobbyLinkHumanSeats = (() => {
+    const live = (lobby?.players ?? [])
+      .filter((p) => p.seat >= 0 && p.connected !== false)
+      .map((p) => p.seat)
+      .sort((a, b) => a - b);
+    return live.length > 0 ? live : mpHumanSeats;
+  })();
 
   return (
     <MotionConfig reducedMotion="user">
@@ -2822,7 +2910,7 @@ export default function App() {
                   ? {
                       state: connectState,
                       localSeat: connectMode.localSeat,
-                      humanSeats: mpHumanSeats,
+                      humanSeats: lobbyLinkHumanSeats,
                       connected: connectMode.connected,
                       send: connectSendAction,
                     }
@@ -2846,7 +2934,7 @@ export default function App() {
                   ? {
                       state: kolkoState,
                       localSeat: kolkoMode.localSeat,
-                      humanSeats: mpHumanSeats,
+                      humanSeats: lobbyLinkHumanSeats,
                       connected: kolkoMode.connected,
                       send: kolkoSendAction,
                     }
@@ -2894,7 +2982,7 @@ export default function App() {
                   ? {
                       state: memoryState,
                       localSeat: memoryMode.localSeat,
-                      humanSeats: mpHumanSeats,
+                      humanSeats: lobbyLinkHumanSeats,
                       connected: memoryMode.connected,
                       send: memorySendAction,
                     }

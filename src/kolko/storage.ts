@@ -4,6 +4,10 @@
  */
 import { NAMES, type Difficulty } from "../game";
 import {
+  isValidHumanSeats,
+  normalizeHumanSeats,
+} from "../games/humanSeats";
+import {
   createKolkoGame,
   isKolkoAiLevel,
   KOLKO_CELLS,
@@ -180,6 +184,7 @@ export function isKolkoGameState(value: unknown): value is KolkoGameState {
   ) {
     return false;
   }
+  if (!isValidHumanSeats(value.humanSeats, KOLKO_PLAYERS)) return false;
   return true;
 }
 
@@ -228,6 +233,8 @@ export function normalizeKolkoState(saved: KolkoGameState): KolkoGameState {
   }
   if (!Array.isArray(state.aiLevels)) state.aiLevels = [];
   if (state.aiDifficulty === undefined) state.aiDifficulty = "medium";
+  // SPEC 25: brak humanSeats w starym zapisie => [0] (jeden człowiek, reszta AI).
+  state.humanSeats = normalizeHumanSeats(state.humanSeats, KOLKO_PLAYERS);
 
   if (state.turn !== 0 && state.turn !== 1) {
     if (state.phase === "playing") {

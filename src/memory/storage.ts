@@ -14,6 +14,10 @@ import {
   type Suit,
 } from "../game";
 import {
+  isValidHumanSeats,
+  normalizeHumanSeats,
+} from "../games/humanSeats";
+import {
   createMemoryGame,
   MEMORY_CARD_COUNT,
   MEMORY_MAX_PLAYERS,
@@ -167,6 +171,7 @@ export function isMemoryGameState(value: unknown): value is MemoryGameState {
       ))
   )
     return false;
+  if (!isValidHumanSeats(value.humanSeats, playerCount)) return false;
   return true;
 }
 
@@ -180,13 +185,13 @@ function normalizeMemoryState(saved: MemoryGameState): MemoryGameState {
   if (!Array.isArray(saved.tied)) saved.tied = [];
   if (!Array.isArray(saved.log)) saved.log = [];
   if (typeof saved.eventId !== "number") saved.eventId = 0;
+  // SPEC 25: brak humanSeats w starym zapisie => [0] (jeden człowiek, reszta AI).
+  saved.humanSeats = normalizeHumanSeats(saved.humanSeats, saved.playerCount);
   return saved;
 }
 
-export function loadMemoryGame(
-  playerName: string = NAMES[0],
-  difficulty: Difficulty = "hard",
-): MemoryGameState {
+/** Zapisana partia Memory albo null (brak / uszkodzony zapis). */
+export function loadSavedMemoryGame(): MemoryGameState | null {
   try {
     const raw = localStorage.getItem(MEMORY_GAME_KEY);
     if (raw) {
@@ -198,7 +203,17 @@ export function loadMemoryGame(
   } catch {
     /* Uszkodzony zapis Memory nie może blokować nowej partii. */
   }
-  return createMemoryGame(Math.random, playerName, difficulty, 1);
+  return null;
+}
+
+export function loadMemoryGame(
+  playerName: string = NAMES[0],
+  difficulty: Difficulty = "hard",
+): MemoryGameState {
+  return (
+    loadSavedMemoryGame() ??
+    createMemoryGame(Math.random, playerName, difficulty, 1)
+  );
 }
 
 export function saveMemoryGame(state: MemoryGameState): boolean {

@@ -14,6 +14,10 @@ import {
   type AIDifficulty,
   type Difficulty,
 } from "../game";
+import {
+  normalizeHumanSeats,
+  resolveHumanSeatNames,
+} from "../games/humanSeats";
 
 export const CONNECT_COLS = 7;
 export const CONNECT_ROWS = 6;
@@ -56,6 +60,8 @@ export interface ConnectGameState {
   eventId: number;
   aiLevels?: AIDifficulty[];
   aiDifficulty?: Difficulty;
+  /** SPEC 25: miejsca ludzkie (Hot Seat [0, 1] albo [0] w trybie z AI). */
+  humanSeats?: number[];
 }
 
 export type ConnectAction = { type: "DROP"; seat: number; column: number };
@@ -284,8 +290,13 @@ export function createConnectGame(
   difficulty: Difficulty = "hard",
   aiLevels?: (Difficulty | undefined)[],
   forcedStarter?: number,
+  options: { humanSeats?: number[]; playerNames?: string[] } = {},
 ): ConnectGameState {
-  const playerNames = createConnectPlayerNames(playerName, random);
+  const playerNames = resolveHumanSeatNames(
+    options.playerNames,
+    CONNECT_PLAYERS,
+    createConnectPlayerNames(playerName, random),
+  );
   const starter =
     forcedStarter === 0 || forcedStarter === 1
       ? forcedStarter
@@ -308,6 +319,7 @@ export function createConnectGame(
     eventId: 0,
     aiLevels: resolveConnectAiLevels(difficulty, random, aiLevels),
     aiDifficulty: difficulty,
+    humanSeats: normalizeHumanSeats(options.humanSeats, CONNECT_PLAYERS),
   };
   addEvent(
     state,

@@ -128,7 +128,12 @@ export default function ConnectTable({
     () => initialState ?? loadConnectGame(playerName, difficulty),
   );
   const state = link ? link.state : localState;
-  const humanSeats = link ? link.humanSeats : (initialHumanSeats ?? [0]);
+  // SPEC 25: w Hot Seat oba miejsca są ludzkie (stały układ: miejsce 1 u dołu,
+  // miejsce 2 u góry). Online: link.localSeat wyznacza miejsce lokalne.
+  const humanSeats = link
+    ? link.humanSeats
+    : (initialHumanSeats ?? localState.humanSeats ?? [0]);
+  const hotSeat = !link && humanSeats.length > 1;
   const humanSeat = link ? link.localSeat : (humanSeats[0] ?? 0);
   const dispatch = useCallback(
     (action: ConnectAction) => {
@@ -158,11 +163,11 @@ export default function ConnectTable({
   } | null>(null);
   const online = !link || link.connected;
   const gameOver = state.phase === "gameOver";
-  const myTurn =
+  const activeSeatIsHuman =
     state.phase === "playing" &&
-    state.turn === humanSeat &&
-    online &&
-    dropping === null;
+    (link ? state.turn === humanSeat : humanSeats.includes(state.turn));
+  const myTurn = activeSeatIsHuman && online && dropping === null;
+  const localTurn = state.phase === "playing" && state.turn === humanSeat && online;
   const turnColor = connectColorForSeat(state.turn);
   const humanColor = connectColorForSeat(humanSeat);
   const opponentSeat = humanSeat === 0 ? 1 : 0;
@@ -186,7 +191,7 @@ export default function ConnectTable({
         name,
         color: connectColorForSeat(seat),
         tokens: tokenCounts[seat] ?? 0,
-        isHuman: seat === humanSeat,
+        isHuman: link ? seat === humanSeat : humanSeats.includes(seat),
       })),
       events: state.log.slice(-6).reverse().map((event) => ({
         text: event.text,
@@ -280,9 +285,10 @@ export default function ConnectTable({
   );
 
   // Offline: AI wrzuca żeton w tempie po zakończeniu animacji poprzedniego.
+  // SPEC 25: w Hot Seat pętla AI jest wyłączona dla wszystkich miejsc ludzkich.
   useEffect(() => {
     if (link) return;
-    if (state.phase !== "playing" || state.turn === humanSeat) return;
+    if (state.phase !== "playing" || humanSeats.includes(state.turn)) return;
     if (dropping !== null) return;
     const seat = state.turn;
     const level = (state.aiLevels?.[Math.max(0, seat - 1)] ??
@@ -295,7 +301,7 @@ export default function ConnectTable({
       Math.max(520, speedDelay[speed]),
     );
     return () => window.clearTimeout(timer);
-  }, [state, speed, link, humanSeat, dropping]);
+  }, [state, speed, link, humanSeats, dropping]);
 
   function triggerShake(column: number) {
     if (gameOver) return;
@@ -315,7 +321,7 @@ export default function ConnectTable({
     }
     if (!myTurn) return;
     if (!link && !online) return;
-    dispatch({ type: "DROP", seat: humanSeat, column });
+    dispatch({ type: "DROP", seat: state.turn, column });
   }
 
   const statusLine = (
@@ -328,15 +334,17 @@ export default function ConnectTable({
         ? state.draw
           ? "Remis"
           : `Wygrana: ${state.playerNames[state.winner ?? 0]}`
-        : myTurn
-          ? "Twój ruch"
+        : activeSeatIsHuman && online
+          ? hotSeat
+            ? `Twój ruch: ${state.playerNames[state.turn]}`
+            : "Twój ruch"
           : `Ruch: ${state.playerNames[state.turn]}`}
     </span>
   );
 
   const humanStatus = gameOver
     ? "Koniec gry"
-    : myTurn
+    : localTurn
       ? "Twój ruch"
       : `Ruch: ${state.playerNames[state.turn]}`;
 
@@ -399,12 +407,16 @@ export default function ConnectTable({
               seat: 1,
               name: state.playerNames[opponentSeat],
               cards: 0,
-              type: link ? "remote" : "ai",
-              difficulty: link
-                ? undefined
-                : ((state.aiLevels?.[0] ?? "hard") as AIDifficulty),
+              type: link ? "remote" : hotSeat ? "human" : "ai",
+              difficulty:
+                link || hotSeat
+                  ? undefined
+                  : ((state.aiLevels?.[0] ?? "hard") as AIDifficulty),
               active: !gameOver && state.turn === opponentSeat,
-              status: null,
+              status:
+                hotSeat && !gameOver && state.turn === opponentSeat
+                  ? "playing"
+                  : null,
               avatar: getAvatarForPlayer(state.playerNames[opponentSeat]),
               extra: (
                 <span className="connect-color-chip">
@@ -586,7 +598,7 @@ export default function ConnectTable({
             <div
               className={`human-seat connect-human-seat tone-${colorTone(
                 humanColor,
-              )} ${myTurn ? "your-turn" : ""}`}
+              )} ${localTurn ? "your-turn" : ""}`}
             >
               <span className="avatar avatar-0 avatar-small">
                 <Hand size={17} strokeWidth={1.5} />
@@ -638,7 +650,7 @@ export default function ConnectTable({
               const color = connectColorForSeat(seat);
               return (
                 <div
-                  className={`score-row ${seat === humanSeat ? "your-score" : ""}`}
+                  className={`score-row ${!hotSeat && seat === humanSeat ? "your-score" : ""}`}
                   key={seat}
                 >
                   <span className="score-position">
@@ -647,7 +659,7 @@ export default function ConnectTable({
                   <div className="score-name">
                     <strong>
                       {name}
-                      {seat === humanSeat && <span> to Ty</span>}
+                      {!hotSeat && seat === humanSeat && <span> to Ty</span>}
                     </strong>
                     <span className="connect-result-color">
                       <span

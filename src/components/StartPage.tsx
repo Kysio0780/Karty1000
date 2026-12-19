@@ -1200,6 +1200,76 @@ export default function StartPage({
                       >
                         <span className="game-tile-top">
                           <span className="game-tile-name">
+                            {entry.id === "connect" && (
+                              <svg
+                                className="start-brand-svg game-tile-svg"
+                                viewBox="0 0 20 22"
+                                aria-hidden="true"
+                                focusable="false"
+                              >
+                                <rect
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  x="1.6"
+                                  y="3"
+                                  width="16.8"
+                                  height="16"
+                                  rx="3"
+                                />
+                                <circle
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  cx="4.4"
+                                  cy="7.6"
+                                  r="1.25"
+                                />
+                                <circle
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  cx="8.1"
+                                  cy="7.6"
+                                  r="1.25"
+                                />
+                                <circle
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  cx="11.9"
+                                  cy="7.6"
+                                  r="1.25"
+                                />
+                                <circle
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  cx="15.6"
+                                  cy="7.6"
+                                  r="1.25"
+                                />
+                                <circle
+                                  className="start-brand-accent"
+                                  cx="4.4"
+                                  cy="14.4"
+                                  r="1.35"
+                                />
+                                <circle
+                                  className="start-brand-accent"
+                                  cx="8.1"
+                                  cy="14.4"
+                                  r="1.35"
+                                />
+                                <circle
+                                  className="start-brand-accent"
+                                  cx="11.9"
+                                  cy="14.4"
+                                  r="1.35"
+                                />
+                                <circle
+                                  className="start-brand-accent"
+                                  cx="15.6"
+                                  cy="14.4"
+                                  r="1.35"
+                                />
+                              </svg>
+                            )}
                             {entry.id === "kolko" && (
                               <svg
                                 className="start-brand-svg game-tile-svg"

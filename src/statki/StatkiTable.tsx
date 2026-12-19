@@ -712,8 +712,9 @@ export default function StatkiTable({
   );
 
   // Koniec partii: najpierw animowane odsłonięcie planszy z pełną flotą
-  // zwycięzcy (stan revealActive), dopiero po nim fajerwerki v2 nad ocalałymi
-  // okrętami zwycięzcy (fxActive; rakieta + wybuch, 5,2 s na okręt, kolejne co
+  // zwycięzcy (revealActive obejmuje cały finał: odsłonięcie I fajerwerki),
+  // potem fajerwerki v2 nad ocalałymi okrętami zwycięzcy na tej samej planszy
+  // z odsłoniętą flotą (fxActive; rakieta + wybuch, 5,2 s na okręt, kolejne co
   // 0,9 s, maks. 6,4 s; klik zamyka od razu, przy reduced-motion statyczny
   // odpowiednik ~2,4 s), a na końcu modal wyniku. Efekt zależy WYŁĄCZNIE od
   // fazy (nie od tożsamości stanu) i timery trzyma ref: ponowny render albo
@@ -734,6 +735,7 @@ export default function StatkiTable({
       fxTimerRef.current = undefined;
     }
     setFxActive(false);
+    setRevealActive(false);
     setModalShown(true);
   }, []);
   useEffect(() => {
@@ -777,10 +779,10 @@ export default function StatkiTable({
       window.clearTimeout(revealTimerRef.current);
       revealTimerRef.current = undefined;
     }
-    // Dopiero po odsłonięciu floty zwycięzcy startują fajerwerki.
+    // Dopiero po odsłonięciu floty zwycięzcy startują fajerwerki; overlay
+    // z planszą zwycięzcy zostaje wtedy widoczny (revealActive nadal true).
     revealTimerRef.current = window.setTimeout(() => {
       revealTimerRef.current = undefined;
-      setRevealActive(false);
       fxActiveRef.current = true;
       setFxActive(true);
       if (fxTimerRef.current) window.clearTimeout(fxTimerRef.current);
@@ -1007,6 +1009,26 @@ export default function StatkiTable({
         (ship) => ship.cells.length > 0,
       )
     : [];
+  // Fajerwerki startują na planszy odsłoniętej floty zwycięzcy dopiero w fazie
+  // fxActive i tylko nad jego ocalałymi okrętami.
+  const revealFireworks =
+    gameOver && revealActive && fxActive
+      ? winnerRevealShips
+          .filter((ship) => !ship.sunk)
+          .map((ship, index) => {
+            const visual =
+              state.variant === "classic"
+                ? statkiClassicVisual(ship.id, ship.cells, false)
+                : statkiShapeVisual(ship.cells, false);
+            return visual ? (
+              <StatkiFxFajerwerki
+                key={`fw-reveal-${ship.id}`}
+                visual={visual}
+                delayMs={index * FX_SHIP_STEP_MS}
+              />
+            ) : null;
+          })
+      : null;
   const rowOrder =
     state.winner !== null ? [state.winner, 1 - state.winner] : [0, 1];
 
@@ -1034,27 +1056,6 @@ export default function StatkiTable({
       if (!visual) return null;
       return <StatkiShipSprite key={`own-${ship.id}`} visual={visual} />;
     });
-    // Fajerwerki tylko nad ocalałymi okrętami zwycięzcy — na jego własnej
-    // planszy (przegrany ma tu swoją flotę, bez fajerwerków).
-    const showOwnFireworks =
-      gameOver && state.winner === humanSeat && fxActive;
-    const ownFireworks = showOwnFireworks
-      ? fleet.ships
-          .filter((ship) => !ship.sunk && ship.cells.length > 0)
-          .map((ship, index) => {
-            const visual =
-              variant === "classic"
-                ? statkiClassicVisual(ship.id, ship.cells, false)
-                : statkiShapeVisual(ship.cells, false);
-            return visual ? (
-              <StatkiFxFajerwerki
-                key={`fw-own-${ship.id}`}
-                visual={visual}
-                delayMs={index * FX_SHIP_STEP_MS}
-              />
-            ) : null;
-          })
-      : null;
     return (
       <div
         className={`statki-board statki-board-own ${
@@ -1170,11 +1171,6 @@ export default function StatkiTable({
                 </div>
               );
             })}
-            {ownFireworks && (
-              <div className="statki-fw-layer" aria-hidden="true">
-                {ownFireworks}
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -1245,28 +1241,6 @@ export default function StatkiTable({
       gameOver
         ? revealedEnemyShips.find((ship) => ship.cells.includes(index))
         : undefined;
-    // Fajerwerki nad ocalałymi okrętami zwycięzcy widocznymi na planszy strzałów
-    // (u przegranego to flota przeciwnika; u zwycięzcy flota przeciwnika jest
-    // w całości zatopiona, więc nic tu nie wybucha).
-    const showEnemyFireworks =
-      gameOver && state.winner === opponentSeat && fxActive;
-    const enemyFireworks = showEnemyFireworks
-      ? revealedEnemyShips
-          .filter((ship) => !ship.sunk)
-          .map((ship, index) => {
-            const visual =
-              state.variant === "classic"
-                ? statkiClassicVisual(ship.id, ship.cells, false)
-                : statkiShapeVisual(ship.cells, false);
-            return visual ? (
-              <StatkiFxFajerwerki
-                key={`fw-foe-${ship.id}`}
-                visual={visual}
-                delayMs={index * FX_SHIP_STEP_MS}
-              />
-            ) : null;
-          })
-      : null;
     return (
       <div
         className={`statki-board statki-board-tracking ${
@@ -1370,11 +1344,6 @@ export default function StatkiTable({
                 </button>
               );
             })}
-            {enemyFireworks && (
-              <div className="statki-fw-layer" aria-hidden="true">
-                {enemyFireworks}
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -1732,6 +1701,14 @@ export default function StatkiTable({
                   {Array.from({ length: STATKI_CELLS }, (_, index) => (
                     <span key={`reveal-cell-${index}`} className="statki-cell" />
                   ))}
+                  {revealFireworks && (
+                    <div
+                      className="statki-fw-layer statki-reveal-fw"
+                      aria-hidden="true"
+                    >
+                      {revealFireworks}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1739,15 +1716,16 @@ export default function StatkiTable({
         </div>
       )}
 
-      {gameOver && revealActive && (
+      {gameOver && revealActive && !fxActive && (
         // W trakcie odsłaniania floty zwycięzcy blokujemy przypadkowe kliki
         // w elementy pod spodem; tego etapu nie da się pominąć kliknięciem.
         <div className="statki-fx-catch statki-reveal-catch" aria-hidden="true" />
       )}
 
       {gameOver && fxActive && (
-        // Klik/dotknięcie w dowolnym miejscu ekranu zamyka fajerwerki od razu
-        // i pokazuje modal wyniku; warstwa przechwytuje klik tylko na czas efektu.
+        // Klik/dotknięcie w dowolnym miejscu ekranu (także nad overlayem
+        // z flotą zwycięzcy, bo przycisk jest nad nim) zamyka fajerwerki od
+        // razu, zdejmuje overlay i pokazuje modal wyniku.
         <button
           type="button"
           className="statki-fx-catch"

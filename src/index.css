@@ -7430,6 +7430,38 @@ button.connect-cell:focus-visible {
 .statki-reveal-catch {
   cursor: default;
 }
+/* Niski ekran (np. telefon w poziomie 740x360): karta finału ma zmieścić się
+   cała (eyebrow + nagłówek + nazwa zwycięzcy + plansza 10x10) bez przycinania
+   i bez przewijania. Zmniejszamy odstępy nagłówka oraz etykiety wierszy/kolumn,
+   żeby przy małej planszy nie rozpychały jej wysokości. */
+@media (max-height: 520px) {
+  .statki-reveal {
+    padding: 8px;
+  }
+  .statki-reveal-card {
+    gap: 0;
+  }
+  .statki-reveal-eyebrow {
+    line-height: 1.1;
+  }
+  .statki-reveal-title {
+    font-size: clamp(18px, 6dvh, 26px);
+    line-height: 1.05;
+  }
+  .statki-reveal-name {
+    margin-bottom: 4px;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .statki-phase-gameOver .statki-board.statki-reveal-board {
+    width: min(86vw, calc(100dvh - 150px), 360px);
+  }
+  .statki-reveal-board .statki-board-columns span,
+  .statki-reveal-board .statki-board-rows span {
+    font-size: 11px;
+    line-height: 1;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .statki-reveal {
     animation: statki-reveal-fade 0.28s ease-out both;

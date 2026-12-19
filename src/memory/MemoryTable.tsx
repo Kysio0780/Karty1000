@@ -200,20 +200,19 @@ export default function MemoryTable({
     (_, seat) => seat,
   )
     .filter((seat) => seat !== humanSeat)
-    .map((seat, index) => ({
+    .map((seat, index) => {
+      // Sala Wi-Fi: tylko realnie połączony człowiek dostaje „Wi-Fi";
+      // brakujące miejsce (albo po rozłączeniu gościa) zajmuje AI.
+      const remote = Boolean(link && humanSeats.includes(seat));
+      const ai = !remote && (Boolean(link) || !hotSeat);
+      return {
       seat: (index + 1) as 1 | 2 | 3,
       name: state.playerNames[seat],
       cards: hiddenCards,
-      type: link
-        ? ("remote" as const)
-        : hotSeat
-          ? ("human" as const)
-          : ("ai" as const),
-      difficulty: (link || hotSeat
-        ? undefined
-        : (state.aiLevels?.[Math.max(0, seat - 1)] ?? "hard")) as
-        | AIDifficulty
-        | undefined,
+      type: remote ? ("remote" as const) : ai ? ("ai" as const) : ("human" as const),
+      difficulty: (ai
+        ? (state.aiLevels?.[Math.max(0, seat - 1)] ?? "hard")
+        : undefined) as AIDifficulty | undefined,
       active: !gameOver && state.turn === seat,
       status:
         hotSeat && !gameOver && state.turn === seat
@@ -224,10 +223,11 @@ export default function MemoryTable({
         <span className="memory-pairs-pill">Pary: {state.pairs[seat]}</span>
       ),
       variant: "standard" as const,
-      disconnected: link ? !link.connected : false,
+      disconnected: remote && link ? !link.connected : false,
       // Memory: na plakietce tylko „Pary: n” (bez liczby i ikon kart).
       showCards: false,
-    }));
+      };
+    });
 
   const statusLine = (
     <span className="memory-hud-status">

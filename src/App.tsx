@@ -2885,7 +2885,7 @@ export default function App() {
                                 ? {
                                     state: panState,
                                     localSeat: panMode.localSeat,
-                                    humanSeats: panHumanSeats,
+                                    humanSeats: mpViaLobby ? lobbyLinkHumanSeats : panHumanSeats,
                                     connected: panMode.connected,
                                     send: panSendAction,
                                   }
@@ -3005,7 +3005,7 @@ export default function App() {
                   ? {
                       state: kierkiState,
                       localSeat: kierkiMode.localSeat,
-                      humanSeats: mpHumanSeats,
+                      humanSeats: lobbyLinkHumanSeats,
                       connected: kierkiMode.connected,
                       send: kierkiSendAction,
                     }
@@ -3044,7 +3044,7 @@ export default function App() {
                       canExchange && selectedCards.length > 0
                         ? () => selectExchangeRecipient(opponentIds[0])
                         : undefined,
-                    type: mpHumanSeats.includes(opponentIds[0]) ? "remote" : ("ai" as const),
+                    type: lobbyLinkHumanSeats.includes(opponentIds[0]) ? "remote" : ("ai" as const),
                     difficulty:
                       game.aiLevels?.[opponentIds[0]] ??
                       (settings.difficulty === "random" ? "hard" : settings.difficulty),
@@ -3080,7 +3080,7 @@ export default function App() {
                       canExchange && selectedCards.length > 0
                         ? () => selectExchangeRecipient(opponentIds[1])
                         : undefined,
-                    type: mpHumanSeats.includes(opponentIds[1]) ? "remote" : ("ai" as const),
+                    type: lobbyLinkHumanSeats.includes(opponentIds[1]) ? "remote" : ("ai" as const),
                     difficulty:
                       game.aiLevels?.[opponentIds[1]] ??
                       (settings.difficulty === "random" ? "hard" : settings.difficulty),

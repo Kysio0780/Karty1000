@@ -295,21 +295,27 @@ export default function PanTable({
       : `Rozdanie ${state.round} skończyło się bez litery — wszyscy wyszli z kart.`;
 
   // Build opponents array for TableLayout
-  const opponents = opponentSeats.map((seat) => ({
-    seat: seat as 1 | 2 | 3,
-    name: state.playerNames[seat],
-    cards: state.hands[seat].length,
-    type: link ? ("remote" as const) : ("ai" as const),
-    difficulty: (link
-      ? undefined
-      : (state.aiLevels?.[seat - 1] ?? "hard")) as AIDifficulty | undefined,
-    active: state.phase === "playing" && state.turn === seat,
-    status: null,
-    avatar: getAvatarForPlayer(state.playerNames[seat]),
-    extra: <PanLetters letters={state.letters[seat]} />,
-    variant: "standard" as const,
-    disconnected: link ? !link.connected : false,
-  }));
+  const opponents = opponentSeats.map((seat) => {
+    // Sala Wi-Fi: „Wi-Fi" tylko dla realnie połączonego człowieka; brakujące
+    // miejsce (albo po rozłączeniu gościa) zajmuje AI.
+    const remote = Boolean(link && humanSeats.includes(seat));
+    const ai = !remote;
+    return {
+      seat: seat as 1 | 2 | 3,
+      name: state.playerNames[seat],
+      cards: state.hands[seat].length,
+      type: remote ? ("remote" as const) : ("ai" as const),
+      difficulty: (ai
+        ? (state.aiLevels?.[seat - 1] ?? "hard")
+        : undefined) as AIDifficulty | undefined,
+      active: state.phase === "playing" && state.turn === seat,
+      status: null,
+      avatar: getAvatarForPlayer(state.playerNames[seat]),
+      extra: <PanLetters letters={state.letters[seat]} />,
+      variant: "standard" as const,
+      disconnected: remote && link ? !link.connected : false,
+    };
+  });
 
   return (
     <div className="game-layout">

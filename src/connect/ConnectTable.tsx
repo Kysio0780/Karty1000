@@ -171,6 +171,11 @@ export default function ConnectTable({
   const turnColor = connectColorForSeat(state.turn);
   const humanColor = connectColorForSeat(humanSeat);
   const opponentSeat = humanSeat === 0 ? 1 : 0;
+  // Sala Wi-Fi bez gościa: brakujące miejsce zajmuje AI, więc plakietka nie
+  // może pokazywać „Wi-Fi" (link.humanSeats zawiera tylko realnych ludzi).
+  const opponentIsAi = link
+    ? !humanSeats.includes(opponentSeat)
+    : !hotSeat;
   const opponentColor = connectColorForSeat(opponentSeat);
   const [yellowTokens, redTokens] = connectCountTokens(state);
   const tokenCounts = [yellowTokens, redTokens];
@@ -407,11 +412,10 @@ export default function ConnectTable({
               seat: 1,
               name: state.playerNames[opponentSeat],
               cards: 0,
-              type: link ? "remote" : hotSeat ? "human" : "ai",
-              difficulty:
-                link || hotSeat
-                  ? undefined
-                  : ((state.aiLevels?.[0] ?? "hard") as AIDifficulty),
+              type: opponentIsAi ? "ai" : link ? "remote" : "human",
+              difficulty: opponentIsAi
+                ? ((state.aiLevels?.[0] ?? "hard") as AIDifficulty)
+                : undefined,
               active: !gameOver && state.turn === opponentSeat,
               status:
                 hotSeat && !gameOver && state.turn === opponentSeat
@@ -430,7 +434,7 @@ export default function ConnectTable({
                 </span>
               ),
               variant: "standard" as const,
-              disconnected: link ? !link.connected : false,
+              disconnected: link && !opponentIsAi ? !link.connected : false,
               showCards: false,
               activeTone: colorTone(opponentColor),
             },

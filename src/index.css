@@ -4843,6 +4843,13 @@ body {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* P3/SPEC 26: na niskich, poziomych ekranach przycisk Start nie przykrywa
+   paska trybów (sticky bottom:0 leżał na segmentach do przewinięcia panelu). */
+@media (max-height: 500px) {
+  .config-start {
+    position: static;
+  }
+}
 /* Projekt plakietek: nagłówek 44 px od góry (status ma własny slot 12 px               w .player-seat-copy), zero pustki i zero skoków wysokości plakietki. */
 .opponent-badge-head {
   min-height: 44px;

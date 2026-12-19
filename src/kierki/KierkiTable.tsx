@@ -109,6 +109,7 @@ export default function KierkiTable({
     () => initialState ?? loadKierkiGame(playerName, difficulty),
   );
   const state = link ? link.state : localState;
+  const humanSeats = link ? link.humanSeats : (initialHumanSeats ?? [0]);
   const humanSeat = link ? link.localSeat : (initialHumanSeats?.[0] ?? 0);
   const dispatch = useCallback(
     (action: KierkiAction) => {
@@ -350,27 +351,31 @@ export default function KierkiTable({
 
   const arrowByPosition: Array<"down" | "right" | "left"> =
     opponentDisplaySeats.length === 3 ? ["down", "right", "left"] : ["down", "down"];
-  const opponents = opponentDisplaySeats.map((seat, index) => ({
-    seat: (index + 1) as 1 | 2 | 3,
-    name: state.playerNames[seat],
-    cards: state.hands[seat].length,
-    type: link ? ("remote" as const) : ("ai" as const),
-    difficulty: (link
-      ? undefined
-      : (state.aiLevels?.[Math.max(0, seat - 1)] ?? "hard")) as
-      | AIDifficulty
-      | undefined,
-    active:
-      (state.phase === "playing" && state.turn === seat) ||
-      (state.phase === "passing" && !state.passed[seat] && !link),
-    status: null,
-    avatar: getAvatarForPlayer(state.playerNames[seat]),
-    extra: <KierkiScorePill score={state.scores[seat]} />,
-    variant: "standard" as const,
-    disconnected: link ? !link.connected : false,
-    recipient: passTargetSeat === seat,
-    recipientArrow: arrowByPosition[index],
-  }));
+  const opponents = opponentDisplaySeats.map((seat, index) => {
+    // Sala Wi-Fi: „Wi-Fi" tylko dla realnie połączonego człowieka; brakujące
+    // miejsce (albo po rozłączeniu gościa) zajmuje AI.
+    const remote = Boolean(link && humanSeats.includes(seat));
+    const ai = !remote;
+    return {
+      seat: (index + 1) as 1 | 2 | 3,
+      name: state.playerNames[seat],
+      cards: state.hands[seat].length,
+      type: remote ? ("remote" as const) : ("ai" as const),
+      difficulty: (ai
+        ? (state.aiLevels?.[Math.max(0, seat - 1)] ?? "hard")
+        : undefined) as AIDifficulty | undefined,
+      active:
+        (state.phase === "playing" && state.turn === seat) ||
+        (state.phase === "passing" && !state.passed[seat] && !link),
+      status: null,
+      avatar: getAvatarForPlayer(state.playerNames[seat]),
+      extra: <KierkiScorePill score={state.scores[seat]} />,
+      variant: "standard" as const,
+      disconnected: remote && link ? !link.connected : false,
+      recipient: passTargetSeat === seat,
+      recipientArrow: arrowByPosition[index],
+    };
+  });
 
   return (
     <div className="game-layout">

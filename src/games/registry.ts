@@ -9,14 +9,15 @@ export type GameId =
   | "memory"
   | "connect"
   | "statki"
-  | "kolko";
+  | "kolko"
+  | "warcaby";
 export type GameStatus = "gotowa" | "wkrotce";
 /** Kategoria menu głównego (SPEC 20): wybór z logo filtruje listę gier. */
-export type GameCategory = "karty" | "kosci" | "inne";
+export type GameCategory = "karty" | "planszowki" | "inne";
 
 export const GAME_CATEGORIES: { id: GameCategory; name: string }[] = [
   { id: "karty", name: "Karty" },
-  { id: "kosci", name: "Kości" },
+  { id: "planszowki", name: "Planszówki" },
   { id: "inne", name: "Inne" },
 ];
 
@@ -113,6 +114,17 @@ export const GAMES: GameEntry[] = [
     storageKey: "kolko.table.v1",
     eyebrow: "TRZY W LINII",
     headline: "X albo O. Trzy w rzędzie.",
+  },
+  {
+    id: "warcaby",
+    name: "Warcaby",
+    tagline:
+      "Klasyczne warcaby na 8×8. Bicie obowiązkowe, lotne damki i pojedynek dwóch graczy.",
+    status: "gotowa",
+    category: "planszowki",
+    storageKey: "warcaby.table.v1",
+    eyebrow: "KLASYCZNE WARCABY 8 × 8",
+    headline: "Bicie obowiązkowe, lotne damki.",
   },
 ];
 

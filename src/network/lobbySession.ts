@@ -65,6 +65,15 @@ import {
   type KolkoGameState,
 } from "../kolko/kolko";
 import { isKolkoGameState } from "../kolko/storage";
+import { chooseWarcabyAIAction } from "../warcaby/ai";
+import {
+  createWarcabyGame,
+  normalizeWarcabyDifficulty,
+  warcabyReducer,
+  type WarcabyAction,
+  type WarcabyGameState,
+} from "../warcaby/warcaby";
+import { isWarcabyGameState } from "../warcaby/storage";
 import {
   createStatkiGame,
   statkiReducer,
@@ -87,7 +96,8 @@ export type LobbyGameId =
   | "memory"
   | "connect"
   | "statki"
-  | "kolko";
+  | "kolko"
+  | "warcaby";
 export type LobbyGameState =
   | GameState
   | PanGameState
@@ -95,7 +105,8 @@ export type LobbyGameState =
   | MemoryGameState
   | ConnectGameState
   | StatkiGameState
-  | KolkoGameState;
+  | KolkoGameState
+  | WarcabyGameState;
 export type LobbyStatus = "connecting" | "connected" | "disconnected" | "playing";
 
 export interface LobbyPlayer {
@@ -148,7 +159,7 @@ export interface LobbyMatchInfo {
 
 /**
  * Liczba miejsc gry respektowana w saloniku: Tysiąc = 3, Kierki = 4,
- * Connect/Statki/Kółko i Krzyżyk = 2 (stałe), Pan = 2–4, Memory = 1–4.
+ * Connect/Statki/Kółko i Krzyżyk/Warcaby = 2 (stałe), Pan = 2–4, Memory = 1–4.
  */
 export function lobbyPlayerCountFor(
   gameId: LobbyGameId,
@@ -160,7 +171,12 @@ export function lobbyPlayerCountFor(
       : undefined;
   if (gameId === "tysiac") return 3;
   if (gameId === "kierki") return 4;
-  if (gameId === "connect" || gameId === "statki" || gameId === "kolko") {
+  if (
+    gameId === "connect" ||
+    gameId === "statki" ||
+    gameId === "kolko" ||
+    gameId === "warcaby"
+  ) {
     return 2;
   }
   if (gameId === "memory") {
@@ -183,6 +199,8 @@ export function lobbyGameLabel(gameId: LobbyGameId): string {
       return "Statki";
     case "kolko":
       return "Kółko i Krzyżyk";
+    case "warcaby":
+      return "Warcaby";
     default:
       return "Tysiąc";
   }
@@ -242,6 +260,7 @@ type LobbyMessage =
   | { type: "connect-action"; action: ConnectAction }
   | { type: "statki-action"; action: StatkiAction }
   | { type: "kolko-action"; action: KolkoAction }
+  | { type: "warcaby-action"; action: WarcabyAction }
   | { type: "rename"; name: string }
   | { type: "join-declined"; reason?: string }
   | {
@@ -303,6 +322,7 @@ export interface LobbySession {
   sendConnectAction: (action: ConnectAction) => void;
   sendStatkiAction: (action: StatkiAction) => void;
   sendKolkoAction: (action: KolkoAction) => void;
+  sendWarcabyAction: (action: WarcabyAction) => void;
   destroy: () => void;
 }
 
@@ -324,6 +344,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   let connect: ConnectGameState | null = null;
   let statki: StatkiGameState | null = null;
   let kolko: KolkoGameState | null = null;
+  let warcaby: WarcabyGameState | null = null;
   let timer: number | null = null;
 
   interface HostMatchSeat {
@@ -507,6 +528,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           "medium",
       );
     }
+    if (warcaby) {
+      return normalizeWarcabyDifficulty(
+        warcaby.aiLevels?.[Math.max(0, seat - 1)] ??
+          pendingGame?.aiLevel ??
+          "hard",
+      );
+    }
     return pendingGame?.aiLevel ?? "hard";
   }
 
@@ -655,6 +683,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     connect = null;
     statki = null;
     kolko = null;
+    warcaby = null;
     started = false;
     status = "connected";
     error = "";
@@ -737,6 +766,16 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       );
       state.playerNames = [selfName, guestName(1) ?? state.playerNames[1]];
       kolko = state;
+    } else if (gameConfig.gameId === "warcaby") {
+      const level = normalizeWarcabyDifficulty(gameConfig.aiLevel);
+      const state = createWarcabyGame(
+        config.random,
+        selfName,
+        level,
+        [level],
+      );
+      state.playerNames = [selfName, guestName(1) ?? state.playerNames[1]];
+      warcaby = state;
     } else if (gameConfig.gameId === "statki") {
       const state = createStatkiGame(
         config.random,
@@ -851,6 +890,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           state: filterKolkoForGuest(kolko),
           seat: guest.seat,
         });
+      } else if (warcaby) {
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "warcaby",
+          state: filterWarcabyForGuest(warcaby),
+          seat: guest.seat,
+        });
       }
     }
     push();
@@ -874,6 +920,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     } else if (kolko) {
       config.onGameStart?.("kolko", kolko);
       scheduleKolko();
+    } else if (warcaby) {
+      config.onGameStart?.("warcaby", warcaby);
+      scheduleWarcaby();
     }
   }
 
@@ -1196,6 +1245,63 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     scheduleKolko();
   }
 
+  function broadcastWarcaby() {
+    if (!warcaby) return;
+    const publicState = filterWarcabyForGuest(warcaby);
+    for (const guest of guests.values()) {
+      if (
+        guest.seat < 0 ||
+        guest.seat >= warcaby.playerCount ||
+        !guest.connected
+      ) {
+        continue;
+      }
+      hub?.sendTo(guest.id, {
+        type: "state-update",
+        gameId: "warcaby",
+        state: publicState,
+      });
+    }
+    config.onGameState?.("warcaby", warcaby);
+    push();
+  }
+
+  /**
+   * Host Warcabów: gdy w turze jest miejsce bez człowieka (brak gościa albo
+   * gość się rozłączył), ruch wykonuje AI po opóźnieniu jak w Kółku.
+   */
+  function scheduleWarcaby() {
+    clearTimer();
+    if (!isHost || !warcaby || !started) return;
+    if (warcaby.phase === "gameOver") return;
+    const seat = warcaby.turn;
+    if (humanSeats().has(seat)) return;
+    const level = aiLevelForSeat(seat);
+    const snapshot = warcaby;
+    timer = window.setTimeout(() => {
+      timer = null;
+      if (!warcaby || destroyed || warcaby !== snapshot) return;
+      if (warcaby.phase !== "playing" || warcaby.turn !== seat) return;
+      const action = chooseWarcabyAIAction(warcaby, level, config.random);
+      if (!action) return;
+      const next = warcabyReducer(warcaby, action);
+      if (next === warcaby) return;
+      warcaby = next;
+      broadcastWarcaby();
+      scheduleWarcaby();
+    }, Math.max(650, delayFor("normal")));
+  }
+
+  /** Host stosuje akcję Warcabów (swoją własną albo zweryfikowaną od gościa). */
+  function applyWarcaby(action: WarcabyAction) {
+    if (!warcaby) return;
+    const next = warcabyReducer(warcaby, action);
+    if (next === warcaby) return;
+    warcaby = next;
+    broadcastWarcaby();
+    scheduleWarcaby();
+  }
+
   function broadcastStatki() {
     if (!statki) return;
     for (const guest of guests.values()) {
@@ -1291,6 +1397,41 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       action.index >= 0 &&
       action.index < KOLKO_CELLS
     );
+  }
+
+  /**
+   * Gość Warcabów może tylko wykonać pełny ruch własnym pionem ze swojego
+   * miejsca albo poddać własną partię. Legalność pełnego ruchu (bicie
+   * obowiązkowe/maksymalne, kolejność pól, tura) sprawdza reducer.
+   */
+  function ownsWarcaby(action: WarcabyAction, seat: number): boolean {
+    if (!action || typeof action !== "object") return false;
+    if (action.type === "RESIGN") {
+      return Number.isInteger(action.seat) && action.seat === seat;
+    }
+    if (action.type !== "MOVE") return false;
+    if (!Number.isInteger(action.seat) || action.seat !== seat) return false;
+    if (
+      !Number.isInteger(action.from) ||
+      !Number.isInteger(action.to) ||
+      action.from < 0 ||
+      action.from >= 64 ||
+      action.to < 0 ||
+      action.to >= 64
+    ) {
+      return false;
+    }
+    if (
+      !Array.isArray(action.path) ||
+      action.path.length < 2 ||
+      action.path.length > 20 ||
+      !action.path.every(
+        (cell) => Number.isInteger(cell) && cell >= 0 && cell < 64,
+      )
+    ) {
+      return false;
+    }
+    return action.path[0] === action.from && action.path[action.path.length - 1] === action.to;
   }
 
   /**
@@ -1436,6 +1577,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         applyKolko(message.action);
         return;
       }
+      case "warcaby-action": {
+        const guest = guests.get(guestId);
+        if (!guest || !warcaby || guest.seat < 0 || guest.seat > 1) return;
+        if (!ownsWarcaby(message.action, guest.seat)) return;
+        applyWarcaby(message.action);
+        return;
+      }
       default:
         return;
     }
@@ -1500,7 +1648,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           message.gameId !== "memory" &&
           message.gameId !== "connect" &&
           message.gameId !== "statki" &&
-          message.gameId !== "kolko"
+          message.gameId !== "kolko" &&
+          message.gameId !== "warcaby"
         ) {
           return;
         }
@@ -1519,6 +1668,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           return;
         }
         if (message.gameId === "kolko" && !isKolkoGameState(message.state)) {
+          return;
+        }
+        if (message.gameId === "warcaby" && !isWarcabyGameState(message.state)) {
           return;
         }
         if (typeof message.seat === "number" && message.seat >= 0) {
@@ -1633,6 +1785,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         if (message.gameId === "kolko" && !isKolkoGameState(message.state)) {
           return;
         }
+        if (message.gameId === "warcaby" && !isWarcabyGameState(message.state)) {
+          return;
+        }
         config.onGameState?.(message.gameId, message.state);
         return;
       }
@@ -1691,18 +1846,36 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             return;
           }
           if (started) {
-            if (seatedInGame) {
-              // Gra toczy się dalej: miejsce przechodzi pod AI, reszta gra.
-              system(`${name} rozłączył się — jego miejsce przejmuje AI.`);
+            if (warcaby && seatedInGame && guest.seat === 1) {
+              // SPEC 28: wyjście gościa w trakcie partii Warcabów kończy ją —
+              // gospodarz widzi „przeciwnik opuścił grę", salonik trwa.
+              if (warcaby.phase === "playing") {
+                const next = warcabyReducer(warcaby, {
+                  type: "ABANDON",
+                  seat: 1,
+                });
+                if (next !== warcaby) {
+                  warcaby = next;
+                  broadcastWarcaby();
+                }
+                system(`${name} opuścił grę — wygrywa ${selfName}.`);
+              } else {
+                system(`${name} opuścił salonik.`);
+              }
             } else {
-              system(`${name} (obserwator) opuścił salonik.`);
+              if (seatedInGame) {
+                // Gra toczy się dalej: miejsce przechodzi pod AI, reszta gra.
+                system(`${name} rozłączył się — jego miejsce przejmuje AI.`);
+              } else {
+                system(`${name} (obserwator) opuścił salonik.`);
+              }
+              if (tysiac) scheduleTysiac();
+              else if (pan) schedulePan();
+              else if (kierki) scheduleKierki();
+              else if (memory) scheduleMemory();
+              else if (connect) scheduleConnect();
+              else if (kolko) scheduleKolko();
             }
-            if (tysiac) scheduleTysiac();
-            else if (pan) schedulePan();
-            else if (kierki) scheduleKierki();
-            else if (memory) scheduleMemory();
-            else if (connect) scheduleConnect();
-            else if (kolko) scheduleKolko();
           } else {
             system(`${name} opuścił salonik.`);
           }
@@ -2018,6 +2191,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         hub?.send({ type: "kolko-action", action });
       }
     },
+    sendWarcabyAction(action: WarcabyAction) {
+      if (destroyed) return;
+      if (isHost) {
+        applyWarcaby(action);
+      } else {
+        hub?.send({ type: "warcaby-action", action });
+      }
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -2079,6 +2260,11 @@ function filterKolkoForGuest(state: KolkoGameState): KolkoGameState {
   return structuredClone(state);
 }
 
+/** Stan Warcabów dla gościa: plansza i wynik są jawne — wysyłamy kopię. */
+function filterWarcabyForGuest(state: WarcabyGameState): WarcabyGameState {
+  return structuredClone(state);
+}
+
 
 /**
  * Stan Statków dla gościa: własna flota jawna, flota przeciwnika bez pól
@@ -2114,7 +2300,8 @@ function isGameConfig(value: unknown): value is LobbyGameConfig {
       config.gameId === "memory" ||
       config.gameId === "connect" ||
       config.gameId === "statki" ||
-      config.gameId === "kolko") &&
+      config.gameId === "kolko" ||
+      config.gameId === "warcaby") &&
     typeof config.playerCount === "number" &&
     typeof config.aiLevel === "string" &&
     (config.targetWins === undefined || typeof config.targetWins === "number")

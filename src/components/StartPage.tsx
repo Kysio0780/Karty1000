@@ -25,6 +25,7 @@ import {
   normalizeKolkoDifficulty,
   normalizeKolkoTarget,
 } from "../kolko/kolko";
+import { normalizeWarcabyDifficulty } from "../warcaby/warcaby";
 import {
   lobbyGameLabel,
   lobbyPlayerCountFor,
@@ -38,7 +39,8 @@ import GameModeMenu from "./GameModeMenu";
 import { useWifiAvailable } from "../network/useWifiAvailable";
 
 /** Kategorie osiągalne gestem swipe: tylko te, które mają co najmniej jedną
-    grę (pusta „kości” jest pomijana, żeby gest nie lądował na pustym ekranie). */
+    grę (SPEC 28: „Planszówki" mają Warcaby, więc gest obejmuje wszystkie
+    trzy kategorie: Karty, Planszówki, Inne). */
 const SWIPE_CATEGORIES: GameCategory[] = GAME_CATEGORIES.filter((entry) =>
   GAMES.some((game) => game.category === entry.id),
 ).map((entry) => entry.id);
@@ -80,6 +82,7 @@ export const GAME_PLAY_MODES: Record<GameId, PlayMode[]> = {
   connect: ["komputer", "salonik", "hotseat"],
   statki: ["komputer", "salonik"],
   kolko: ["komputer", "salonik", "hotseat"],
+  warcaby: ["komputer", "salonik", "hotseat"],
 };
 
 const PLAY_MODE_KEY_PREFIX = "tysiac.playMode.v1.";
@@ -631,7 +634,9 @@ export default function StartPage({
               ? 2
               : id === "kolko"
                 ? 2
-                : id === "kierki"
+                : id === "warcaby"
+                  ? 2
+                  : id === "kierki"
                 ? 4
                 : id === "memory"
                   ? lobbyHost
@@ -643,8 +648,13 @@ export default function StartPage({
                       : 3
                     : 3;
         // Kółko i Krzyżyk nie zna poziomu „Trudny" — mapujemy go na Średni.
+        // Warcaby znają 4 poziomy (Łatwy/Średni/Trudny/Mistrz); „random" → Trudny.
         const seatLevel: Difficulty =
-          id === "kolko" ? normalizeKolkoDifficulty(level) : level;
+          id === "kolko"
+            ? normalizeKolkoDifficulty(level)
+            : id === "warcaby"
+              ? normalizeWarcabyDifficulty(level)
+              : level;
         const seats: GameSeatConfig[] = [
           { name: name || "Gracz", mode: "human", difficulty: seatLevel },
         ];
@@ -674,9 +684,11 @@ export default function StartPage({
         const level: AIDifficulty =
           id === "kolko"
             ? normalizeKolkoDifficulty(picked)
-            : picked === "random"
-              ? "hard"
-              : picked;
+            : id === "warcaby"
+              ? normalizeWarcabyDifficulty(picked)
+              : picked === "random"
+                ? "hard"
+                : picked;
         multi.onSelectGame({
           gameId: id as LobbyGameId,
           aiLevel: level,
@@ -819,7 +831,8 @@ export default function StartPage({
     (activeGame?.id !== "kierki" || config.playerCount === 4) &&
     (activeGame?.id !== "connect" || config.playerCount === 2) &&
     (activeGame?.id !== "statki" || config.playerCount === 2) &&
-    (activeGame?.id !== "kolko" || config.playerCount === 2);
+    (activeGame?.id !== "kolko" || config.playerCount === 2) &&
+    (activeGame?.id !== "warcaby" || config.playerCount === 2);
 
   // SPEC 27: widoczność bloków „Opcje” zależy tylko od gry i wybranego trybu.
   const countChoices: number[] | null = !activeGame
@@ -834,9 +847,12 @@ export default function StartPage({
   const showGenericSeats =
     !!activeGame &&
     effectiveMode !== "hotseat" &&
-    !(activeGame.id === "kolko" && effectiveMode === "komputer");
+    !(activeGame.id === "kolko" && effectiveMode === "komputer") &&
+    !(activeGame.id === "warcaby" && effectiveMode === "komputer");
   const showKolkoAiSeat =
     activeGame?.id === "kolko" && effectiveMode === "komputer";
+  const showWarcabyAiSeat =
+    activeGame?.id === "warcaby" && effectiveMode === "komputer";
   const showSeries = activeGame?.id === "kolko";
   const showFleet = activeGame?.id === "statki";
   const showLobbyLineup = lobbyHost && !!config && config.playerCount > 1;
@@ -849,6 +865,7 @@ export default function StartPage({
     (!!countChoices ||
       showGenericSeats ||
       showKolkoAiSeat ||
+      showWarcabyAiSeat ||
       showSeries ||
       showFleet ||
       showLobbyLineup ||
@@ -862,7 +879,11 @@ export default function StartPage({
     const aiLabel = (seatIndex: number) => {
       const raw = seats[seatIndex]?.difficulty ?? difficulty;
       const level =
-        gameId === "kolko" ? normalizeKolkoDifficulty(raw) : raw;
+        gameId === "kolko"
+          ? normalizeKolkoDifficulty(raw)
+          : gameId === "warcaby"
+            ? normalizeWarcabyDifficulty(raw)
+            : raw;
       return `AI (${aiLevelLabel(level)})`;
     };
     if (effectiveMode === "komputer") {
@@ -897,11 +918,15 @@ export default function StartPage({
   const categoryLabel =
     GAME_CATEGORIES.find((entry) => entry.id === category)?.name ?? "Karty";
   const brandWord =
-    category === "karty" ? "karty" : category === "kosci" ? "kości" : "inne";
+    category === "karty"
+      ? "karty"
+      : category === "planszowki"
+        ? "planszówki"
+        : "inne";
   const filteredGames = GAMES.filter((entry) => entry.category === category);
   const emptyEyebrow =
-    category === "kosci"
-      ? "KATEGORIA KOŚCI"
+    category === "planszowki"
+      ? "KATEGORIA PLANSZÓWKI"
       : category === "inne"
         ? "KATEGORIA INNE"
         : "KATEGORIA KARTY";
@@ -971,7 +996,7 @@ export default function StartPage({
                   <span />
                   <span />
                 </span>
-              ) : category === "kosci" ? (
+              ) : category === "planszowki" ? (
                 <svg
                   className="start-brand-svg"
                   viewBox="0 0 20 22"
@@ -981,18 +1006,18 @@ export default function StartPage({
                   <rect
                     className="start-brand-outline"
                     x="1.8"
-                    y="2.3"
+                    y="3.4"
                     width="16.4"
-                    height="17.8"
-                    rx="3.2"
+                    height="15.2"
+                    rx="2.6"
+                    fill="none"
                   />
                   <g className="start-brand-accent">
-                    <circle cx="6.7" cy="6.6" r="1.35" />
-                    <circle cx="13.3" cy="6.6" r="1.35" />
-                    <circle cx="6.7" cy="11.2" r="1.35" />
-                    <circle cx="13.3" cy="11.2" r="1.35" />
-                    <circle cx="6.7" cy="15.8" r="1.35" />
-                    <circle cx="13.3" cy="15.8" r="1.35" />
+                    <rect x="4.2" y="5.8" width="3.2" height="3.2" rx="0.5" />
+                    <rect x="10.8" y="9" width="3.2" height="3.2" rx="0.5" />
+                    <rect x="4.2" y="12.2" width="3.2" height="3.2" rx="0.5" />
+                    <path d="M13.4 6.1a1.7 1.7 0 0 1 1.7 1.7c0 1.1-.8 1.7-.8 2.7h-1.8c0-1-.8-1.6-.8-2.7a1.7 1.7 0 0 1 1.7-1.7z" />
+                    <rect x="12" y="10.9" width="2.8" height="0.9" rx="0.4" />
                   </g>
                 </svg>
               ) : (
@@ -1316,6 +1341,69 @@ export default function StartPage({
                                 />
                               </svg>
                             )}
+                            {entry.id === "warcaby" && (
+                              <svg
+                                className="start-brand-svg game-tile-svg"
+                                viewBox="0 0 20 22"
+                                aria-hidden="true"
+                                focusable="false"
+                              >
+                                <rect
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  x="2"
+                                  y="3.4"
+                                  width="16"
+                                  height="15.2"
+                                  rx="2.8"
+                                />
+                                <g className="start-brand-accent">
+                                  <rect
+                                    x="4.2"
+                                    y="5.6"
+                                    width="3"
+                                    height="3"
+                                    rx="0.5"
+                                  />
+                                  <rect
+                                    x="10.2"
+                                    y="5.6"
+                                    width="3"
+                                    height="3"
+                                    rx="0.5"
+                                  />
+                                  <rect
+                                    x="7.2"
+                                    y="8.6"
+                                    width="3"
+                                    height="3"
+                                    rx="0.5"
+                                  />
+                                  <rect
+                                    x="13.2"
+                                    y="8.6"
+                                    width="3"
+                                    height="3"
+                                    rx="0.5"
+                                  />
+                                  <circle cx="7.1" cy="15.2" r="1.7" />
+                                  <rect
+                                    x="9.6"
+                                    y="13.7"
+                                    width="5"
+                                    height="3.1"
+                                    rx="0.8"
+                                  />
+                                </g>
+                                <circle
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  cx="13.6"
+                                  cy="7.1"
+                                  r="1.9"
+                                />
+                              </svg>
+                            )}
                             {entry.id === "statki" && (
                               <svg
                                 className="start-brand-svg game-tile-svg"
@@ -1523,6 +1611,71 @@ export default function StartPage({
                                             </option>
                                             <option value="medium">
                                               Średni
+                                            </option>
+                                            <option value="master">
+                                              Mistrz
+                                            </option>
+                                          </select>
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {showWarcabyAiSeat && (
+                                      <div className="config-seats">
+                                        <div className="config-seat">
+                                          <span className="config-seat-index">
+                                            02
+                                          </span>
+                                          <span className="config-seat-name kolko-seat-name">
+                                            <strong>Przeciwnik / AI</strong>
+                                            <small>
+                                              {config.seats[1]?.name ||
+                                                "AI 2"}
+                                            </small>
+                                          </span>
+                                          <div
+                                            className="config-seat-modes"
+                                            role="group"
+                                            aria-label="Miejsce 2: człowiek lub AI"
+                                          >
+                                            <button
+                                              type="button"
+                                              className="config-mode"
+                                              disabled
+                                            >
+                                              Człowiek
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className="config-mode is-active"
+                                              disabled
+                                            >
+                                              AI
+                                            </button>
+                                          </div>
+                                          <select
+                                            className="config-difficulty"
+                                            value={normalizeWarcabyDifficulty(
+                                              config.seats[1]?.difficulty ??
+                                                difficulty,
+                                            )}
+                                            onChange={(event) =>
+                                              updateSeat(1, {
+                                                mode: "ai",
+                                                difficulty: event.target
+                                                  .value as Difficulty,
+                                              })
+                                            }
+                                            aria-label="Poziom AI przeciwnika"
+                                          >
+                                            <option value="easy">
+                                              Łatwy
+                                            </option>
+                                            <option value="medium">
+                                              Średni
+                                            </option>
+                                            <option value="hard">
+                                              Trudny
                                             </option>
                                             <option value="master">
                                               Mistrz

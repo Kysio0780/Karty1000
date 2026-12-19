@@ -124,6 +124,11 @@ export function savePlayerName(name: string): boolean {
   return writeStored(PLAYER_NAME_KEY, sanitizeName(name, ""));
 }
 
+/** SPEC 28: stara kategoria „Kości" (kosci) znaczy dziś „Planszówki". */
+function migrateMenuCategory(value: unknown): unknown {
+  return value === "kosci" ? "planszowki" : value;
+}
+
 export function readSettings(): Settings {
   const stored = readStored(SETTINGS_KEY, DEFAULT_SETTINGS);
   // Dawny „Własny” (SPEC 13) nie istnieje — wracamy do presetu domyślnego.
@@ -143,7 +148,7 @@ export function readSettings(): Settings {
   const cardBackTheme = isCardBackThemeId(mappedBack)
     ? mappedBack
     : DEFAULT_SETTINGS.cardBackTheme;
-  // Usunięte w SPEC 13 pola „Własny” nie mogą wracać do zapisu (K9c).
+  // Usunięte w SPEC 13 pola „Własny" nie mogą wracać do zapisu (K9c).
   const {
     tableCustomColor: _legacyTableCustomColor,
     cardBackCustomColor: _legacyCardBackCustomColor,
@@ -152,6 +157,9 @@ export function readSettings(): Settings {
     tableCustomColor?: unknown;
     cardBackCustomColor?: unknown;
   };
+  // SPEC 28: migracja kategorii „Kości" (kosci) → „Planszówki" (planszowki);
+  // nieznane wartości (także uszkodzone) wracają do domyślnej „Karty".
+  const menuCategory = migrateMenuCategory(stored.menuCategory);
   return {
     ...DEFAULT_SETTINGS,
     ...knownStored,
@@ -161,8 +169,8 @@ export function readSettings(): Settings {
     lastGame: isGameId(stored.lastGame)
       ? stored.lastGame
       : DEFAULT_SETTINGS.lastGame,
-    menuCategory: isGameCategory(stored.menuCategory)
-      ? stored.menuCategory
+    menuCategory: isGameCategory(menuCategory)
+      ? menuCategory
       : DEFAULT_SETTINGS.menuCategory,
     tableTheme,
     cardBackTheme,

@@ -49,6 +49,7 @@ import { MemoryRulesBody } from "../memory/MemoryRules";
 import { ConnectRulesBody } from "../connect/ConnectRules";
 import { StatkiRulesBody } from "../statki/StatkiRules";
 import { KolkoRulesBody } from "../kolko/KolkoRules";
+import { WarcabyRulesBody } from "../warcaby/WarcabyRules";
 import { TrophyIcon } from "./TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
 
@@ -533,6 +534,17 @@ export default function Dialogs({
         wide
       >
         <KolkoRulesBody onClose={onClose} />
+      </Modal>
+    );
+  if (kind === "rules" && currentGameId === "warcaby")
+    return (
+      <Modal
+        title="Warcaby: bicie obowiązkowe i lotne damki."
+        subtitle="Klasyczne warcaby na planszy 8×8. Zbij wszystkie bierki przeciwnika albo zablokuj mu ruchy."
+        onClose={onClose}
+        wide
+      >
+        <WarcabyRulesBody onClose={onClose} />
       </Modal>
     );
   if (kind === "rules")

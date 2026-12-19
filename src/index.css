@@ -9002,3 +9002,504 @@ button.ttt-cell:focus-visible {
     transition: none;
   }
 }
+
+/* ── Gra „Warcaby" (warcaby.table.v1, SPEC 28) ──────────────────────────
+   Plansza 8×8 w centrum stołu; kolory wyłącznie z tokenów motywu
+   (--table-gold, --table-chip-bg, --on-green, --focus, --table-*).
+   Bierki są na ciemnych polach; kształt damki (korona + pierścień) odróżnia
+   ją od piona bez polegania na kolorze. */
+.game-table.warcaby-table .table-watermark {
+  z-index: 1;
+}
+.game-table.warcaby-table .table-center {
+  top: 122px;
+  bottom: 68px;
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: none;
+  transform: none;
+  z-index: 4;
+  text-align: center;
+  pointer-events: none;
+}
+.warcaby-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.warcaby-board-frame {
+  flex: 0 0 auto;
+  width: min(100%, 560px, calc(100dvh - 296px));
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 4px;
+  box-sizing: border-box;
+  border: 2px solid var(--table-gold);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--table-chip-bg) 86%, transparent);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 244, 214, 0.18),
+    0 10px 22px rgba(6, 20, 14, 0.28);
+}
+.warcaby-board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--table-chip-bg);
+  touch-action: manipulation;
+}
+.warcaby-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  appearance: none;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+  transition: none;
+}
+.warcaby-cell.is-light {
+  background: color-mix(in srgb, var(--on-green) 86%, var(--table-gold));
+}
+.warcaby-cell.is-dark {
+  background: color-mix(in srgb, var(--table-gold) 52%, var(--table-chip-bg));
+}
+.warcaby-cell.is-movable,
+.warcaby-cell.is-target {
+  cursor: pointer;
+}
+.warcaby-cell.is-movable:hover,
+.warcaby-cell.is-target:hover {
+  background: color-mix(in srgb, var(--table-gold) 72%, var(--table-chip-bg));
+}
+.warcaby-cell:focus-visible {
+  outline: 3px solid var(--focus, #f7e2a0);
+  outline-offset: -3px;
+  z-index: 4;
+}
+.warcaby-cell.is-last-from {
+  box-shadow: inset 0 0 0 2px
+    color-mix(in srgb, var(--table-gold) 62%, transparent);
+}
+.warcaby-cell.is-last-to {
+  box-shadow: inset 0 0 0 3px var(--table-gold);
+}
+.warcaby-cell.is-selected {
+  box-shadow:
+    inset 0 0 0 3px var(--on-green, #f6efdc),
+    inset 0 0 12px color-mix(in srgb, var(--on-green) 55%, transparent);
+}
+.warcaby-cell.is-chain-current {
+  outline: 2px dashed var(--focus, #f7e2a0);
+  outline-offset: -5px;
+  z-index: 3;
+}
+.warcaby-cell.is-must-capture {
+  box-shadow: inset 0 0 0 2px
+    color-mix(in srgb, var(--focus, #f7e2a0) 78%, transparent);
+}
+.warcaby-target-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26%;
+  height: 26%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--table-gold);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--table-chip-bg) 66%, transparent),
+    0 0 8px color-mix(in srgb, var(--table-gold) 60%, transparent);
+  z-index: 4;
+  pointer-events: none;
+}
+.warcaby-target-mark.is-capture {
+  width: 50%;
+  height: 50%;
+  background: transparent;
+  border: 3px solid var(--danger, #a4432f);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--on-green) 78%, transparent),
+    inset 0 0 0 2px color-mix(in srgb, var(--on-green) 78%, transparent);
+}
+.warcaby-cell.is-target .warcaby-target-mark.is-capture {
+  border-color: var(--danger, #a4432f);
+}
+.warcaby-pieces {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: visible;
+  pointer-events: none;
+}
+.warcaby-piece {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12.5%;
+  height: 12.5%;
+  transform: translate(
+    calc(var(--col, 0) * 100%),
+    calc(var(--row, 0) * 100%)
+  );
+  pointer-events: none;
+  will-change: transform;
+}
+.warcaby-piece-disc {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 80%;
+  height: 80%;
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+.warcaby-piece.is-white .warcaby-piece-disc {
+  color: color-mix(in srgb, var(--table-chip-bg) 78%, var(--table-gold));
+  background: radial-gradient(
+    circle at 34% 28%,
+    var(--on-green) 0%,
+    color-mix(in srgb, var(--on-green) 72%, var(--table-gold)) 62%,
+    color-mix(in srgb, var(--table-gold) 62%, var(--table-text)) 100%
+  );
+  border: 2px solid
+    color-mix(in srgb, var(--table-chip-bg) 52%, var(--table-gold));
+  box-shadow:
+    inset 0 -2px 3px rgba(6, 20, 14, 0.3),
+    0 2px 3px rgba(6, 20, 14, 0.35);
+}
+.warcaby-piece.is-black .warcaby-piece-disc {
+  color: var(--table-gold);
+  background: radial-gradient(
+    circle at 34% 28%,
+    color-mix(in srgb, var(--table-chip-bg) 56%, var(--table-gold)) 0%,
+    var(--table-chip-bg) 56%,
+    color-mix(in srgb, var(--table-chip-bg) 84%, var(--on-green)) 100%
+  );
+  border: 2px solid var(--table-gold);
+  box-shadow:
+    inset 0 -2px 3px rgba(0, 0, 0, 0.45),
+    0 2px 3px rgba(0, 0, 0, 0.4);
+}
+.warcaby-piece.is-king .warcaby-piece-disc::after {
+  content: "";
+  position: absolute;
+  inset: 11%;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  opacity: 0.8;
+  pointer-events: none;
+}
+.warcaby-crown {
+  position: relative;
+  z-index: 1;
+  width: 48%;
+  height: 48%;
+  fill: currentColor;
+  pointer-events: none;
+}
+.warcaby-piece.is-selected .warcaby-piece-disc {
+  box-shadow:
+    0 0 0 3px var(--on-green, #f6efdc),
+    0 0 0 5px var(--focus, #f7e2a0),
+    0 2px 4px rgba(0, 0, 0, 0.4);
+}
+.warcaby-piece.is-must-capture .warcaby-piece-disc {
+  box-shadow:
+    0 0 0 2px var(--focus, #f7e2a0),
+    0 0 10px color-mix(in srgb, var(--focus, #f7e2a0) 72%, transparent);
+}
+.warcaby-piece.is-moving {
+  z-index: 9;
+}
+.warcaby-piece.is-ghost {
+  z-index: 7;
+}
+.warcaby-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0 2px;
+}
+.warcaby-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--on-green, #f6efdc);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+}
+.warcaby-status-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--table-gold) 42%, transparent);
+  background: color-mix(in srgb, var(--table-chip-bg) 82%, transparent);
+  color: var(--on-green, #f6efdc);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.warcaby-resign-button {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--table-gold) 55%, transparent);
+  background: color-mix(in srgb, var(--table-chip-bg) 74%, transparent);
+  color: var(--on-green, #f6efdc);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.warcaby-resign-button:hover {
+  background: color-mix(in srgb, var(--table-chip-bg) 55%, var(--table-gold));
+  color: var(--table-chip-bg);
+}
+.warcaby-resign-button:focus-visible {
+  outline: 3px solid var(--focus, #f7e2a0);
+  outline-offset: 2px;
+}
+.warcaby-hud-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.game-table.warcaby-table .opponent-badge.is-active {
+  border-color: var(--table-gold);
+  box-shadow: 0 0 0 2px var(--table-gold);
+}
+.warcaby-human-seat {
+  gap: 6px;
+}
+.warcaby-human-seat.is-active-seat {
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--table-gold);
+}
+.warcaby-human-seat strong {
+  max-width: 76px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.warcaby-human-seat > .human-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+}
+.warcaby-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--on-green, #f6efdc);
+  white-space: nowrap;
+}
+.warcaby-mini-piece {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid var(--table-gold);
+  background: var(--on-green, #f6efdc);
+}
+.warcaby-color-chip.is-white .warcaby-mini-piece {
+  background: var(--on-green, #f6efdc);
+  border-color: color-mix(in srgb, var(--table-chip-bg) 55%, var(--table-gold));
+}
+.warcaby-color-chip.is-black .warcaby-mini-piece {
+  background: var(--table-chip-bg);
+  border-color: var(--table-gold);
+}
+.warcaby-aside-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--text-subtle);
+}
+.warcaby-aside-meta .warcaby-color-chip,
+.warcaby-result-row .warcaby-color-chip {
+  color: var(--text-body);
+}
+.warcaby-aside-meta .warcaby-color-chip.is-white .warcaby-mini-piece,
+.warcaby-result-row .warcaby-color-chip.is-white .warcaby-mini-piece {
+  border-color: var(--text-label);
+}
+.warcaby-aside-meta .warcaby-color-chip.is-black .warcaby-mini-piece,
+.warcaby-result-row .warcaby-color-chip.is-black .warcaby-mini-piece {
+  background: var(--text-strong);
+  border-color: var(--border-control);
+}
+.warcaby-result-row.is-winner {
+  border-color: var(--accent-green);
+}
+.warcaby-result-stats {
+  font-size: 11px;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+.warcaby-modal-actions .modal-primary {
+  flex: 1 1 0;
+  min-height: 44px;
+}
+.warcaby-tip {
+  border-top: 1px solid var(--line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .warcaby-piece.is-must-capture .warcaby-piece-disc {
+    animation: warcaby-must-pulse 1.25s ease-in-out infinite;
+  }
+  .warcaby-piece.is-moving {
+    animation: warcaby-piece-slide 0.21s cubic-bezier(0.22, 0.8, 0.36, 1) both;
+  }
+  .warcaby-piece.is-ghost {
+    animation: warcaby-capture-fade 0.24s ease-out both;
+  }
+  .warcaby-piece.is-promoted .warcaby-piece-disc {
+    animation: warcaby-promote-pop 0.34s ease-out both;
+  }
+  .warcaby-status-row.is-nudge {
+    animation: warcaby-nudge 0.36s ease;
+  }
+}
+@keyframes warcaby-piece-slide {
+  from {
+    transform: translate(
+      calc((var(--col, 0) + var(--dx, 0)) * 100%),
+      calc((var(--row, 0) + var(--dy, 0)) * 100%)
+    );
+  }
+  to {
+    transform: translate(
+      calc(var(--col, 0) * 100%),
+      calc(var(--row, 0) * 100%)
+    );
+  }
+}
+@keyframes warcaby-capture-fade {
+  from {
+    opacity: 0.95;
+    transform: translate(
+        calc(var(--col, 0) * 100%),
+        calc(var(--row, 0) * 100%)
+      )
+      scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(
+        calc(var(--col, 0) * 100%),
+        calc(var(--row, 0) * 100%)
+      )
+      scale(0.55);
+  }
+}
+@keyframes warcaby-promote-pop {
+  0% {
+    transform: scale(1);
+  }
+  55% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes warcaby-must-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--focus, #f7e2a0),
+      0 0 6px color-mix(in srgb, var(--focus, #f7e2a0) 55%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px var(--focus, #f7e2a0),
+      0 0 14px color-mix(in srgb, var(--focus, #f7e2a0) 88%, transparent);
+  }
+}
+@keyframes warcaby-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .warcaby-piece.is-moving,
+  .warcaby-piece.is-ghost,
+  .warcaby-piece.is-must-capture .warcaby-piece-disc,
+  .warcaby-piece.is-promoted .warcaby-piece-disc,
+  .warcaby-status-row.is-nudge {
+    animation: none !important;
+  }
+}
+/* Wąskie i niskie ekrany: Minimalna wysokość stołu, żeby plansza i status
+   zawsze mieściły się w całości; kolumna przewija się tylko w skrajnie niskich
+   oknach. */
+@media (max-height: 560px) {
+  .game-table.warcaby-table .table-center {
+    top: 112px;
+    bottom: 64px;
+  }
+  .warcaby-board-frame {
+    width: min(100%, 560px, calc(100dvh - 286px));
+  }
+}

@@ -121,6 +121,18 @@ import {
   type KolkoAction,
   type KolkoGameState,
 } from "./kolko/kolko";
+import WarcabyTable, { type WarcabySnapshot } from "./warcaby/WarcabyTable";
+import {
+  clearSavedWarcabyGame,
+  loadSavedWarcabyGame,
+} from "./warcaby/storage";
+import {
+  createWarcabyGame,
+  normalizeWarcabyDifficulty,
+  warcabyAILevel,
+  type WarcabyAction,
+  type WarcabyGameState,
+} from "./warcaby/warcaby";
 import StatkiTable, { type StatkiSnapshot } from "./statki/StatkiTable";
 import {
   clearSavedStatkiGame,
@@ -391,6 +403,24 @@ export default function App() {
   const [kolkoSnapshot, setKolkoSnapshot] = useState<KolkoSnapshot | null>(
     null,
   );
+  // Warcaby (SPEC 28): stan offline z panelu oraz stan sesji saloniku.
+  const [warcabyKey, setWarcabyKey] = useState(0);
+  const [warcabyConfig, setWarcabyConfig] = useState<{
+    initialState: WarcabyGameState;
+    humanSeats: number[];
+  } | null>(null);
+  const [warcabyInProgress, setWarcabyInProgress] = useState(false);
+  const [warcabyMode, setWarcabyMode] = useState<{
+    role: "host" | "guest";
+    localSeat: 0 | 1;
+    connected: boolean;
+  } | null>(null);
+  const [warcabyState, setWarcabyState] = useState<WarcabyGameState | null>(
+    null,
+  );
+  const warcabyStateRef = useRef<WarcabyGameState | null>(null);
+  const [warcabySnapshot, setWarcabySnapshot] =
+    useState<WarcabySnapshot | null>(null);
   // Statki (SPEC 22): stan offline z panelu oraz stan sesji saloniku.
   const [statkiKey, setStatkiKey] = useState(0);
   const [statkiConfig, setStatkiConfig] = useState<{
@@ -813,7 +843,9 @@ export default function App() {
                 ? kolkoInProgress || (gameStarted && !startPageOpen)
               : currentGame === "statki"
                 ? statkiInProgress || (gameStarted && !startPageOpen)
-                : gameStarted && !roundOver;
+                : currentGame === "warcaby"
+                  ? warcabyInProgress || (gameStarted && !startPageOpen)
+                  : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? "Bierzesz lewę"
@@ -1051,6 +1083,10 @@ export default function App() {
     setStatkiState(null);
     statkiStateRef.current = null;
     setStatkiInProgress(false);
+    setWarcabyMode(null);
+    setWarcabyState(null);
+    warcabyStateRef.current = null;
+    setWarcabyInProgress(false);
     setGameStarted(false);
     setStartPageOpen(true);
     setDialog(null);
@@ -1094,7 +1130,8 @@ export default function App() {
       | MemoryGameState
       | ConnectGameState
       | StatkiGameState
-      | KolkoGameState,
+      | KolkoGameState
+      | WarcabyGameState,
   ) {
     const snap = lobbyRef.current?.getSnapshot();
     const seat = snap?.selfSeat ?? 0;
@@ -1191,6 +1228,17 @@ export default function App() {
       });
       setStatkiInProgress(next.phase === "playing");
       setStatkiKey((key) => key + 1);
+    } else if (gameId === "warcaby") {
+      const next = state as WarcabyGameState;
+      warcabyStateRef.current = next;
+      setWarcabyState(next);
+      setWarcabyMode({
+        role: snap?.isHost ? "host" : "guest",
+        localSeat: seat as 0 | 1,
+        connected: true,
+      });
+      setWarcabyInProgress(next.phase !== "gameOver");
+      setWarcabyKey((key) => key + 1);
     }
   }
 
@@ -1203,7 +1251,8 @@ export default function App() {
       | MemoryGameState
       | ConnectGameState
       | StatkiGameState
-      | KolkoGameState,
+      | KolkoGameState
+      | WarcabyGameState,
   ) {
     if (gameId === "tysiac") {
       dispatch({ type: "HYDRATE", state: state as GameState });
@@ -1225,6 +1274,9 @@ export default function App() {
     } else if (gameId === "statki") {
       statkiStateRef.current = state as StatkiGameState;
       setStatkiState(state as StatkiGameState);
+    } else if (gameId === "warcaby") {
+      warcabyStateRef.current = state as WarcabyGameState;
+      setWarcabyState(state as WarcabyGameState);
     }
   }
 
@@ -1364,9 +1416,11 @@ export default function App() {
         const level: AIDifficulty =
           id === "kolko"
             ? normalizeKolkoDifficulty(pickedLevel)
-            : pickedLevel === "random"
-              ? "hard"
-              : pickedLevel;
+            : id === "warcaby"
+              ? normalizeWarcabyDifficulty(pickedLevel)
+              : pickedLevel === "random"
+                ? "hard"
+                : pickedLevel;
         setSettings((previous) => ({
           ...previous,
           difficulty: level,
@@ -1443,6 +1497,60 @@ export default function App() {
         if (!resumable) clearSavedKolkoGame();
         setTransition({ gameId: "kolko", active: true });
         setKolkoKey((key) => key + 1);
+        setDialog(null);
+        return;
+      }
+      if (id === "warcaby") {
+        const human = config.seats[0];
+        const ai = config.seats.slice(1);
+        const level = normalizeWarcabyDifficulty(
+          ai[0]?.difficulty ?? settings.difficulty,
+        );
+        // SPEC 25: Hot Seat = oba miejsca ludzkie (imiona z panelu).
+        const hotSeat = config.playMode === "hotseat";
+        const humanSeats = hotSeat
+          ? config.seats.map((_, index) => index)
+          : [0];
+        const playerNames = hotSeat
+          ? config.seats.map((seat) => seat.name)
+          : undefined;
+        // Zapis po powrocie/reloadzie: partia w toku o tym samym poziomie AI
+        // (Komputer/Wi-Fi) albo składzie miejsc ludzkich (Hot Seat) wraca.
+        const saved = loadSavedWarcabyGame();
+        const resumable =
+          saved &&
+          saved.phase === "playing" &&
+          saved.lastMove !== null &&
+          (saved.humanSeats ?? [0]).join(",") === humanSeats.join(",") &&
+          (hotSeat || warcabyAILevel(saved, 1) === level)
+            ? saved
+            : null;
+        const initial =
+          resumable ??
+          createWarcabyGame(Math.random, human.name, level, [level], {
+            humanSeats,
+            playerNames,
+          });
+        warcabyStateRef.current = null;
+        setWarcabyConfig({
+          initialState: initial,
+          humanSeats: initial.humanSeats ?? humanSeats,
+        });
+        setWarcabyMode(null);
+        setWarcabyState(null);
+        setWarcabyInProgress(false);
+        setSettings((previous) => ({
+          ...previous,
+          difficulty: level,
+          lastGame: "warcaby",
+        }));
+        setPendingGame(null);
+        setGameStarted(true);
+        setStartPageOpen(false);
+        setStartNotice("");
+        if (!resumable) clearSavedWarcabyGame();
+        setTransition({ gameId: "warcaby", active: true });
+        setWarcabyKey((key) => key + 1);
         setDialog(null);
         return;
       }
@@ -1888,6 +1996,52 @@ export default function App() {
     setStatkiInProgress(false);
     clearSavedStatkiGame();
     setStatkiKey((key) => key + 1);
+  }
+
+  /** Akcje Warcabów w saloniku (offline WarcabyTable woła lokalny reducer sam). */
+  function warcabySendAction(action: WarcabyAction) {
+    if (lobbyRef.current && mpViaLobby) {
+      lobbyRef.current.sendWarcabyAction(action);
+    }
+  }
+
+  /**
+   * „Zagraj ponownie" w Warcabach offline: rewanż z zamianą kolorów
+   * (whiteSeat 0↔1), tymi samymi imionami i poziomem AI; numer partii rośnie.
+   */
+  function restartWarcabyGame() {
+    if (lobbyRef.current || warcabyMode) {
+      openStartPage();
+      return;
+    }
+    const source = warcabyConfig?.initialState ?? warcabyStateRef.current ?? null;
+    const level = source
+      ? normalizeWarcabyDifficulty(warcabyAILevel(source, 1))
+      : normalizeWarcabyDifficulty(settings.difficulty);
+    // SPEC 25: rewanż w Hot Seat zachowuje oba miejsca ludzkie i imiona.
+    const humanSeats = source?.humanSeats ?? [0];
+    const nextWhiteSeat: 0 | 1 = source ? ((1 - source.whiteSeat) as 0 | 1) : 0;
+    const next = createWarcabyGame(
+      Math.random,
+      source?.playerNames[0] ?? playerName,
+      level,
+      [level],
+      {
+        humanSeats,
+        playerNames: source?.playerNames,
+        whiteSeat: nextWhiteSeat,
+        gameNumber: (source?.gameNumber ?? 1) + 1,
+      },
+    );
+    warcabyStateRef.current = null;
+    setWarcabyConfig({
+      initialState: next,
+      humanSeats: next.humanSeats ?? humanSeats,
+    });
+    setWarcabyState(null);
+    setWarcabyInProgress(false);
+    clearSavedWarcabyGame();
+    setWarcabyKey((key) => key + 1);
   }
 
   function panHostCreate(name: string) {
@@ -2598,7 +2752,9 @@ export default function App() {
                     ? "STATKI. ZATOP CAŁĄ FLOTĘ."
                     : currentGame === "kolko"
                       ? "KÓŁKO I KRZYŻYK. TRZY W LINII."
-                      : DEFAULT_MODAL_EYEBROW
+                      : currentGame === "warcaby"
+                        ? "WARCABY. BICIE OBOWIĄZKOWE."
+                        : DEFAULT_MODAL_EYEBROW
         }
       >
       <div className="app-shell">
@@ -2641,7 +2797,8 @@ export default function App() {
                           memoryMode !== null ||
                           connectMode !== null ||
                           kolkoMode !== null ||
-                          statkiMode !== null
+                          statkiMode !== null ||
+                          warcabyMode !== null
                         }
                         difficulty={settings.difficulty}
                         settings={settings}
@@ -2691,7 +2848,7 @@ export default function App() {
                     karty<span className="brand-period">.</span>
                   </div>
                   <span className="topbar-round">
-                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : game.round).padStart(2, "0")}
+                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : currentGame === "warcaby" ? 1 : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
                     <LobbyStatusButton
@@ -2947,6 +3104,30 @@ export default function App() {
                   : undefined
               }
               onSnapshot={setKolkoSnapshot}
+            />
+          ) : currentGame === "warcaby" ? (
+            <WarcabyTable
+              key={warcabyKey}
+              playerName={playerName}
+              difficulty={settings.difficulty}
+              speed={settings.speed}
+              onNewGame={warcabyMode ? openStartPage : restartWarcabyGame}
+              onMenu={openStartPage}
+              onProgressChange={setWarcabyInProgress}
+              initialState={warcabyConfig?.initialState}
+              initialHumanSeats={warcabyConfig?.humanSeats}
+              link={
+                warcabyMode && warcabyState
+                  ? {
+                      state: warcabyState,
+                      localSeat: warcabyMode.localSeat,
+                      humanSeats: lobbyLinkHumanSeats,
+                      connected: warcabyMode.connected,
+                      send: warcabySendAction,
+                    }
+                  : undefined
+              }
+              onSnapshot={setWarcabySnapshot}
             />
           ) : currentGame === "statki" ? (
             <StatkiTable
@@ -3780,6 +3961,15 @@ export default function App() {
                               value: `${player.wins}`,
                               isHuman: player.isHuman,
                             }))
+                        : currentGame === "warcaby" && warcabySnapshot
+                          ? warcabySnapshot.players.map((player) => ({
+                              name: player.name,
+                              detail: `${player.color === "white" ? "białe" : "czarne"} · ${player.pieces} bierek · ${player.kings} ${
+                                player.kings === 1 ? "damka" : "damek"
+                              }`,
+                              value: `${player.pieces}`,
+                              isHuman: player.isHuman,
+                            }))
                         : currentGame === "statki" && statkiSnapshot
                           ? statkiSnapshot.players.map((player) => ({
                               name: player.name,
@@ -3815,9 +4005,11 @@ export default function App() {
                               ? connectSnapshot.events
                               : currentGame === "kolko" && kolkoSnapshot
                                 ? kolkoSnapshot.events
-                                : currentGame === "statki" && statkiSnapshot
-                                  ? statkiSnapshot.events
-                                : recentEvents.map((event) => ({ text: event.text }))
+                                : currentGame === "warcaby" && warcabySnapshot
+                                  ? warcabySnapshot.events
+                                  : currentGame === "statki" && statkiSnapshot
+                                    ? statkiSnapshot.events
+                                    : recentEvents.map((event) => ({ text: event.text }))
                     }
                     onRules={() => {
                       setInfoOpen(false);
@@ -3893,7 +4085,8 @@ export default function App() {
               kierkiMode !== null ||
               memoryMode !== null ||
               connectMode !== null ||
-              kolkoMode !== null
+              kolkoMode !== null ||
+              warcabyMode !== null
             }
             // Multiplayer
             isMultiplayer={isMultiplayer}

@@ -7,7 +7,6 @@ import {
   useId,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
 } from "react";
 import { Wifi, WifiOff } from "lucide-react";
 import type { PlayMode } from "./StartPage";
@@ -17,18 +16,22 @@ import {
   type WifiAvailability,
 } from "../network/useWifiAvailable";
 
+/** SPEC 27 (korekta): Wi-Fi w konfiguracji gry działa tylko z istniejącego saloniku. */
+export const WIFI_NO_SALONIK_MESSAGE =
+  "Utwórz Salonik albo dołącz do istniejącego w menu Wi-Fi";
+
 export interface GameModeMenuProps {
   value: PlayMode;
   /** Tryby realnie dostępne w grze, w kolejności wyświetlania. */
   modes: PlayMode[];
   onChange: (mode: PlayMode) => void;
   wifiState: WifiAvailability;
-  /** Gospodarz saloniku: Wi-Fi aktywne i wybrane, pozostałe tryby zablokowane. */
+  /** Gospodarz saloniku: widoczna i aktywna jest wyłącznie karta Wi-Fi. */
   hostLocked: boolean;
+  /** Czy istnieje aktywny salonik (host albo połączony gość). */
+  salonikActive: boolean;
   /** Opis karty Komputer (Memory solo: dopisek o grze bez AI). */
   komputerDescription?: string;
-  /** Dodatkowa notka pod listą (np. informacja dla gospodarza saloniku). */
-  note?: ReactNode;
 }
 
 const MODE_COPY: Record<PlayMode, { label: string; description: string }> = {
@@ -52,27 +55,35 @@ export default function GameModeMenu({
   onChange,
   wifiState,
   hostLocked,
+  salonikActive,
   komputerDescription,
-  note,
 }: GameModeMenuProps) {
   const noteId = useId();
   const buttonsRef = useRef<Partial<Record<PlayMode, HTMLButtonElement | null>>>(
     {},
   );
+  // Gospodarz saloniku: chowamy Komputer i Lokalnie, zostaje sama karta Wi-Fi.
+  const visibleModes = hostLocked
+    ? modes.filter((mode) => mode === "salonik")
+    : modes;
+  const noSalonik = !hostLocked && !salonikActive;
   const effectiveWifi: WifiAvailability = hostLocked ? "available" : wifiState;
-  const wifiDisabled = effectiveWifi !== "available";
-  const wifiTitle = wifiDisabled
-    ? effectiveWifi === "unavailable"
-      ? WIFI_UNAVAILABLE_MESSAGE
-      : WIFI_CHECKING_MESSAGE
-    : undefined;
-  const statusNote =
-    effectiveWifi === "checking"
+  const wifiDisabled = noSalonik || effectiveWifi !== "available";
+  const wifiTitle = noSalonik
+    ? WIFI_NO_SALONIK_MESSAGE
+    : wifiDisabled
+      ? effectiveWifi === "unavailable"
+        ? WIFI_UNAVAILABLE_MESSAGE
+        : WIFI_CHECKING_MESSAGE
+      : undefined;
+  const statusNote = noSalonik
+    ? WIFI_NO_SALONIK_MESSAGE
+    : effectiveWifi === "checking"
       ? WIFI_CHECKING_MESSAGE
       : effectiveWifi === "unavailable"
         ? WIFI_UNAVAILABLE_MESSAGE
         : null;
-  const displayNote = statusNote ?? note ?? null;
+  const displayNote = statusNote;
 
   function isDisabled(mode: PlayMode): boolean {
     if (hostLocked) return mode !== "salonik";
@@ -80,9 +91,11 @@ export default function GameModeMenu({
     return false;
   }
 
-  const enabledModes = modes.filter((mode) => !isDisabled(mode));
+  const enabledModes = visibleModes.filter((mode) => !isDisabled(mode));
   const tabbableMode: PlayMode | undefined =
-    !isDisabled(value) && modes.includes(value) ? value : enabledModes[0];
+    !isDisabled(value) && visibleModes.includes(value)
+      ? value
+      : enabledModes[0];
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
     const current = event.currentTarget.dataset.mode as PlayMode | undefined;
@@ -115,7 +128,7 @@ export default function GameModeMenu({
         aria-label="Tryb gry"
         aria-describedby={displayNote ? noteId : undefined}
       >
-        {modes.map((mode) => {
+        {visibleModes.map((mode) => {
           const selected = value === mode;
           const disabled = isDisabled(mode);
           const wifi = mode === "salonik";

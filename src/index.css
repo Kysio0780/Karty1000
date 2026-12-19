@@ -5294,6 +5294,26 @@ body {
   font-size: 12px;
   color: var(--text-label);
 }
+/* SPEC 27 (korekta): gość w saloniku — duży komunikat w miejscu siatki gier. */
+.start-guest-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  padding: 28px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-panel);
+  text-align: center;
+}
+.start-guest-message strong {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(26px, 7.5vw, 36px);
+  line-height: 1.15;
+  letter-spacing: -0.5px;
+  color: var(--text-strong);
+}
 .start-multi-button .multi-topbar-count {
   top: -6px;
   right: -6px;

@@ -1333,7 +1333,13 @@ export default function App() {
   }
 
   /** Kafelek gry ze strony startowej: otwiera panel konfiguracji, nie dialog. */
-    function pickGameForNewGame(id: GameId) {
+    function pickGameForNewGame(id: GameId | null) {
+      // SPEC 27 (korekta): zamknięcie okna konfiguracji czyści też pendingGame,
+      // żeby zmiana stanu saloniku nie otwierała ponownie starego okna.
+      if (id === null) {
+        setPendingGame(null);
+        return;
+      }
       if (isMultiplayer) return;
       if (getGame(id).status !== "gotowa") return;
       setCurrentGame(id);

@@ -99,7 +99,14 @@ export function readPreferredPlayMode(id: GameId): PlayMode {
     const raw = localStorage.getItem(playModeStorageKey(id));
     if (raw) {
       const value: unknown = JSON.parse(raw);
-      if (isPlayMode(value) && GAME_PLAY_MODES[id].includes(value)) {
+      // SPEC 27 (korekta): Wi-Fi w konfiguracji wymaga aktywnego saloniku,
+      // więc stare „salonik” w preferencji traktujemy jak brak wyboru
+      // (nie nadpisujemy zapisanego klucza).
+      if (
+        isPlayMode(value) &&
+        value !== "salonik" &&
+        GAME_PLAY_MODES[id].includes(value)
+      ) {
         return value;
       }
     }
@@ -162,7 +169,7 @@ export default function StartPage({
   pendingGame: GameId | null;
   wifiEntry?: WifiEntry | null;
   onSettings: (settings: Settings) => void;
-  onConfigureGame: (id: GameId) => void;
+  onConfigureGame: (id: GameId | null) => void;
   onPickGame: (id: GameId, config: GameConfig) => void;
   /** Krok 1: połączenie przed wyborem gry (host/join + imię + kod). */
   onConnect: (role: "host" | "join", name: string, code: string) => void;
@@ -248,10 +255,16 @@ export default function StartPage({
   }, [!!lobbyMatch, lobbyMatch?.deadline]);
 
   // Odliczanie startu ma być widoczne od razu na górze strony — panel Online
-  // (kod/QR/czat) zwija się, gdy zaczyna się poczekalnia meczu.
+  // (kod/QR/czat) zwija się, gdy zaczyna się poczekalnia meczu. Gościowi
+  // w saloniku panel z czatem zostaje otwarty (SPEC 27 korekta).
   useEffect(() => {
-    if (lobbyMatch) setOnlineOpen(false);
-  }, [!!lobbyMatch]);
+    if (lobbyMatch && !guestInLobby) setOnlineOpen(false);
+  }, [!!lobbyMatch, guestInLobby]);
+
+  // SPEC 27 (korekta): gość w saloniku od razu widzi otwarty panel z czatem.
+  useEffect(() => {
+    if (guestInLobby) setOnlineOpen(true);
+  }, [guestInLobby]);
 
   // Górny limit = pełne 30 s: pierwsza klatka przed tyknięciem efektu nie
   // pokaże wartości większej niż długość odliczania.
@@ -278,6 +291,12 @@ export default function StartPage({
   }, [onlineOpen, chatLength, !!lobbySnapshot]);
 
   function toggleOnline() {
+    // Gość w saloniku ma panel z czatem zawsze otwarty (SPEC 27 korekta).
+    if (guestInLobby) {
+      setOnlineOpen(true);
+      multi?.onSeen?.();
+      return;
+    }
     const next = !onlineOpen;
     setOnlineOpen(next);
     if (next) multi?.onSeen?.();
@@ -685,6 +704,7 @@ export default function StartPage({
       }
 
       function closeConfig() {
+        onConfigureGame(null);
         setExpandedGameId(null);
         setConfigDraft(null);
       }
@@ -737,7 +757,9 @@ export default function StartPage({
     if (!configDraft || !expandedGameId) return;
     const id = expandedGameId;
     if (!GAME_PLAY_MODES[id].includes(mode)) return;
-    if (mode === "salonik" && !lobbyHost && wifiState !== "available") return;
+    // SPEC 27 (korekta): Wi-Fi wybieramy wyłącznie przez salonik (gość nie
+    // konfiguruje gry, gospodarz ma Wi-Fi wymuszone), nigdy z okna konfiguracji.
+    if (mode === "salonik" && !lobbyHost) return;
     setConfigMode(mode);
     if (persist) savePreferredPlayMode(id, mode);
     setConfigDraft((current) =>
@@ -754,19 +776,9 @@ export default function StartPage({
       : ["komputer"];
     const effectiveMode: PlayMode = lobbyHost
       ? "salonik"
-      : availableModes.includes(configMode)
+      : availableModes.includes(configMode) && configMode !== "salonik"
         ? configMode
         : "komputer";
-
-    // SPEC 26/27: wybrane Wi-Fi, ale sieć zniknęła przed utworzeniem saloniku —
-    // wracamy do Komputera (bez utraty liczby miejsc i poziomu AI) i bez
-    // nadpisywania zapamiętanego trybu.
-    useEffect(() => {
-      if (effectiveMode !== "salonik" || lobbySnapshot) return;
-      if (wifiState !== "unavailable") return;
-      setGameMode("komputer", false);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [effectiveMode, lobbySnapshot, wifiState]);
 
     // Skład gry w saloniku: kto z gości siedzi na miejscach 2..N.
     const lobbyGuests = (lobbySnapshot?.players ?? []).filter(
@@ -827,7 +839,6 @@ export default function StartPage({
     activeGame?.id === "kolko" && effectiveMode === "komputer";
   const showSeries = activeGame?.id === "kolko";
   const showFleet = activeGame?.id === "statki";
-  const showOnlinePanel = effectiveMode === "salonik" && !lobbyHost;
   const showLobbyLineup = lobbyHost && !!config && config.playerCount > 1;
   const showMemorySoloNote =
     activeGame?.id === "memory" &&
@@ -840,7 +851,6 @@ export default function StartPage({
       showKolkoAiSeat ||
       showSeries ||
       showFleet ||
-      showOnlinePanel ||
       showLobbyLineup ||
       showMemorySoloNote);
 
@@ -939,6 +949,7 @@ export default function StartPage({
             />
           </div>
         )}
+        {!guestInLobby && (
         <header className="start-hero">
           <div
             className="start-brand-wrap"
@@ -1057,6 +1068,7 @@ export default function StartPage({
           <span className="start-eyebrow">DOBRZE ROZEGRANY CZAS</span>
           <h1>Wybierz grę</h1>
         </header>
+        )}
 
         {confirmAbandon ? (
           <section className="start-confirm" role="alert">
@@ -1160,12 +1172,15 @@ export default function StartPage({
                   udziału — czekasz w saloniku.
                 </p>
               )}
-              {guestInLobby && !lobbySpectating && !lobbyMatch && (
-                <p className="start-games-hint" role="note">
-                  Grę wybiera gospodarz
-                </p>
-              )}
-              {filteredGames.length > 0 ? (
+              {guestInLobby ? (
+                <div
+                  className="start-guest-message"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <strong>Gry wybiera Gospodarz</strong>
+                </div>
+              ) : filteredGames.length > 0 ? (
                 <div className="game-select-grid">
                   {filteredGames.map((entry) => {
                     const soon = entry.status === "wkrotce";
@@ -1327,16 +1342,12 @@ export default function StartPage({
                                   onChange={setGameMode}
                                   wifiState={wifiState}
                                   hostLocked={lobbyHost}
+                                  salonikActive={!!lobbySnapshot}
                                   komputerDescription={
                                     activeGame.id === "memory" &&
                                     config.playerCount === 1 &&
                                     effectiveMode === "komputer"
                                       ? "Grasz sam przeciw AI. Solo: grasz sam, bez AI."
-                                      : undefined
-                                  }
-                                  note={
-                                    lobbyHost
-                                      ? "Jesteś gospodarzem saloniku — tryb Wi-Fi jest wymagany, pozostałe karty są zablokowane."
                                       : undefined
                                   }
                                 />
@@ -1387,25 +1398,6 @@ export default function StartPage({
                                             </p>
                                           )}
                                       </div>
-                                    )}
-
-                                    {showOnlinePanel && (
-                                      <OnlinePanel
-                                        snapshot={lobbySnapshot}
-                                        playerName={playerName}
-                                        wifiEntry={wifiEntry}
-                                        pendingJoins={
-                                          multi?.pendingJoins ?? []
-                                        }
-                                        onConnect={onConnect}
-                                        onResolveJoin={(guestId, admit) =>
-                                          multi?.onResolveJoin(guestId, admit)
-                                        }
-                                        onSendChat={(text) =>
-                                          multi?.onSendChat(text)
-                                        }
-                                        onLeave={() => multi?.onLeave()}
-                                      />
                                     )}
 
                                     {showKolkoAiSeat && (
@@ -1763,13 +1755,6 @@ export default function StartPage({
                                   <p className="config-summary">
                                     Zagrają: <strong>{zagraja}</strong>
                                   </p>
-                                  {effectiveMode === "salonik" &&
-                                    !lobbyHost && (
-                                      <p className="config-note config-start-hint">
-                                        Utwórz salonik albo dołącz kodem, aby
-                                        rozpocząć grę przez Wi-Fi.
-                                      </p>
-                                    )}
                                   <button
                                     type="button"
                                     className="button button-green config-start"

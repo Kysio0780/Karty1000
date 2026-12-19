@@ -1,9 +1,14 @@
 /**
- * SPEC 26: wspólny minimalistyczny pasek trybów gry (Komputer / Wi-Fi /
- * Lokalnie) dla Connect, Memory i Kółka i Krzyżyka. Prezentacja + stany
- * przycisku Wi-Fi; logikę dostępności dostarcza `useWifiAvailable`.
+ * SPEC 27 (Wariant A): wspólny blok „Z kim grasz?" — lista kart radiowych
+ * (Komputer / Wi-Fi / Lokalnie) dla wszystkich gier. Prezentacja + stany
+ * karty Wi-Fi; logikę dostępności dostarcza `useWifiAvailable`.
  */
-import { useId, type ReactNode } from "react";
+import {
+  useId,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Wifi, WifiOff } from "lucide-react";
 import type { PlayMode } from "./StartPage";
 import {
@@ -14,21 +19,46 @@ import {
 
 export interface GameModeMenuProps {
   value: PlayMode;
+  /** Tryby realnie dostępne w grze, w kolejności wyświetlania. */
+  modes: PlayMode[];
   onChange: (mode: PlayMode) => void;
   wifiState: WifiAvailability;
   /** Gospodarz saloniku: Wi-Fi aktywne i wybrane, pozostałe tryby zablokowane. */
   hostLocked: boolean;
-  note: ReactNode;
+  /** Opis karty Komputer (Memory solo: dopisek o grze bez AI). */
+  komputerDescription?: string;
+  /** Dodatkowa notka pod listą (np. informacja dla gospodarza saloniku). */
+  note?: ReactNode;
 }
+
+const MODE_COPY: Record<PlayMode, { label: string; description: string }> = {
+  komputer: {
+    label: "Komputer",
+    description: "Grasz sam przeciw AI.",
+  },
+  salonik: {
+    label: "Wi-Fi",
+    description: "Zapraszasz znajomych kodem lub linkiem.",
+  },
+  hotseat: {
+    label: "Lokalnie",
+    description: "Gra na jednym urządzeniu, ruszacie się na zmianę.",
+  },
+};
 
 export default function GameModeMenu({
   value,
+  modes,
   onChange,
   wifiState,
   hostLocked,
+  komputerDescription,
   note,
 }: GameModeMenuProps) {
   const noteId = useId();
+  const buttonsRef = useRef<Partial<Record<PlayMode, HTMLButtonElement | null>>>(
+    {},
+  );
   const effectiveWifi: WifiAvailability = hostLocked ? "available" : wifiState;
   const wifiDisabled = effectiveWifi !== "available";
   const wifiTitle = wifiDisabled
@@ -42,60 +72,110 @@ export default function GameModeMenu({
       : effectiveWifi === "unavailable"
         ? WIFI_UNAVAILABLE_MESSAGE
         : null;
+  const displayNote = statusNote ?? note ?? null;
+
+  function isDisabled(mode: PlayMode): boolean {
+    if (hostLocked) return mode !== "salonik";
+    if (mode === "salonik") return wifiDisabled;
+    return false;
+  }
+
+  const enabledModes = modes.filter((mode) => !isDisabled(mode));
+  const tabbableMode: PlayMode | undefined =
+    !isDisabled(value) && modes.includes(value) ? value : enabledModes[0];
+
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    const current = event.currentTarget.dataset.mode as PlayMode | undefined;
+    if (!current) return;
+    const list = enabledModes;
+    if (list.length === 0) return;
+    const index = list.indexOf(current);
+    let next: PlayMode | undefined;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      next = list[(index + 1) % list.length];
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      next = list[(index - 1 + list.length) % list.length];
+    } else if (event.key === "Home") {
+      next = list[0];
+    } else if (event.key === "End") {
+      next = list[list.length - 1];
+    }
+    if (!next) return;
+    event.preventDefault();
+    buttonsRef.current[next]?.focus();
+    if (next !== value) onChange(next);
+  }
 
   return (
     <div className="config-field game-mode-menu-field">
-      <span className="config-label">Tryb gry</span>
+      <span className="config-label">Z kim grasz?</span>
       <div
-        className="game-mode-menu"
-        role="group"
+        className="game-mode-cards"
+        role="radiogroup"
         aria-label="Tryb gry"
-        aria-describedby={noteId}
+        aria-describedby={displayNote ? noteId : undefined}
       >
-        <button
-          type="button"
-          className={`game-mode-segment ${value === "komputer" ? "is-active" : ""}`}
-          aria-pressed={value === "komputer"}
-          disabled={hostLocked}
-          onClick={() => onChange("komputer")}
-        >
-          Komputer
-        </button>
-        <button
-          type="button"
-          className={`game-mode-segment ${value === "salonik" ? "is-active" : ""}`}
-          aria-pressed={value === "salonik"}
-          disabled={wifiDisabled}
-          aria-disabled={wifiDisabled ? "true" : undefined}
-          title={wifiTitle}
-          onClick={() => {
-            if (!wifiDisabled) onChange("salonik");
-          }}
-        >
-          {effectiveWifi === "unavailable" ? (
-            <WifiOff size={16} aria-hidden="true" />
-          ) : (
-            <Wifi size={16} aria-hidden="true" />
-          )}
-          <span>Wi-Fi</span>
-        </button>
-        <button
-          type="button"
-          className={`game-mode-segment ${value === "hotseat" ? "is-active" : ""}`}
-          aria-pressed={value === "hotseat"}
-          disabled={hostLocked}
-          onClick={() => onChange("hotseat")}
-        >
-          Lokalnie
-        </button>
+        {modes.map((mode) => {
+          const selected = value === mode;
+          const disabled = isDisabled(mode);
+          const wifi = mode === "salonik";
+          const description =
+            mode === "komputer"
+              ? (komputerDescription ?? MODE_COPY.komputer.description)
+              : MODE_COPY[mode].description;
+          const describedBy =
+            wifi && disabled && displayNote ? noteId : undefined;
+          return (
+            <button
+              key={mode}
+              ref={(node) => {
+                buttonsRef.current[mode] = node;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-disabled={disabled ? "true" : undefined}
+              aria-describedby={describedBy}
+              tabIndex={mode === tabbableMode ? 0 : -1}
+              disabled={disabled}
+              data-mode={mode}
+              title={wifi ? wifiTitle : undefined}
+              className={`game-mode-card${selected ? " is-active" : ""}${
+                disabled ? " is-disabled" : ""
+              }`}
+              onClick={() => {
+                if (!disabled && !selected) onChange(mode);
+              }}
+              onKeyDown={handleKeyDown}
+            >
+              <span className="game-mode-radio" aria-hidden="true">
+                {selected && <span className="game-mode-radio-dot" />}
+              </span>
+              <span className="game-mode-copy">
+                <span className="game-mode-name">
+                  {wifi &&
+                    (effectiveWifi === "unavailable" ? (
+                      <WifiOff size={16} aria-hidden="true" />
+                    ) : (
+                      <Wifi size={16} aria-hidden="true" />
+                    ))}
+                  <strong>{MODE_COPY[mode].label}</strong>
+                </span>
+                <span className="game-mode-desc">{description}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
-      <p
-        className="config-note game-mode-note"
-        id={noteId}
-        aria-live="polite"
-      >
-        {statusNote ?? note}
-      </p>
+      {displayNote && (
+        <p
+          className="config-note game-mode-note"
+          id={noteId}
+          aria-live="polite"
+        >
+          {displayNote}
+        </p>
+      )}
     </div>
   );
 }

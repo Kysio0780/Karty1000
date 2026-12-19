@@ -5101,75 +5101,140 @@ body {
   overflow: visible;
   line-height: 1.25;
 }
-/* SPEC 26: wspólny pasek trybów gry (Komputer / Wi-Fi / Lokalnie) —
-   3 równe segmenty 44 px, tokeny motywu, Wi-Fi wyłączone = 40% krycia. */
-.game-mode-menu {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+/* SPEC 27 (Wariant A): blok „Z kim grasz?” — karty radiowe trybów
+   (Komputer / Wi-Fi / Lokalnie) w oknie konfiguracji każdej gry.
+   Kolory wyłącznie z tokenów motywu; Wi-Fi offline = karta wyszarzona. */
+.game-mode-menu-field {
+  gap: 8px;
+}
+.game-mode-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.game-mode-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   width: 100%;
+  min-height: 56px;
+  padding: 10px 12px;
   border: 1px solid var(--border-control);
   border-radius: 10px;
-  overflow: hidden;
   background: var(--bg-panel);
+  color: var(--text-body);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
 }
-.game-mode-segment {
+.game-mode-card.is-active {
+  border-color: var(--accent-green);
+  background: var(--accent-wash);
+  box-shadow: inset 0 0 0 1px var(--accent-green);
+}
+.game-mode-card:not(.is-active):not(:disabled):hover {
+  border-color: var(--accent-border);
+}
+.game-mode-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.game-mode-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.game-mode-radio {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1.5px solid var(--border-control);
+  border-radius: 50%;
+  background: var(--bg-panel);
+}
+.game-mode-card.is-active .game-mode-radio {
+  border-color: var(--accent-green);
+}
+.game-mode-radio-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent-green);
+}
+.game-mode-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
-  height: 44px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-body);
-  font: inherit;
-  font-size: 13px;
+}
+.game-mode-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-strong);
+  font-size: 14px;
   font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    opacity 120ms ease;
+  line-height: 1.25;
 }
-.game-mode-segment + .game-mode-segment {
-  border-left: 1px solid var(--border-control);
+.game-mode-card.is-active .game-mode-name {
+  color: var(--text-strong);
 }
-.game-mode-segment.is-active {
-  background: var(--green);
-  color: var(--on-green);
-}
-.game-mode-segment:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.game-mode-segment:focus-visible {
-  position: relative;
-  z-index: 1;
-  outline: 2px solid var(--focus);
-  outline-offset: -3px;
-  border-radius: 8px;
-}
-.game-mode-segment svg {
+.game-mode-name svg {
   flex: 0 0 auto;
   width: 16px;
   height: 16px;
 }
+.game-mode-desc {
+  color: var(--text-subtle);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.game-mode-card.is-active .game-mode-desc {
+  color: var(--text-body);
+}
 .game-mode-note {
+  margin-top: 0;
+}
+/* SPEC 27: blok „Opcje” i stopka podsumowania w oknie konfiguracji. */
+.config-options-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.config-block-label {
+  margin-bottom: 6px;
+}
+.config-footer {
+  margin-top: 8px;
+}
+.config-summary {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-body);
+}
+.config-summary strong {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.config-start-hint {
   margin-top: 4px;
 }
-@media (max-width: 370px) {
-  .game-mode-segment {
-    gap: 4px;
-    padding: 0 4px;
-    font-size: 12px;
+@media (max-width: 480px) {
+  .game-mode-card {
+    padding: 9px 11px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .game-mode-segment {
+  .game-mode-card {
     transition: none;
   }
 }

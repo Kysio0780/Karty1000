@@ -71,6 +71,64 @@ export interface GameConfig {
 
 export type PlayMode = "komputer" | "salonik" | "hotseat";
 
+/** SPEC 27: tryby realnie dostępne w każdej grze (kolejność kart na liście). */
+export const GAME_PLAY_MODES: Record<GameId, PlayMode[]> = {
+  tysiac: ["komputer", "salonik"],
+  pan: ["komputer", "salonik"],
+  kierki: ["komputer", "salonik"],
+  memory: ["komputer", "salonik", "hotseat"],
+  connect: ["komputer", "salonik", "hotseat"],
+  statki: ["komputer", "salonik"],
+  kolko: ["komputer", "salonik", "hotseat"],
+};
+
+const PLAY_MODE_KEY_PREFIX = "tysiac.playMode.v1.";
+
+/** Osobny klucz preferencji UI (nie część zapisu gry) — jeden na grę. */
+export function playModeStorageKey(id: GameId): string {
+  return `${PLAY_MODE_KEY_PREFIX}${id}`;
+}
+
+function isPlayMode(value: unknown): value is PlayMode {
+  return value === "komputer" || value === "salonik" || value === "hotseat";
+}
+
+/** Brak, uszkodzona wartość albo tryb niedostępny w grze => „komputer”. */
+export function readPreferredPlayMode(id: GameId): PlayMode {
+  try {
+    const raw = localStorage.getItem(playModeStorageKey(id));
+    if (raw) {
+      const value: unknown = JSON.parse(raw);
+      if (isPlayMode(value) && GAME_PLAY_MODES[id].includes(value)) {
+        return value;
+      }
+    }
+  } catch {
+    /* uszkodzony zapis albo brak localStorage */
+  }
+  return "komputer";
+}
+
+export function savePreferredPlayMode(id: GameId, mode: PlayMode): void {
+  try {
+    localStorage.setItem(playModeStorageKey(id), JSON.stringify(mode));
+  } catch {
+    /* brak miejsca albo localStorage zablokowany */
+  }
+}
+
+const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+  easy: "Łatwy",
+  medium: "Średni",
+  hard: "Trudny",
+  master: "Mistrz",
+  random: "Losowy",
+};
+
+function aiLevelLabel(level: Difficulty): string {
+  return DIFFICULTY_LABELS[level] ?? String(level);
+}
+
 /** Strona startowa: wybór gry z listy. Brak przycisków Kontynuuj/Nowa gra.
  * Renderuje się przy pierwszym uruchomieniu i po opuszczeniu stołu.
  */
@@ -425,7 +483,14 @@ export default function StartPage({
   useEffect(() => {
     if (!pendingGame) return;
     setExpandedGameId(pendingGame);
-    setConfigDraft(defaultConfig(pendingGame, playerName, difficulty));
+    const mode: PlayMode = lobbyHost
+      ? "salonik"
+      : readPreferredPlayMode(pendingGame);
+    setConfigMode(mode);
+    const base = defaultConfig(pendingGame, playerName, difficulty);
+    setConfigDraft(
+      applyModeToDraft(pendingGame, mode, base, playerName, difficulty),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingGame, playerName, difficulty, lobbyHost]);
 
@@ -445,26 +510,32 @@ export default function StartPage({
     if (prevLobbyHostRef.current === lobbyHost) return;
     prevLobbyHostRef.current = lobbyHost;
     if (expandedGameId) {
-      setConfigDraft(defaultConfig(expandedGameId, playerName, difficulty));
+      const mode: PlayMode = lobbyHost
+        ? "salonik"
+        : readPreferredPlayMode(expandedGameId);
+      setConfigMode(mode);
+      const base = defaultConfig(expandedGameId, playerName, difficulty);
+      setConfigDraft(
+        applyModeToDraft(expandedGameId, mode, base, playerName, difficulty),
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lobbyHost]);
 
-  // SPEC 24: gospodarz, który w konfiguracji Kółka i Krzyżyka wybrał „Salonik"
-  // i dopiero tam utworzył stół (panel Online), od razu przekazuje grę do
-  // saloniku — goście dostają miejsca, a skład uzupełnia się automatycznie.
+  // SPEC 24/27: gospodarz, który w konfiguracji gry utworzył salonik (panel
+  // Online na karcie Wi-Fi), od razu przekazuje grę do saloniku — goście
+  // dostają miejsca, a skład uzupełnia się automatycznie.
   useEffect(() => {
-    if (expandedGameId !== "kolko" || !configDraft) return;
-    if (!lobbyHost || configMode !== "salonik") return;
-    if (lobbySnapshot?.gameConfig?.gameId === "kolko") return;
-    syncLobbyConfig("kolko", configDraft);
+    if (!expandedGameId || !configDraft) return;
+    if (!lobbyHost) return;
+    if (lobbySnapshot?.gameConfig?.gameId === expandedGameId) return;
+    syncLobbyConfig(expandedGameId, configDraft);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     lobbyHost,
     expandedGameId,
     lobbySnapshot?.gameConfig?.gameId,
     configDraft,
-    configMode,
   ]);
 
   useEffect(() => {
@@ -472,6 +543,59 @@ export default function StartPage({
       const grid = document.getElementById("start-games");
       grid?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }, [notice]);
+
+    /** SPEC 27: przelicza szkic konfiguracji na wybrany tryb. Zachowuje
+        opcje gry (seria, wariant floty) i poziomy AI; liczba miejsc Memory
+        przycina się do zakresu trybu (Komputer 1–4, Lokalnie 2–4). */
+    function applyModeToDraft(
+      id: GameId,
+      mode: PlayMode,
+      current: GameConfig,
+      name: string,
+      level: Difficulty,
+    ): GameConfig {
+      const baseDiff = current.seats[0]?.difficulty ?? level;
+      const allowed = GAME_PLAY_MODES[id].includes(mode);
+      if (!allowed) return { ...current, playMode: "komputer" };
+      if (mode === "hotseat") {
+        const count =
+          id === "memory" ? Math.min(4, Math.max(2, current.playerCount)) : 2;
+        const seats: GameSeatConfig[] = Array.from(
+          { length: count },
+          (_, index) => ({
+            name: `Gracz ${index + 1}`,
+            mode: "human" as const,
+            difficulty: current.seats[index]?.difficulty ?? baseDiff,
+          }),
+        );
+        return { ...current, playerCount: count, seats, playMode: "hotseat" };
+      }
+      // Komputer i Wi-Fi: miejsce 1 należy do gracza, pozostałe to AI
+      // (w saloniku prawdziwych gości podstawia skład gospodarza).
+      const humanName =
+        current.seats[0]?.name?.trim() || name?.trim() || "Gracz";
+      const fixedCount =
+        id === "kierki" ? 4 : id === "tysiac" ? 3 : id === "memory" || id === "pan" ? null : 2;
+      const minCount = id === "pan" ? 2 : id === "memory" ? 1 : fixedCount ?? 2;
+      const maxCount = id === "pan" || id === "memory" ? 4 : fixedCount ?? 2;
+      const count =
+        fixedCount ?? Math.min(maxCount, Math.max(minCount, current.playerCount));
+      const seats: GameSeatConfig[] = [
+        { name: humanName, mode: "human", difficulty: baseDiff },
+      ];
+      while (seats.length < count) {
+        const previous = current.seats[seats.length];
+        seats.push({
+          name:
+            previous?.name?.startsWith("AI")
+              ? previous.name
+              : `AI ${seats.length + 1}`,
+          mode: "ai",
+          difficulty: previous?.difficulty ?? baseDiff,
+        });
+      }
+      return { ...current, playerCount: count, seats, playMode: mode };
+    }
 
     function defaultConfig(
         id: GameId,
@@ -550,8 +674,12 @@ export default function StartPage({
       function openConfig(id: GameId) {
         onConfigureGame(id);
         setExpandedGameId(id);
-        setConfigMode("komputer");
-        const draft = defaultConfig(id, playerName, difficulty);
+        const mode: PlayMode = lobbyHost
+          ? "salonik"
+          : readPreferredPlayMode(id);
+        setConfigMode(mode);
+        const base = defaultConfig(id, playerName, difficulty);
+        const draft = applyModeToDraft(id, mode, base, playerName, difficulty);
         setConfigDraft(draft);
         syncLobbyConfig(id, draft);
       }
@@ -601,99 +729,44 @@ export default function StartPage({
     if (lobbyHost && expandedGameId) syncLobbyConfig(expandedGameId, next);
   }
 
-  /** SPEC 25: zmiana trybu gry — Hot Seat ustawia wszystkich graczy ludźmi
-      (Memory 2–4, Connect/Kółko 2), Komputer przywraca miejsca AI. */
-  function setGameMode(mode: PlayMode) {
+  /** SPEC 25/27: zmiana trybu gry — Hot Seat ustawia wszystkich graczy ludźmi
+      (Memory 2–4, Connect/Kółko 2), Komputer i Wi-Fi przywracają miejsca AI.
+      Wybór trybu zapisujemy w osobnej preferencji UI (chyba że to powrót
+      wymuszony brakiem sieci — wtedy nie nadpisujemy zapamiętanego trybu). */
+  function setGameMode(mode: PlayMode, persist = true) {
     if (!configDraft || !expandedGameId) return;
     const id = expandedGameId;
+    if (!GAME_PLAY_MODES[id].includes(mode)) return;
+    if (mode === "salonik" && !lobbyHost && wifiState !== "available") return;
     setConfigMode(mode);
-    if (id !== "connect" && id !== "memory" && id !== "kolko") return;
-    const current = configDraft;
-    const baseDiff = current.seats[0]?.difficulty ?? difficulty;
-    const baseName =
-      current.seats[0]?.name?.trim() || playerName || "Gracz";
-    if (mode === "hotseat") {
-      const count =
-        id === "memory"
-          ? Math.min(4, Math.max(2, current.playerCount))
-          : 2;
-      // Hot Seat: wszyscy przy stole to ludzie — czytelne imiona Gracz 1..N.
-      const seats: GameSeatConfig[] = Array.from({ length: count }, (_, index) => ({
-        name: `Gracz ${index + 1}`,
-        mode: "human",
-        difficulty: baseDiff,
-      }));
-      setConfigDraft({
-        ...current,
-        playerCount: count,
-        seats,
-        playMode: "hotseat",
-      });
-      return;
-    }
-    if (mode === "komputer") {
-      const count =
-        id === "memory"
-          ? Math.min(4, Math.max(1, current.playerCount))
-          : 2;
-      const seats: GameSeatConfig[] = [
-        { name: baseName, mode: "human", difficulty: baseDiff },
-      ];
-      while (seats.length < count) {
-        seats.push({
-          name: `AI ${seats.length + 1}`,
-          mode: "ai",
-          difficulty: baseDiff,
-        });
-      }
-      setConfigDraft({
-        ...current,
-        playerCount: count,
-        seats,
-        playMode: "komputer",
-      });
-      return;
-    }
-    setConfigDraft({ ...current, playMode: "salonik" });
+    if (persist) savePreferredPlayMode(id, mode);
+    setConfigDraft((current) =>
+      current
+        ? applyModeToDraft(id, mode, current, playerName, difficulty)
+        : current,
+    );
   }
 
   const activeGame = expandedGameId ? getGame(expandedGameId) : null;
     const config = configDraft;
-    const supportsModes =
-      activeGame?.id === "connect" ||
-      activeGame?.id === "memory" ||
-      activeGame?.id === "kolko";
+    const availableModes: PlayMode[] = activeGame
+      ? GAME_PLAY_MODES[activeGame.id]
+      : ["komputer"];
     const effectiveMode: PlayMode = lobbyHost
       ? "salonik"
-      : supportsModes
+      : availableModes.includes(configMode)
         ? configMode
         : "komputer";
-    const modeNote = !activeGame
-      ? ""
-      : effectiveMode === "salonik"
-        ? lobbyHost
-          ? `Wi-Fi: gospodarz wybiera skład — goście zajmują miejsca 1–${Math.max(1, (config?.playerCount ?? 2) - 1)}, brakujące miejsca zajmuje AI.`
-          : "Wi-Fi: utwórz salonik jako gospodarz albo dołącz do saloniku kodem. Goście zajmują miejsca przy stole, brakujące miejsca zajmuje AI."
-        : effectiveMode === "hotseat"
-          ? activeGame.id === "kolko"
-            ? "Lokalnie (Hot Seat): 2 graczy na zmianę na tym urządzeniu, bez AI. Runda 1 — Gracz 1 jako X, potem znaki i zaczynający się zamieniają."
-            : activeGame.id === "connect"
-              ? "Lokalnie (Hot Seat): 2 graczy na zmianę na tym urządzeniu, bez AI. Gracz 1 gra żółtymi, Gracz 2 czerwonymi."
-              : `Lokalnie (Hot Seat): ${config?.playerCount ?? 2} graczy na zmianę na tym urządzeniu, bez AI. Wszyscy widzą tę samą planszę.`
-          : activeGame.id === "kolko"
-            ? "Komputer: grasz jako X na jednym urządzeniu przeciwko AI. Drugą osobę zaprosisz w trybie Wi-Fi."
-            : activeGame.id === "connect"
-              ? "Komputer: grasz żółtymi przeciwko AI z wybranym poziomem. Drugą osobę zaprosisz w trybie Wi-Fi."
-              : "Komputer: grasz przeciwko AI (albo solo na jednym miejscu). Więcej osób zaprosisz w trybie Wi-Fi.";
 
-    // SPEC 26: wybrane Wi-Fi, ale sieć zniknęła przed utworzeniem saloniku —
-    // wracamy do Komputera (bez utraty liczby miejsc i poziomu AI).
+    // SPEC 26/27: wybrane Wi-Fi, ale sieć zniknęła przed utworzeniem saloniku —
+    // wracamy do Komputera (bez utraty liczby miejsc i poziomu AI) i bez
+    // nadpisywania zapamiętanego trybu.
     useEffect(() => {
-      if (!supportsModes || configMode !== "salonik" || lobbySnapshot) return;
+      if (effectiveMode !== "salonik" || lobbySnapshot) return;
       if (wifiState !== "unavailable") return;
-      setGameMode("komputer");
+      setGameMode("komputer", false);
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [supportsModes, configMode, lobbySnapshot, wifiState]);
+    }, [effectiveMode, lobbySnapshot, wifiState]);
 
     // Skład gry w saloniku: kto z gości siedzi na miejscach 2..N.
     const lobbyGuests = (lobbySnapshot?.players ?? []).filter(
@@ -723,6 +796,7 @@ export default function StartPage({
     }, [activeGame, config]);
   const canStart =
     !!config &&
+    !(effectiveMode === "salonik" && !lobbyHost) &&
     config.seats.length === config.playerCount &&
     config.seats.every(
       (seat) =>
@@ -734,6 +808,79 @@ export default function StartPage({
     (activeGame?.id !== "connect" || config.playerCount === 2) &&
     (activeGame?.id !== "statki" || config.playerCount === 2) &&
     (activeGame?.id !== "kolko" || config.playerCount === 2);
+
+  // SPEC 27: widoczność bloków „Opcje” zależy tylko od gry i wybranego trybu.
+  const countChoices: number[] | null = !activeGame
+    ? null
+    : activeGame.id === "memory"
+      ? effectiveMode === "hotseat"
+        ? [2, 3, 4]
+        : [1, 2, 3, 4]
+      : activeGame.id === "pan"
+        ? [2, 3, 4]
+        : null;
+  const showGenericSeats =
+    !!activeGame &&
+    effectiveMode !== "hotseat" &&
+    !(activeGame.id === "kolko" && effectiveMode === "komputer");
+  const showKolkoAiSeat =
+    activeGame?.id === "kolko" && effectiveMode === "komputer";
+  const showSeries = activeGame?.id === "kolko";
+  const showFleet = activeGame?.id === "statki";
+  const showOnlinePanel = effectiveMode === "salonik" && !lobbyHost;
+  const showLobbyLineup = lobbyHost && !!config && config.playerCount > 1;
+  const showMemorySoloNote =
+    activeGame?.id === "memory" &&
+    config?.playerCount === 1 &&
+    effectiveMode === "komputer";
+  const showOptions =
+    !!activeGame &&
+    (!!countChoices ||
+      showGenericSeats ||
+      showKolkoAiSeat ||
+      showSeries ||
+      showFleet ||
+      showOnlinePanel ||
+      showLobbyLineup ||
+      showMemorySoloNote);
+
+  const zagrajaList: string[] = [];
+  if (config && activeGame) {
+    const seats = config.seats;
+    const seatsCount = config.playerCount;
+    const gameId = activeGame.id;
+    const aiLabel = (seatIndex: number) => {
+      const raw = seats[seatIndex]?.difficulty ?? difficulty;
+      const level =
+        gameId === "kolko" ? normalizeKolkoDifficulty(raw) : raw;
+      return `AI (${aiLevelLabel(level)})`;
+    };
+    if (effectiveMode === "komputer") {
+      if (gameId === "memory" && seatsCount === 1) {
+        zagrajaList.push("Ty (solo)");
+      } else {
+        zagrajaList.push("Ty");
+        for (let index = 1; index < seatsCount; index += 1) {
+          zagrajaList.push(aiLabel(index));
+        }
+      }
+    } else if (effectiveMode === "hotseat") {
+      for (const seat of seats) zagrajaList.push(seat.name.trim() || "Gracz");
+    } else if (lobbyHost) {
+      zagrajaList.push("Ty");
+      for (let index = 1; index < seatsCount; index += 1) {
+        const guest = lobbySnapshot?.players.find(
+          (player) => player.role === "guest" && player.seat === index,
+        );
+        zagrajaList.push(guest ? `${guest.name} (gość)` : aiLabel(index));
+      }
+    }
+  }
+  const zagraja = !config
+    ? ""
+    : effectiveMode === "salonik" && !lobbyHost
+      ? "Ty + goście z saloniku (wolne miejsca zajmie AI)"
+      : zagrajaList.join(" + ");
 
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;
@@ -1165,476 +1312,477 @@ export default function StartPage({
                                     <h2>{activeGame.name}</h2>
                                   </div>
                                   <button
-                                                                      type="button"
-                                                                      className="icon-button"
-                                                                      aria-label="Zamknij konfigurację"
-                                                                      onClick={closeConfig}
-                                                                    >
-                                                                      <X size={18} />
-                                                                    </button>
-                                </div>
-
-                                {activeGame.id !== "kolko" &&
-                                  !(
-                                    activeGame.id === "connect" &&
-                                    effectiveMode !== "salonik"
-                                  ) && (
-                                <div className="config-field">
-                                  <span className="config-label">Liczba graczy</span>
-                                  <div className="config-options">
-                                    {(activeGame.id === "memory"
-                                      ? effectiveMode === "hotseat"
-                                        ? [2, 3, 4]
-                                        : [1, 2, 3, 4]
-                                      : activeGame.id === "pan"
-                                        ? [2, 3, 4]
-                                        : activeGame.id === "kierki"
-                                          ? [4]
-                                          : activeGame.id === "connect"
-                                            ? [2]
-                                            : activeGame.id === "statki"
-                                              ? [2]
-                                              : [3]
-                                    ).map((count) => (
-                                      <button
-                                        key={count}
-                                        type="button"
-                                        className={`config-option ${config.playerCount === count ? "is-active" : ""}`}
-                                        onClick={() => setPlayerCount(count)}
-                                        disabled={
-                                          (activeGame.id === "tysiac" && count !== 3) ||
-                                          (activeGame.id === "kierki" && count !== 4) ||
-                                          (activeGame.id === "connect" && count !== 2)
-                                          ||
-                                          (activeGame.id === "statki" && count !== 2)
-                                        }
-                                      >
-                                        {count}
-                                      </button>
-                                    ))}
-                                  </div>
-                                  {lobbyHost ? (
-                                    <p className="config-note">
-                                      W saloniku wybierasz liczbę miejsc w grze
-                                      ({config.playerCount}). Zasiądą na nich
-                                      wybrane osoby z saloniku
-                                      ({lobbySnapshot?.players.length ?? 1} os.),
-                                      a brakujące miejsca uzupełnia AI.
-                                    </p>
-                                  ) : activeGame.id === "tysiac" ? (
-                                    <p className="config-note">Tysiąc gra się na 3 osoby.</p>
-                                  ) : activeGame.id === "kierki" ? (
-                                    <p className="config-note">
-                                      Kierki gra się zawsze na 4 osoby.
-                                    </p>
-                                  ) : activeGame.id === "connect" ? (
-                                    <p className="config-note">
-                                      Connect gra się na 2 osoby.
-                                    </p>
-                                  ) : activeGame.id === "statki" ? (
-                                    <p className="config-note">
-                                      Statki gra się na 2 osoby.
-                                    </p>
-                                  ) : activeGame.id === "memory" ? (
-                                    <p className="config-note">
-                                      {effectiveMode === "hotseat"
-                                        ? "Memory (Hot Seat): od 2 do 4 graczy na jednym urządzeniu, bez AI."
-                                        : "Memory: od 1 do 4 osób. Solo to jeden gracz bez przeciwników."}
-                                    </p>
-                                  ) : null}
-                                </div>
-                                )}
-
-                                {activeGame.id === "kolko" && (
-                                  <>
-                                    <div className="config-field">
-                                      <span className="config-label">
-                                        Seria do wygranych
-                                      </span>
-                                      <div
-                                        className="config-options"
-                                        role="group"
-                                        aria-label="Seria do wygranych"
-                                      >
-                                        {KOLKO_TARGETS.map((target) => {
-                                          const active =
-                                            (config.targetWins ??
-                                              KOLKO_DEFAULT_TARGET) === target;
-                                          return (
-                                            <button
-                                              key={target}
-                                              type="button"
-                                              className={`config-option ${active ? "is-active" : ""}`}
-                                              aria-pressed={active}
-                                              onClick={() => {
-                                                const next = {
-                                                  ...config,
-                                                  targetWins: target,
-                                                };
-                                                setConfigDraft(next);
-                                                if (lobbyHost && expandedGameId) {
-                                                  syncLobbyConfig(
-                                                    expandedGameId,
-                                                    next,
-                                                  );
-                                                }
-                                              }}
-                                            >
-                                              {target}
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
-                                      <p className="config-note">
-                                        Kolejna runda: zaczynający i znaki się
-                                        zamieniają. Remis nie daje punktu.
-                                      </p>
-                                    </div>
-                                  </>
-                                )}
-
-                                {supportsModes && (
-                                  <>
-                                    <GameModeMenu
-                                      value={effectiveMode}
-                                      onChange={setGameMode}
-                                      wifiState={wifiState}
-                                      hostLocked={lobbyHost}
-                                      note={modeNote}
-                                    />
-                                    {effectiveMode === "hotseat" && (
-                                      <p className="config-note">
-                                        Gracze:{" "}
-                                        {config.seats
-                                          .map((seat) => seat.name)
-                                          .join(" · ")}
-                                        . Ruchy wykonujecie naprzemiennie na
-                                        jednym urządzeniu.
-                                      </p>
-                                    )}
-                                  </>
-                                )}
-
-                                {supportsModes &&
-                                  effectiveMode === "salonik" &&
-                                  !lobbyHost && (
-                                    <OnlinePanel
-                                      snapshot={lobbySnapshot}
-                                      playerName={playerName}
-                                      wifiEntry={wifiEntry}
-                                      pendingJoins={multi?.pendingJoins ?? []}
-                                      onConnect={onConnect}
-                                      onOpenManual={onOpenManual}
-                                      onResolveJoin={(guestId, admit) =>
-                                        multi?.onResolveJoin(guestId, admit)
-                                      }
-                                      onSendChat={(text) =>
-                                        multi?.onSendChat(text)
-                                      }
-                                      onLeave={() => multi?.onLeave()}
-                                    />
-                                  )}
-
-                                {activeGame.id === "statki" && (
-                                  <div className="config-field">
-                                    <span className="config-label">Wariant floty</span>
-                                    <select
-                                      className="config-difficulty"
-                                      value={config.fleetVariant ?? "classic"}
-                                      onChange={(event) =>
-                                        setConfigDraft((current) =>
-                                          current
-                                            ? {
-                                                ...current,
-                                                fleetVariant: event.target
-                                                  .value as StatkiFleetVariant,
-                                              }
-                                            : current,
-                                        )
-                                      }
-                                      aria-label="Wariant floty Statków"
-                                    >
-                                      {STATKI_FLEET_VARIANTS.map((variant) => (
-                                        <option
-                                          key={variant.id}
-                                          value={variant.id}
-                                        >
-                                          {variant.name} — {variant.hint}
-                                        </option>
-                                      ))}
-                                    </select>
-                                    <p className="config-note">
-                                      Domyślnie klasyczna: 5 statków 5/4/3/3/2
-                                      (17 pól). Kształty: 10 statków 4/3/3/2/2/2/1/1/1/1
-                                      (20 pól), każdy zbudowany z pól stykających się
-                                      bokami.
-                                    </p>
-                                  </div>
-                                )}
-
-                                {!(
-                                  (activeGame.id === "kolko" &&
-                                    effectiveMode !== "salonik") ||
-                                  (activeGame.id !== "kolko" &&
-                                    effectiveMode === "hotseat")
-                                ) && (
-                                <div className="config-seats">
-                                  {config.seats.map((seat, index) => {
-                                    const seatGuest =
-                                      lobbyHost && index > 0
-                                        ? lobbySnapshot?.players.find(
-                                            (player) =>
-                                              player.role === "guest" &&
-                                              player.seat === index,
-                                          )
-                                        : undefined;
-                                    const humanSeat =
-                                      index === 0 ||
-                                      (lobbyHost && !!seatGuest);
-                                    return (
-                                      <div className="config-seat" key={index}>
-                                        <span className="config-seat-index">
-                                          {String(index + 1).padStart(2, "0")}
-                                        </span>
-                                        <label className="config-seat-name">
-                                          <span className="sr-only">
-                                            Miejsce {index + 1}
-                                            {seatGuest
-                                              ? `: ${seatGuest.name} (gość)`
-                                              : lobbyHost && index > 0
-                                                ? `: AI ${index + 1}`
-                                                : ""}
-                                          </span>
-                                          <input
-                                            type="text"
-                                            value={
-                                              seatGuest
-                                                ? `${seatGuest.name} (gość)`
-                                                : seat.name
-                                            }
-                                            maxLength={24}
-                                            disabled={index > 0}
-                                            readOnly={index > 0}
-                                            onChange={(event) =>
-                                              updateSeat(index, {
-                                                name: event.target.value,
-                                              })
-                                            }
-                                          />
-                                        </label>
-                                        <div
-                                          className="config-seat-modes"
-                                          role="group"
-                                          aria-label={`Miejsce ${index + 1}: człowiek lub AI`}
-                                        >
-                                          <button
-                                            type="button"
-                                            className={`config-mode ${humanSeat ? "is-active" : ""}`}
-                                            onClick={() =>
-                                              updateSeat(index, { mode: "human" })
-                                            }
-                                            disabled={index > 0 || lobbyHost}
-                                          >
-                                            Człowiek
-                                          </button>
-                                          <button
-                                            type="button"
-                                            className={`config-mode ${!humanSeat ? "is-active" : ""}`}
-                                            onClick={() =>
-                                              updateSeat(index, { mode: "ai" })
-                                            }
-                                            disabled={index === 0 || lobbyHost}
-                                          >
-                                            AI
-                                          </button>
-                                        </div>
-                                        {!humanSeat && (
-                                          <select
-                                            className="config-difficulty"
-                                            value={seat.difficulty}
-                                            onChange={(event) =>
-                                              updateSeat(index, {
-                                                difficulty: event.target.value as Difficulty,
-                                              })
-                                            }
-                                            aria-label={`Poziom AI miejsca ${index + 1}`}
-                                          >
-                                            <option value="easy">Łatwy</option>
-                                            <option value="medium">Średni</option>
-                                            {activeGame.id !== "kolko" && (
-                                              <option value="hard">Trudny</option>
-                                            )}
-                                            <option value="master">Mistrz</option>
-                                          </select>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                                )}
-
-                                {activeGame.id === "kolko" && effectiveMode === "komputer" && (
-                                  <div className="config-seats">
-                                    <div className="config-seat">
-                                      <span className="config-seat-index">02</span>
-                                      <span className="config-seat-name kolko-seat-name">
-                                        <strong>Przeciwnik</strong>
-                                        <small>{config.seats[1]?.name || "AI 2"}</small>
-                                      </span>
-                                      <div
-                                        className="config-seat-modes"
-                                        role="group"
-                                        aria-label="Miejsce 2: człowiek lub AI"
-                                      >
-                                        <button
-                                          type="button"
-                                          className="config-mode"
-                                          disabled
-                                        >
-                                          Człowiek
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className="config-mode is-active"
-                                          disabled
-                                        >
-                                          AI
-                                        </button>
-                                      </div>
-                                      <select
-                                        className="config-difficulty"
-                                        value={normalizeKolkoDifficulty(
-                                          config.seats[1]?.difficulty ?? difficulty,
-                                        )}
-                                        onChange={(event) =>
-                                          updateSeat(1, {
-                                            mode: "ai",
-                                            difficulty: event.target.value as Difficulty,
-                                          })
-                                        }
-                                        aria-label="Poziom AI przeciwnika"
-                                      >
-                                        <option value="easy">Łatwy</option>
-                                        <option value="medium">Średni</option>
-                                        <option value="master">Mistrz</option>
-                                      </select>
-                                    </div>
-                                  </div>
-                                )}
-
-                                {lobbyHost && config.playerCount > 1 && (
-                                  <div
-                                    className="config-lineup"
-                                    role="group"
-                                    aria-label="Wybierz skład gry"
+                                    type="button"
+                                    className="icon-button"
+                                    aria-label="Zamknij konfigurację"
+                                    onClick={closeConfig}
                                   >
-                                    <span className="config-label">
-                                      Wybierz skład gry — kto z gości zagra
-                                      (miejsca 2–{Math.max(1, lobbyGuestSlots + 1)})
+                                    <X size={18} />
+                                  </button>
+                                </div>
+
+                                <GameModeMenu
+                                  value={effectiveMode}
+                                  modes={availableModes}
+                                  onChange={setGameMode}
+                                  wifiState={wifiState}
+                                  hostLocked={lobbyHost}
+                                  komputerDescription={
+                                    activeGame.id === "memory" &&
+                                    config.playerCount === 1 &&
+                                    effectiveMode === "komputer"
+                                      ? "Grasz sam przeciw AI. Solo: grasz sam, bez AI."
+                                      : undefined
+                                  }
+                                  note={
+                                    lobbyHost
+                                      ? "Jesteś gospodarzem saloniku — tryb Wi-Fi jest wymagany, pozostałe karty są zablokowane."
+                                      : undefined
+                                  }
+                                />
+
+                                {showOptions && (
+                                  <section
+                                    className="config-options-block"
+                                    aria-label="Opcje"
+                                  >
+                                    <span className="config-label config-block-label">
+                                      Opcje
                                     </span>
-                                    {lobbyGuests.length === 0 ? (
-                                      <p className="config-note">
-                                        Brak gości w saloniku — brakujące miejsca
-                                        zajmie AI.
-                                      </p>
-                                    ) : (
-                                      <ul className="config-lineup-list">
-                                        {lobbyGuests.map((guest) => {
-                                          const checked = guest.seat >= 1;
-                                          const full =
-                                            !checked &&
-                                            lobbySeatedGuests.length >=
-                                              lobbyGuestSlots;
-                                          return (
-                                            <li key={guest.id}>
+
+                                    {countChoices && (
+                                      <div className="config-field">
+                                        <span className="config-label">
+                                          Liczba graczy
+                                        </span>
+                                        <div
+                                          className="config-options"
+                                          role="group"
+                                          aria-label="Liczba graczy"
+                                        >
+                                          {countChoices.map((count) => {
+                                            const active =
+                                              config.playerCount === count;
+                                            return (
                                               <button
+                                                key={count}
                                                 type="button"
-                                                role="checkbox"
-                                                aria-checked={checked}
-                                                className={`config-lineup-row ${checked ? "is-checked" : ""}`}
-                                                disabled={full || !guest.connected}
+                                                className={`config-option ${active ? "is-active" : ""}`}
+                                                aria-pressed={active}
                                                 onClick={() =>
-                                                  toggleLobbyGuest(guest.id)
+                                                  setPlayerCount(count)
                                                 }
                                               >
-                                                <span
-                                                  className="config-lineup-check"
-                                                  aria-hidden="true"
-                                                >
-                                                  {checked ? "✓" : ""}
-                                                </span>
-                                                <strong>{guest.name}</strong>
-                                                <small>
-                                                  {checked
-                                                    ? `(gość) Miejsce ${guest.seat + 1} — gra`
-                                                    : "(gość) W saloniku (obserwator)"}
-                                                </small>
+                                                {count}
                                               </button>
-                                            </li>
+                                            );
+                                          })}
+                                        </div>
+                                        {activeGame.id === "memory" &&
+                                          effectiveMode === "hotseat" && (
+                                            <p className="config-note">
+                                              Memory (Lokalnie): od 2 do 4
+                                              graczy na jednym urządzeniu, bez
+                                              AI.
+                                            </p>
+                                          )}
+                                      </div>
+                                    )}
+
+                                    {showOnlinePanel && (
+                                      <OnlinePanel
+                                        snapshot={lobbySnapshot}
+                                        playerName={playerName}
+                                        wifiEntry={wifiEntry}
+                                        pendingJoins={
+                                          multi?.pendingJoins ?? []
+                                        }
+                                        onConnect={onConnect}
+                                        onResolveJoin={(guestId, admit) =>
+                                          multi?.onResolveJoin(guestId, admit)
+                                        }
+                                        onSendChat={(text) =>
+                                          multi?.onSendChat(text)
+                                        }
+                                        onLeave={() => multi?.onLeave()}
+                                      />
+                                    )}
+
+                                    {showKolkoAiSeat && (
+                                      <div className="config-seats">
+                                        <div className="config-seat">
+                                          <span className="config-seat-index">
+                                            02
+                                          </span>
+                                          <span className="config-seat-name kolko-seat-name">
+                                            <strong>Przeciwnik</strong>
+                                            <small>
+                                              {config.seats[1]?.name ||
+                                                "AI 2"}
+                                            </small>
+                                          </span>
+                                          <div
+                                            className="config-seat-modes"
+                                            role="group"
+                                            aria-label="Miejsce 2: człowiek lub AI"
+                                          >
+                                            <button
+                                              type="button"
+                                              className="config-mode"
+                                              disabled
+                                            >
+                                              Człowiek
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className="config-mode is-active"
+                                              disabled
+                                            >
+                                              AI
+                                            </button>
+                                          </div>
+                                          <select
+                                            className="config-difficulty"
+                                            value={normalizeKolkoDifficulty(
+                                              config.seats[1]?.difficulty ??
+                                                difficulty,
+                                            )}
+                                            onChange={(event) =>
+                                              updateSeat(1, {
+                                                mode: "ai",
+                                                difficulty: event.target
+                                                  .value as Difficulty,
+                                              })
+                                            }
+                                            aria-label="Poziom AI przeciwnika"
+                                          >
+                                            <option value="easy">
+                                              Łatwy
+                                            </option>
+                                            <option value="medium">
+                                              Średni
+                                            </option>
+                                            <option value="master">
+                                              Mistrz
+                                            </option>
+                                          </select>
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {showGenericSeats && (
+                                      <div className="config-seats">
+                                        {config.seats.map((seat, index) => {
+                                          const seatGuest =
+                                            lobbyHost && index > 0
+                                              ? lobbySnapshot?.players.find(
+                                                  (player) =>
+                                                    player.role === "guest" &&
+                                                    player.seat === index,
+                                                )
+                                              : undefined;
+                                          const humanSeat =
+                                            index === 0 ||
+                                            (lobbyHost && !!seatGuest);
+                                          return (
+                                            <div
+                                              className="config-seat"
+                                              key={index}
+                                            >
+                                              <span className="config-seat-index">
+                                                {String(index + 1).padStart(
+                                                  2,
+                                                  "0",
+                                                )}
+                                              </span>
+                                              <label className="config-seat-name">
+                                                <span className="sr-only">
+                                                  Miejsce {index + 1}
+                                                  {seatGuest
+                                                    ? `: ${seatGuest.name} (gość)`
+                                                    : lobbyHost && index > 0
+                                                      ? `: AI ${index + 1}`
+                                                      : ""}
+                                                </span>
+                                                <input
+                                                  type="text"
+                                                  value={
+                                                    seatGuest
+                                                      ? `${seatGuest.name} (gość)`
+                                                      : seat.name
+                                                  }
+                                                  maxLength={24}
+                                                  disabled={index > 0}
+                                                  readOnly={index > 0}
+                                                  onChange={(event) =>
+                                                    updateSeat(index, {
+                                                      name: event.target.value,
+                                                    })
+                                                  }
+                                                />
+                                              </label>
+                                              <div
+                                                className="config-seat-modes"
+                                                role="group"
+                                                aria-label={`Miejsce ${index + 1}: człowiek lub AI`}
+                                              >
+                                                <button
+                                                  type="button"
+                                                  className={`config-mode ${humanSeat ? "is-active" : ""}`}
+                                                  onClick={() =>
+                                                    updateSeat(index, {
+                                                      mode: "human",
+                                                    })
+                                                  }
+                                                  disabled={
+                                                    index > 0 || lobbyHost
+                                                  }
+                                                >
+                                                  Człowiek
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  className={`config-mode ${!humanSeat ? "is-active" : ""}`}
+                                                  onClick={() =>
+                                                    updateSeat(index, {
+                                                      mode: "ai",
+                                                    })
+                                                  }
+                                                  disabled={
+                                                    index === 0 || lobbyHost
+                                                  }
+                                                >
+                                                  AI
+                                                </button>
+                                              </div>
+                                              {!humanSeat && (
+                                                <select
+                                                  className="config-difficulty"
+                                                  value={seat.difficulty}
+                                                  onChange={(event) =>
+                                                    updateSeat(index, {
+                                                      difficulty: event.target
+                                                        .value as Difficulty,
+                                                    })
+                                                  }
+                                                  aria-label={`Poziom AI miejsca ${index + 1}`}
+                                                >
+                                                  <option value="easy">
+                                                    Łatwy
+                                                  </option>
+                                                  <option value="medium">
+                                                    Średni
+                                                  </option>
+                                                  {activeGame.id !== "kolko" && (
+                                                    <option value="hard">
+                                                      Trudny
+                                                    </option>
+                                                  )}
+                                                  <option value="master">
+                                                    Mistrz
+                                                  </option>
+                                                </select>
+                                              )}
+                                            </div>
                                           );
                                         })}
-                                      </ul>
+                                      </div>
                                     )}
-                                    <p className="config-note">
-                                      Niewybrani goście zostają w saloniku jako
-                                      obserwatorzy i zagrają w kolejnej rundzie.
-                                    </p>
-                                  </div>
+
+                                    {showSeries && (
+                                      <div className="config-field">
+                                        <span className="config-label">
+                                          Seria do wygranych
+                                        </span>
+                                        <div
+                                          className="config-options"
+                                          role="group"
+                                          aria-label="Seria do wygranych"
+                                        >
+                                          {KOLKO_TARGETS.map((target) => {
+                                            const active =
+                                              (config.targetWins ??
+                                                KOLKO_DEFAULT_TARGET) ===
+                                              target;
+                                            return (
+                                              <button
+                                                key={target}
+                                                type="button"
+                                                className={`config-option ${active ? "is-active" : ""}`}
+                                                aria-pressed={active}
+                                                onClick={() => {
+                                                  const next = {
+                                                    ...config,
+                                                    targetWins: target,
+                                                  };
+                                                  setConfigDraft(next);
+                                                  if (
+                                                    lobbyHost &&
+                                                    expandedGameId
+                                                  ) {
+                                                    syncLobbyConfig(
+                                                      expandedGameId,
+                                                      next,
+                                                    );
+                                                  }
+                                                }}
+                                              >
+                                                {target}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                        <p className="config-note">
+                                          Kolejna runda: zaczynający i znaki
+                                          się zamieniają. Remis nie daje punktu.
+                                        </p>
+                                      </div>
+                                    )}
+
+                                    {showFleet && (
+                                      <div className="config-field">
+                                        <span className="config-label">
+                                          Wariant floty
+                                        </span>
+                                        <select
+                                          className="config-difficulty"
+                                          value={
+                                            config.fleetVariant ?? "classic"
+                                          }
+                                          onChange={(event) =>
+                                            setConfigDraft((current) =>
+                                              current
+                                                ? {
+                                                    ...current,
+                                                    fleetVariant: event.target
+                                                      .value as StatkiFleetVariant,
+                                                  }
+                                                : current,
+                                            )
+                                          }
+                                          aria-label="Wariant floty Statków"
+                                        >
+                                          {STATKI_FLEET_VARIANTS.map(
+                                            (variant) => (
+                                              <option
+                                                key={variant.id}
+                                                value={variant.id}
+                                              >
+                                                {variant.name} — {variant.hint}
+                                              </option>
+                                            ),
+                                          )}
+                                        </select>
+                                        <p className="config-note">
+                                          Domyślnie klasyczna: 5 statków
+                                          5/4/3/3/2 (17 pól). Kształty: 10
+                                          statków 4/3/3/2/2/2/1/1/1/1 (20 pól),
+                                          każdy zbudowany z pól stykających się
+                                          bokami.
+                                        </p>
+                                      </div>
+                                    )}
+
+                                    {showLobbyLineup && (
+                                      <div
+                                        className="config-lineup"
+                                        role="group"
+                                        aria-label="Wybierz skład gry"
+                                      >
+                                        <span className="config-label">
+                                          Wybierz skład gry — kto z gości zagra
+                                          (miejsca 2–
+                                          {Math.max(1, lobbyGuestSlots + 1)})
+                                        </span>
+                                        {lobbyGuests.length === 0 ? (
+                                          <p className="config-note">
+                                            Brak gości w saloniku — brakujące
+                                            miejsca zajmie AI.
+                                          </p>
+                                        ) : (
+                                          <ul className="config-lineup-list">
+                                            {lobbyGuests.map((guest) => {
+                                              const checked = guest.seat >= 1;
+                                              const full =
+                                                !checked &&
+                                                lobbySeatedGuests.length >=
+                                                  lobbyGuestSlots;
+                                              return (
+                                                <li key={guest.id}>
+                                                  <button
+                                                    type="button"
+                                                    role="checkbox"
+                                                    aria-checked={checked}
+                                                    className={`config-lineup-row ${checked ? "is-checked" : ""}`}
+                                                    disabled={
+                                                      full || !guest.connected
+                                                    }
+                                                    onClick={() =>
+                                                      toggleLobbyGuest(
+                                                        guest.id,
+                                                      )
+                                                    }
+                                                  >
+                                                    <span
+                                                      className="config-lineup-check"
+                                                      aria-hidden="true"
+                                                    >
+                                                      {checked ? "✓" : ""}
+                                                    </span>
+                                                    <strong>
+                                                      {guest.name}
+                                                    </strong>
+                                                    <small>
+                                                      {checked
+                                                        ? `(gość) Miejsce ${guest.seat + 1} — gra`
+                                                        : "(gość) W saloniku (obserwator)"}
+                                                    </small>
+                                                  </button>
+                                                </li>
+                                              );
+                                            })}
+                                          </ul>
+                                        )}
+                                        <p className="config-note">
+                                          Niewybrani goście zostają w saloniku
+                                          jako obserwatorzy i zagrają w
+                                          kolejnej rundzie.
+                                        </p>
+                                      </div>
+                                    )}
+
+                                    {showMemorySoloNote && (
+                                      <p className="config-note">
+                                        Tryb solo: grasz sam, bez AI.
+                                      </p>
+                                    )}
+                                  </section>
                                 )}
 
-                                {activeGame.id === "memory" &&
-                                  config.playerCount === 1 && (
-                                    <p className="config-note">
-                                      Tryb solo: grasz sam, bez AI.
-                                    </p>
-                                  )}
-
-                                <p className="config-note">
-                                  {effectiveMode === "hotseat" && supportsModes
-                                    ? activeGame.id === "kolko"
-                                      ? "Kółko i Krzyżyk (Hot Seat): 2 graczy na zmianę na jednym urządzeniu, bez AI. Gra do wybranej serii wygranych rund."
-                                      : activeGame.id === "connect"
-                                        ? "Connect (Hot Seat): 2 graczy na zmianę na jednym urządzeniu, bez AI. Wygrywa pierwszy z czterema żetonami w linii."
-                                        : `Memory (Hot Seat): ${config.playerCount} graczy na zmianę na jednym urządzeniu, bez AI. Wszyscy widzą tę samą planszę.`
-                                    : lobbyHost
-                                    ? activeGame.id === "tysiac"
-                                      ? "Tysiąc: trzy miejsca — Twoje i wybranych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
-                                      : activeGame.id === "kierki"
-                                        ? "Kierki: cztery miejsca — Twoje i wybranych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu."
-                                        : activeGame.id === "connect"
-                                          ? "Connect: dwa miejsca — Twoje i wybranego gościa; wolne miejsce zajmuje AI."
-                                          : activeGame.id === "statki"
-                                            ? "Statki: dwa miejsca — Twoje i wybranego gościa. Każdy układa własną flotę u siebie."
-                                            : activeGame.id === "kolko"
-                                              ? "Kółko i Krzyżyk: dwa miejsca — Twoje i wybranego gościa; wolne miejsce zajmuje AI."
-                                            : activeGame.id === "memory"
-                                          ? `Memory: ${config.playerCount} ${config.playerCount === 1 ? "miejsce" : "miejsca"} — Twoje i wybranych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu.`
-                                          : `Pan: ${config.playerCount} ${config.playerCount === 1 ? "miejsce" : "miejsca"} — Twoje i wybranych gości, brakujące zajmuje AI. Poziom AI dotyczy całego stołu.`
-                                    : activeGame.id === "tysiac"
-                                      ? "Tysiąc: trzy miejsca, jedno Twoje i dwaj przeciwnicy AI. Przeciwnik człowiek wymaga zmiany silnika."
-                                      : activeGame.id === "kierki"
-                                        ? "Kierki: cztery miejsca, jedno Twoje i trzej przeciwnicy AI."
-                                        : activeGame.id === "connect"
-                                          ? "Connect: dwa miejsca — Twoje i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w trybie Wi-Fi."
-                                          : activeGame.id === "statki"
-                                            ? "Statki: dwa miejsca — Twoje i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w saloniku przez Wi-Fi."
-                                            : activeGame.id === "kolko"
-                                              ? "Kółko i Krzyżyk: dwa miejsca — Ty jako X i przeciwnik AI z wybranym poziomem. Drugą osobę zaprosisz w trybie Wi-Fi."
-                                            : activeGame.id === "memory"
-                                          ? "Memory: jedno miejsce Twoje, pozostałe AI z wybranym poziomem. Więcej osób zagrasz w trybie Wi-Fi."
-                                          : "Pan: jedno miejsce Twoje, pozostałe AI. Przeciwnik człowiek wymaga trybu wieloosobowego (Wi-Fi/hotseat)."}
-                                </p>
-
-                                <button
-                                  type="button"
-                                  className="button button-green config-start"
-                                  disabled={!canStart}
-                                  onClick={() => {
-                                    if (config) onPickGame(activeGame.id, config);
-                                  }}
-                                >
-                                  Rozpocznij grę
-                                </button>
+                                <div className="config-footer">
+                                  <p className="config-summary">
+                                    Zagrają: <strong>{zagraja}</strong>
+                                  </p>
+                                  {effectiveMode === "salonik" &&
+                                    !lobbyHost && (
+                                      <p className="config-note config-start-hint">
+                                        Utwórz salonik albo dołącz kodem, aby
+                                        rozpocząć grę przez Wi-Fi.
+                                      </p>
+                                    )}
+                                  <button
+                                    type="button"
+                                    className="button button-green config-start"
+                                    disabled={!canStart}
+                                    onClick={() => {
+                                      if (config) {
+                                        onPickGame(activeGame.id, config);
+                                      }
+                                    }}
+                                  >
+                                    Rozpocznij grę
+                                  </button>
+                                </div>
                               </section>
                                                             </>
                                                           )}

@@ -7372,6 +7372,119 @@ button.connect-cell:focus-visible {
   }
 }
 
+/* Finał Statków, krok 1: animowane odsłonięcie planszy z pełną, odkrytą
+   flotą zwycięzcy. Fajerwerki (krok 2) startują dopiero po tym etapie.
+   Przy prefers-reduced-motion plansza i okręty są od razu statyczne. */
+.statki-reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--backdrop);
+  backdrop-filter: blur(3px);
+  pointer-events: none;
+}
+.statki-reveal-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  text-align: center;
+}
+.statki-reveal-eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--gold);
+}
+.statki-reveal-title {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(22px, 5vw, 32px);
+  line-height: 1.1;
+  color: var(--on-green);
+}
+.statki-reveal-name {
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--table-gold);
+}
+.statki-phase-gameOver .statki-board.statki-reveal-board {
+  width: min(86vw, 52dvh, 360px);
+  max-width: none;
+}
+.statki-reveal-board .statki-cell {
+  pointer-events: none;
+}
+.statki-reveal-ship {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+.statki-reveal-catch {
+  cursor: default;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .statki-reveal {
+    animation: statki-reveal-fade 0.28s ease-out both;
+  }
+  .statki-reveal-card {
+    animation: statki-reveal-card-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .statki-reveal-board {
+    animation: statki-reveal-board-in 0.65s cubic-bezier(0.22, 1, 0.36, 1)
+      both;
+  }
+  .statki-reveal-ship {
+    animation: statki-reveal-ship-in 0.5s cubic-bezier(0.22, 1, 0.36, 1)
+      calc(0.28s + var(--ship-i, 0) * 0.09s) both;
+  }
+}
+@keyframes statki-reveal-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes statki-reveal-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes statki-reveal-board-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes statki-reveal-ship-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* Przechwycenie kliknięcia/dotknięcia tylko na czas efektu końca partii:
    zamyka fajerwerki od razu i nie pozwala kliknąć pod nim w przyciski modala. */
 .statki-fx-catch {

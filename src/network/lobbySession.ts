@@ -2187,17 +2187,23 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       }
       const playerCount = lobbyPlayerCountFor(next.gameId, next.playerCount);
       error = "";
-      pendingGame = {
+      // Nie zostawiamy w configu kluczy z undefined: serializacja PeerJS
+      // zamienia je na null, a walidacja gościa odrzucała taki config.
+      const pending: LobbyGameConfig = {
         gameId: next.gameId,
         aiLevel: next.aiLevel,
         playerCount,
-        fleetVariant:
-          next.gameId === "statki" ? next.fleetVariant ?? "classic" : undefined,
-        targetWins:
-          next.gameId === "kolko"
-            ? normalizeKolkoTarget(next.targetWins)
-            : undefined,
       };
+      if (next.gameId === "statki") {
+        pending.fleetVariant = next.fleetVariant ?? "classic";
+      }
+      if (next.gameId === "kolko") {
+        pending.targetWins = normalizeKolkoTarget(next.targetWins);
+      }
+      if (next.gameId === "wilki") {
+        pending.hostRole = next.hostRole ?? "random";
+      }
+      pendingGame = pending;
       // Ręczny skład hosta zostaje (bez dopełniania); automatyczny dopełniamy.
       materializeLineup(!lineupManual);
       broadcastPlayers();
@@ -2468,7 +2474,7 @@ function filterStatkiForSeat(
   return filtered;
 }
 
-function isGameConfig(value: unknown): value is LobbyGameConfig {
+export function isGameConfig(value: unknown): value is LobbyGameConfig {
   if (typeof value !== "object" || value === null) return false;
   const config = value as Partial<LobbyGameConfig>;
   return (
@@ -2483,8 +2489,8 @@ function isGameConfig(value: unknown): value is LobbyGameConfig {
       config.gameId === "wilki") &&
     typeof config.playerCount === "number" &&
     typeof config.aiLevel === "string" &&
-    (config.targetWins === undefined || typeof config.targetWins === "number") &&
-    (config.hostRole === undefined ||
+    (config.targetWins == null || typeof config.targetWins === "number") &&
+    (config.hostRole == null ||
       config.hostRole === "O" ||
       config.hostRole === "W" ||
       config.hostRole === "random")

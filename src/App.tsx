@@ -133,6 +133,19 @@ import {
   type WarcabyAction,
   type WarcabyGameState,
 } from "./warcaby/warcaby";
+import WilkiTable, { type WilkiSnapshot } from "./wilki/WilkiTable";
+import {
+  clearSavedWilkiGame,
+  loadSavedWilkiGame,
+} from "./wilki/storage";
+import {
+  createWilkiGame,
+  normalizeWilkiDifficulty,
+  wilkiAILevel,
+  wilkiRoleLabel,
+  type WilkiAction,
+  type WilkiGameState,
+} from "./wilki/wilki";
 import StatkiTable, { type StatkiSnapshot } from "./statki/StatkiTable";
 import {
   clearSavedStatkiGame,
@@ -421,6 +434,23 @@ export default function App() {
   const warcabyStateRef = useRef<WarcabyGameState | null>(null);
   const [warcabySnapshot, setWarcabySnapshot] =
     useState<WarcabySnapshot | null>(null);
+  // Wilki i owca (SPEC 29): stan offline z panelu oraz stan sesji saloniku.
+  const [wilkiKey, setWilkiKey] = useState(0);
+  const [wilkiConfig, setWilkiConfig] = useState<{
+    initialState: WilkiGameState;
+    humanSeats: number[];
+  } | null>(null);
+  const [wilkiInProgress, setWilkiInProgress] = useState(false);
+  const [wilkiMode, setWilkiMode] = useState<{
+    role: "host" | "guest";
+    localSeat: 0 | 1;
+    connected: boolean;
+  } | null>(null);
+  const [wilkiState, setWilkiState] = useState<WilkiGameState | null>(null);
+  const wilkiStateRef = useRef<WilkiGameState | null>(null);
+  const [wilkiSnapshot, setWilkiSnapshot] = useState<WilkiSnapshot | null>(
+    null,
+  );
   // Statki (SPEC 22): stan offline z panelu oraz stan sesji saloniku.
   const [statkiKey, setStatkiKey] = useState(0);
   const [statkiConfig, setStatkiConfig] = useState<{
@@ -845,7 +875,9 @@ export default function App() {
                 ? statkiInProgress || (gameStarted && !startPageOpen)
                 : currentGame === "warcaby"
                   ? warcabyInProgress || (gameStarted && !startPageOpen)
-                  : gameStarted && !roundOver;
+                  : currentGame === "wilki"
+                    ? wilkiInProgress || (gameStarted && !startPageOpen)
+                    : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? "Bierzesz lewę"
@@ -1087,6 +1119,10 @@ export default function App() {
     setWarcabyState(null);
     warcabyStateRef.current = null;
     setWarcabyInProgress(false);
+    setWilkiMode(null);
+    setWilkiState(null);
+    wilkiStateRef.current = null;
+    setWilkiInProgress(false);
     setGameStarted(false);
     setStartPageOpen(true);
     setDialog(null);
@@ -1131,7 +1167,8 @@ export default function App() {
       | ConnectGameState
       | StatkiGameState
       | KolkoGameState
-      | WarcabyGameState,
+      | WarcabyGameState
+      | WilkiGameState,
   ) {
     const snap = lobbyRef.current?.getSnapshot();
     const seat = snap?.selfSeat ?? 0;
@@ -1239,6 +1276,17 @@ export default function App() {
       });
       setWarcabyInProgress(next.phase !== "gameOver");
       setWarcabyKey((key) => key + 1);
+    } else if (gameId === "wilki") {
+      const next = state as WilkiGameState;
+      wilkiStateRef.current = next;
+      setWilkiState(next);
+      setWilkiMode({
+        role: snap?.isHost ? "host" : "guest",
+        localSeat: seat as 0 | 1,
+        connected: true,
+      });
+      setWilkiInProgress(next.phase !== "gameOver");
+      setWilkiKey((key) => key + 1);
     }
   }
 
@@ -1252,7 +1300,8 @@ export default function App() {
       | ConnectGameState
       | StatkiGameState
       | KolkoGameState
-      | WarcabyGameState,
+      | WarcabyGameState
+      | WilkiGameState,
   ) {
     if (gameId === "tysiac") {
       dispatch({ type: "HYDRATE", state: state as GameState });
@@ -1277,6 +1326,9 @@ export default function App() {
     } else if (gameId === "warcaby") {
       warcabyStateRef.current = state as WarcabyGameState;
       setWarcabyState(state as WarcabyGameState);
+    } else if (gameId === "wilki") {
+      wilkiStateRef.current = state as WilkiGameState;
+      setWilkiState(state as WilkiGameState);
     }
   }
 
@@ -1418,9 +1470,11 @@ export default function App() {
             ? normalizeKolkoDifficulty(pickedLevel)
             : id === "warcaby"
               ? normalizeWarcabyDifficulty(pickedLevel)
-              : pickedLevel === "random"
-                ? "hard"
-                : pickedLevel;
+              : id === "wilki"
+                ? normalizeWilkiDifficulty(pickedLevel)
+                : pickedLevel === "random"
+                  ? "hard"
+                  : pickedLevel;
         setSettings((previous) => ({
           ...previous,
           difficulty: level,
@@ -1439,6 +1493,8 @@ export default function App() {
             id === "kolko"
               ? normalizeKolkoTarget(config.targetWins)
               : undefined,
+          hostRole:
+            id === "wilki" ? (config.hostRole ?? "random") : undefined,
         });
         lobbyRef.current?.startGame();
         return;
@@ -1551,6 +1607,71 @@ export default function App() {
         if (!resumable) clearSavedWarcabyGame();
         setTransition({ gameId: "warcaby", active: true });
         setWarcabyKey((key) => key + 1);
+        setDialog(null);
+        return;
+      }
+      if (id === "wilki") {
+        const human = config.seats[0];
+        const ai = config.seats.slice(1);
+        const level = normalizeWilkiDifficulty(
+          ai[0]?.difficulty ?? settings.difficulty,
+        );
+        // SPEC 25/29: Hot Seat = oba miejsca ludzkie (gracz 1 Owca, gracz 2
+        // Wilki); Komputer/Wi-Fi role losowane na starcie (albo rola hosta).
+        const hotSeat = config.playMode === "hotseat";
+        const humanSeats = hotSeat
+          ? config.seats.map((_, index) => index)
+          : [0];
+        const playerNames = hotSeat
+          ? config.seats.map((seat) => seat.name)
+          : undefined;
+        const hostRole = config.hostRole ?? "random";
+        const roleForSeat0: "O" | "W" | undefined = hotSeat
+          ? "O"
+          : hostRole === "O" || hostRole === "W"
+            ? hostRole
+            : undefined;
+        // Zapis po powrocie/reloadzie: partia w toku o tym samym poziomie AI
+        // (Komputer/Wi-Fi) albo składzie miejsc ludzkich (Hot Seat) wraca.
+        const saved = loadSavedWilkiGame();
+        const resumable =
+          saved &&
+          saved.phase === "playing" &&
+          saved.lastMove !== null &&
+          (saved.humanSeats ?? [0]).join(",") === humanSeats.join(",") &&
+          (hotSeat || wilkiAILevel(saved, 1) === level) &&
+          (hotSeat ||
+            hostRole === "random" ||
+            saved.seatRoles[0] === hostRole)
+            ? saved
+            : null;
+        const initial =
+          resumable ??
+          createWilkiGame(Math.random, human.name, level, [level], {
+            humanSeats,
+            playerNames,
+            roleForSeat0,
+          });
+        wilkiStateRef.current = null;
+        setWilkiConfig({
+          initialState: initial,
+          humanSeats: initial.humanSeats ?? humanSeats,
+        });
+        setWilkiMode(null);
+        setWilkiState(null);
+        setWilkiInProgress(false);
+        setSettings((previous) => ({
+          ...previous,
+          difficulty: level,
+          lastGame: "wilki",
+        }));
+        setPendingGame(null);
+        setGameStarted(true);
+        setStartPageOpen(false);
+        setStartNotice("");
+        if (!resumable) clearSavedWilkiGame();
+        setTransition({ gameId: "wilki", active: true });
+        setWilkiKey((key) => key + 1);
         setDialog(null);
         return;
       }
@@ -2042,6 +2163,52 @@ export default function App() {
     setWarcabyInProgress(false);
     clearSavedWarcabyGame();
     setWarcabyKey((key) => key + 1);
+  }
+
+  /** Akcje Wilków i owcy w saloniku (offline WilkiTable woła lokalny reducer sam). */
+  function wilkiSendAction(action: WilkiAction) {
+    if (lobbyRef.current && mpViaLobby) {
+      lobbyRef.current.sendWilkiAction(action);
+    }
+  }
+
+  /**
+   * „Zagraj ponownie" w Wilkach i owcy offline: rewanż z ponownym losowaniem
+   * ról (Hot Seat: gracz 1 znów Owca, gracz 2 Wilki), tymi samymi imionami i
+   * poziomem AI; numer partii rośnie.
+   */
+  function restartWilkiGame() {
+    if (lobbyRef.current || wilkiMode) {
+      openStartPage();
+      return;
+    }
+    const source = wilkiConfig?.initialState ?? wilkiStateRef.current ?? null;
+    const level = source
+      ? normalizeWilkiDifficulty(wilkiAILevel(source, 1))
+      : normalizeWilkiDifficulty(settings.difficulty);
+    const humanSeats = source?.humanSeats ?? [0];
+    const hotSeat = humanSeats.length > 1;
+    const next = createWilkiGame(
+      Math.random,
+      source?.playerNames[0] ?? playerName,
+      level,
+      [level],
+      {
+        humanSeats,
+        playerNames: source?.playerNames,
+        roleForSeat0: hotSeat ? "O" : undefined,
+        gameNumber: (source?.gameNumber ?? 1) + 1,
+      },
+    );
+    wilkiStateRef.current = null;
+    setWilkiConfig({
+      initialState: next,
+      humanSeats: next.humanSeats ?? humanSeats,
+    });
+    setWilkiState(null);
+    setWilkiInProgress(false);
+    clearSavedWilkiGame();
+    setWilkiKey((key) => key + 1);
   }
 
   function panHostCreate(name: string) {
@@ -2754,7 +2921,9 @@ export default function App() {
                       ? "KÓŁKO I KRZYŻYK. TRZY W LINII."
                       : currentGame === "warcaby"
                         ? "WARCABY. BICIE OBOWIĄZKOWE."
-                        : DEFAULT_MODAL_EYEBROW
+                        : currentGame === "wilki"
+                          ? "WILKI I OWCA. PLANSZÓWKI."
+                          : DEFAULT_MODAL_EYEBROW
         }
       >
       <div className="app-shell">
@@ -2798,7 +2967,8 @@ export default function App() {
                           connectMode !== null ||
                           kolkoMode !== null ||
                           statkiMode !== null ||
-                          warcabyMode !== null
+                          warcabyMode !== null ||
+                          wilkiMode !== null
                         }
                         difficulty={settings.difficulty}
                         settings={settings}
@@ -2848,7 +3018,7 @@ export default function App() {
                     karty<span className="brand-period">.</span>
                   </div>
                   <span className="topbar-round">
-                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : currentGame === "warcaby" ? 1 : game.round).padStart(2, "0")}
+                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : currentGame === "warcaby" ? 1 : currentGame === "wilki" ? 1 : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
                     <LobbyStatusButton
@@ -3128,6 +3298,30 @@ export default function App() {
                   : undefined
               }
               onSnapshot={setWarcabySnapshot}
+            />
+          ) : currentGame === "wilki" ? (
+            <WilkiTable
+              key={wilkiKey}
+              playerName={playerName}
+              difficulty={settings.difficulty}
+              speed={settings.speed}
+              onNewGame={wilkiMode ? openStartPage : restartWilkiGame}
+              onMenu={openStartPage}
+              onProgressChange={setWilkiInProgress}
+              initialState={wilkiConfig?.initialState}
+              initialHumanSeats={wilkiConfig?.humanSeats}
+              link={
+                wilkiMode && wilkiState
+                  ? {
+                      state: wilkiState,
+                      localSeat: wilkiMode.localSeat,
+                      humanSeats: lobbyLinkHumanSeats,
+                      connected: wilkiMode.connected,
+                      send: wilkiSendAction,
+                    }
+                  : undefined
+              }
+              onSnapshot={setWilkiSnapshot}
             />
           ) : currentGame === "statki" ? (
             <StatkiTable
@@ -3970,6 +4164,15 @@ export default function App() {
                               value: `${player.pieces}`,
                               isHuman: player.isHuman,
                             }))
+                        : currentGame === "wilki" && wilkiSnapshot
+                          ? wilkiSnapshot.players.map((player) => ({
+                              name: player.name,
+                              detail: `${wilkiRoleLabel(player.role)} · ${player.pieces} ${
+                                player.pieces === 1 ? "bierka" : "bierek"
+                              }`,
+                              value: `${player.pieces}`,
+                              isHuman: player.isHuman,
+                            }))
                         : currentGame === "statki" && statkiSnapshot
                           ? statkiSnapshot.players.map((player) => ({
                               name: player.name,
@@ -4007,6 +4210,8 @@ export default function App() {
                                 ? kolkoSnapshot.events
                                 : currentGame === "warcaby" && warcabySnapshot
                                   ? warcabySnapshot.events
+                                  : currentGame === "wilki" && wilkiSnapshot
+                                    ? wilkiSnapshot.events
                                   : currentGame === "statki" && statkiSnapshot
                                     ? statkiSnapshot.events
                                     : recentEvents.map((event) => ({ text: event.text }))
@@ -4086,7 +4291,8 @@ export default function App() {
               memoryMode !== null ||
               connectMode !== null ||
               kolkoMode !== null ||
-              warcabyMode !== null
+              warcabyMode !== null ||
+              wilkiMode !== null
             }
             // Multiplayer
             isMultiplayer={isMultiplayer}

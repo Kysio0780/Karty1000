@@ -10,7 +10,8 @@ export type GameId =
   | "connect"
   | "statki"
   | "kolko"
-  | "warcaby";
+  | "warcaby"
+  | "wilki";
 export type GameStatus = "gotowa" | "wkrotce";
 /** Kategoria menu głównego (SPEC 20): wybór z logo filtruje listę gier. */
 export type GameCategory = "karty" | "planszowki" | "inne";
@@ -125,6 +126,17 @@ export const GAMES: GameEntry[] = [
     storageKey: "warcaby.table.v1",
     eyebrow: "KLASYCZNE WARCABY 8 × 8",
     headline: "Bicie obowiązkowe, lotne damki.",
+  },
+  {
+    id: "wilki",
+    name: "Wilki i owca",
+    tagline:
+      "Cztery Wilki kontra jedna Owca na ciemnych polach szachownicy 8×8. Owca ucieka za linię, Wilki zamykają przejścia.",
+    status: "gotowa",
+    category: "planszowki",
+    storageKey: "wilki.table.v1",
+    eyebrow: "PLANSZÓWKI · 4 WILKI KONTRA OWCA",
+    headline: "Owca ucieka w górę, Wilki zamykają linię.",
   },
 ];
 

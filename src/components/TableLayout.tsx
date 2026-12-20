@@ -92,13 +92,19 @@ export function TableLayout({
 
       {/* Watermark nazwy gry */}
       <div className="table-watermark" aria-hidden="true">
-        {tableClassName.includes("pan") && <>pan<span>.</span></>}
-        {tableClassName.includes("tysiac") && <>tysiąc<span>.</span></>}
-        {tableClassName.includes("kierki") && <>kierki<span>.</span></>}
-        {tableClassName.includes("memory") && <>memory<span>.</span></>}
-        {tableClassName.includes("connect") && <>connect<span>.</span></>}
-        {tableClassName.includes("kolko") && <>kółko<span>.</span></>}
-        {tableClassName.includes("warcaby") && <>warcaby<span>.</span></>}
+        {tableClassName.includes("wilki") ? (
+          <>wilki<span>.</span></>
+        ) : (
+          <>
+            {tableClassName.includes("pan") && <>pan<span>.</span></>}
+            {tableClassName.includes("tysiac") && <>tysiąc<span>.</span></>}
+            {tableClassName.includes("kierki") && <>kierki<span>.</span></>}
+            {tableClassName.includes("memory") && <>memory<span>.</span></>}
+            {tableClassName.includes("connect") && <>connect<span>.</span></>}
+            {tableClassName.includes("kolko") && <>kółko<span>.</span></>}
+            {tableClassName.includes("warcaby") && <>warcaby<span>.</span></>}
+          </>
+        )}
         <small>KARTY 1000</small>
       </div>
 
@@ -117,7 +123,9 @@ export function TableLayout({
       {/* Etykiety dolne */}
       <div className="table-bottom-left">{bottomLeftLabel}</div>
       <div className="table-bottom-right">
-        {tableClassName.includes("pan")
+        {tableClassName.includes("wilki")
+          ? "WILKI I OWCA"
+          : tableClassName.includes("pan")
           ? "PAN"
           : tableClassName.includes("kierki")
             ? "KIERKI"

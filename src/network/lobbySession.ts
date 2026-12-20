@@ -74,6 +74,16 @@ import {
   type WarcabyGameState,
 } from "../warcaby/warcaby";
 import { isWarcabyGameState } from "../warcaby/storage";
+import { chooseWilkiAIAction } from "../wilki/ai";
+import {
+  createWilkiGame,
+  normalizeWilkiDifficulty,
+  wilkiReducer,
+  wilkiSeatToMove,
+  type WilkiAction,
+  type WilkiGameState,
+} from "../wilki/wilki";
+import { isWilkiGameState } from "../wilki/storage";
 import {
   createStatkiGame,
   statkiReducer,
@@ -97,7 +107,8 @@ export type LobbyGameId =
   | "connect"
   | "statki"
   | "kolko"
-  | "warcaby";
+  | "warcaby"
+  | "wilki";
 export type LobbyGameState =
   | GameState
   | PanGameState
@@ -106,7 +117,8 @@ export type LobbyGameState =
   | ConnectGameState
   | StatkiGameState
   | KolkoGameState
-  | WarcabyGameState;
+  | WarcabyGameState
+  | WilkiGameState;
 export type LobbyStatus = "connecting" | "connected" | "disconnected" | "playing";
 
 export interface LobbyPlayer {
@@ -134,6 +146,8 @@ export interface LobbyGameConfig {
   fleetVariant?: StatkiFleetVariant;
   /** Kółko i Krzyżyk: cel serii (1–5 wygranych rund, domyślnie 3). */
   targetWins?: number;
+  /** SPEC 29: rola gospodarza w Wilkach i owcy (Owca / Wilki / losowo). */
+  hostRole?: "O" | "W" | "random";
 }
 
 /** SPEC 23: długość odliczania startu meczu (pokaźny „Gotowy”). */
@@ -175,7 +189,8 @@ export function lobbyPlayerCountFor(
     gameId === "connect" ||
     gameId === "statki" ||
     gameId === "kolko" ||
-    gameId === "warcaby"
+    gameId === "warcaby" ||
+    gameId === "wilki"
   ) {
     return 2;
   }
@@ -201,6 +216,8 @@ export function lobbyGameLabel(gameId: LobbyGameId): string {
       return "Kółko i Krzyżyk";
     case "warcaby":
       return "Warcaby";
+    case "wilki":
+      return "Wilki i owca";
     default:
       return "Tysiąc";
   }
@@ -261,6 +278,7 @@ type LobbyMessage =
   | { type: "statki-action"; action: StatkiAction }
   | { type: "kolko-action"; action: KolkoAction }
   | { type: "warcaby-action"; action: WarcabyAction }
+  | { type: "wilki-action"; action: WilkiAction }
   | { type: "rename"; name: string }
   | { type: "join-declined"; reason?: string }
   | {
@@ -323,6 +341,7 @@ export interface LobbySession {
   sendStatkiAction: (action: StatkiAction) => void;
   sendKolkoAction: (action: KolkoAction) => void;
   sendWarcabyAction: (action: WarcabyAction) => void;
+  sendWilkiAction: (action: WilkiAction) => void;
   destroy: () => void;
 }
 
@@ -345,6 +364,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   let statki: StatkiGameState | null = null;
   let kolko: KolkoGameState | null = null;
   let warcaby: WarcabyGameState | null = null;
+  let wilki: WilkiGameState | null = null;
   let timer: number | null = null;
 
   interface HostMatchSeat {
@@ -535,6 +555,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           "hard",
       );
     }
+    if (wilki) {
+      return normalizeWilkiDifficulty(
+        wilki.aiLevels?.[Math.max(0, seat - 1)] ??
+          pendingGame?.aiLevel ??
+          "hard",
+      );
+    }
     return pendingGame?.aiLevel ?? "hard";
   }
 
@@ -684,6 +711,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     statki = null;
     kolko = null;
     warcaby = null;
+    wilki = null;
     started = false;
     status = "connected";
     error = "";
@@ -776,6 +804,23 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       );
       state.playerNames = [selfName, guestName(1) ?? state.playerNames[1]];
       warcaby = state;
+    } else if (gameConfig.gameId === "wilki") {
+      const level = normalizeWilkiDifficulty(gameConfig.aiLevel);
+      // SPEC 29: role losuje host RAZ na starcie meczu (albo wybiera jawnie);
+      // gość dostaje drugą rolę w state, więc obie strony grają tę samą partię.
+      const roleForSeat0 =
+        gameConfig.hostRole === "O" || gameConfig.hostRole === "W"
+          ? gameConfig.hostRole
+          : undefined;
+      const state = createWilkiGame(
+        config.random,
+        selfName,
+        level,
+        [level],
+        { roleForSeat0 },
+      );
+      state.playerNames = [selfName, guestName(1) ?? state.playerNames[1]];
+      wilki = state;
     } else if (gameConfig.gameId === "statki") {
       const state = createStatkiGame(
         config.random,
@@ -897,6 +942,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           state: filterWarcabyForGuest(warcaby),
           seat: guest.seat,
         });
+      } else if (wilki) {
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "wilki",
+          state: filterWilkiForGuest(wilki),
+          seat: guest.seat,
+        });
       }
     }
     push();
@@ -923,6 +975,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     } else if (warcaby) {
       config.onGameStart?.("warcaby", warcaby);
       scheduleWarcaby();
+    } else if (wilki) {
+      config.onGameStart?.("wilki", wilki);
+      scheduleWilki();
     }
   }
 
@@ -1302,6 +1357,64 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     scheduleWarcaby();
   }
 
+  function broadcastWilki() {
+    if (!wilki) return;
+    const publicState = filterWilkiForGuest(wilki);
+    for (const guest of guests.values()) {
+      if (
+        guest.seat < 0 ||
+        guest.seat >= wilki.playerCount ||
+        !guest.connected
+      ) {
+        continue;
+      }
+      hub?.sendTo(guest.id, {
+        type: "state-update",
+        gameId: "wilki",
+        state: publicState,
+      });
+    }
+    config.onGameState?.("wilki", wilki);
+    push();
+  }
+
+  /**
+   * Host Wilków i owcy: gdy w turze jest miejsce bez człowieka (brak gościa
+   * albo gość się rozłączył), ruch wykonuje AI grające rolę tego miejsca
+   * (`seatRoles`), po opóźnieniu jak w Kółku. Owca zawsze zaczyna.
+   */
+  function scheduleWilki() {
+    clearTimer();
+    if (!isHost || !wilki || !started) return;
+    if (wilki.phase === "gameOver") return;
+    const seat = wilkiSeatToMove(wilki);
+    if (humanSeats().has(seat)) return;
+    const level = aiLevelForSeat(seat);
+    const snapshot = wilki;
+    timer = window.setTimeout(() => {
+      timer = null;
+      if (!wilki || destroyed || wilki !== snapshot) return;
+      if (wilki.phase !== "playing" || wilkiSeatToMove(wilki) !== seat) return;
+      const action = chooseWilkiAIAction(wilki, level, config.random);
+      if (!action) return;
+      const next = wilkiReducer(wilki, action);
+      if (next === wilki) return;
+      wilki = next;
+      broadcastWilki();
+      scheduleWilki();
+    }, Math.max(650, delayFor("normal")));
+  }
+
+  /** Host stosuje akcję Wilków i owcy (swoją własną albo zweryfikowaną od gościa). */
+  function applyWilki(action: WilkiAction) {
+    if (!wilki) return;
+    const next = wilkiReducer(wilki, action);
+    if (next === wilki) return;
+    wilki = next;
+    broadcastWilki();
+    scheduleWilki();
+  }
+
   function broadcastStatki() {
     if (!statki) return;
     for (const guest of guests.values()) {
@@ -1432,6 +1545,28 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       return false;
     }
     return action.path[0] === action.from && action.path[action.path.length - 1] === action.to;
+  }
+
+  /**
+   * Gość Wilków i owcy może tylko wykonać ruch własną bierką z roli swojego
+   * miejsca (`seatRoles`) albo poddać własną partię. Legalność ruchu (tura,
+   * kierunek, wolne ciemne pole) sprawdza reducer.
+   */
+  function ownsWilki(action: WilkiAction, seat: number): boolean {
+    if (!action || typeof action !== "object") return false;
+    if (action.type === "RESIGN" || action.type === "ABANDON") {
+      return Number.isInteger(action.seat) && action.seat === seat;
+    }
+    if (action.type !== "MOVE") return false;
+    if (!Number.isInteger(action.seat) || action.seat !== seat) return false;
+    return (
+      Number.isInteger(action.from) &&
+      Number.isInteger(action.to) &&
+      action.from >= 0 &&
+      action.from < 64 &&
+      action.to >= 0 &&
+      action.to < 64
+    );
   }
 
   /**
@@ -1584,6 +1719,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         applyWarcaby(message.action);
         return;
       }
+      case "wilki-action": {
+        const guest = guests.get(guestId);
+        if (!guest || !wilki || guest.seat < 0 || guest.seat > 1) return;
+        if (!ownsWilki(message.action, guest.seat)) return;
+        applyWilki(message.action);
+        return;
+      }
       default:
         return;
     }
@@ -1649,7 +1791,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           message.gameId !== "connect" &&
           message.gameId !== "statki" &&
           message.gameId !== "kolko" &&
-          message.gameId !== "warcaby"
+          message.gameId !== "warcaby" &&
+          message.gameId !== "wilki"
         ) {
           return;
         }
@@ -1671,6 +1814,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           return;
         }
         if (message.gameId === "warcaby" && !isWarcabyGameState(message.state)) {
+          return;
+        }
+        if (message.gameId === "wilki" && !isWilkiGameState(message.state)) {
           return;
         }
         if (typeof message.seat === "number" && message.seat >= 0) {
@@ -1788,6 +1934,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         if (message.gameId === "warcaby" && !isWarcabyGameState(message.state)) {
           return;
         }
+        if (message.gameId === "wilki" && !isWilkiGameState(message.state)) {
+          return;
+        }
         config.onGameState?.(message.gameId, message.state);
         return;
       }
@@ -1846,7 +1995,23 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             return;
           }
           if (started) {
-            if (warcaby && seatedInGame && guest.seat === 1) {
+            if (wilki && seatedInGame && guest.seat === 1) {
+              // SPEC 29: wyjście gościa w trakcie partii Wilków i owcy kończy
+              // ją walkowerem — gospodarz widzi „przeciwnik opuścił grę".
+              if (wilki.phase === "playing") {
+                const next = wilkiReducer(wilki, {
+                  type: "ABANDON",
+                  seat: 1,
+                });
+                if (next !== wilki) {
+                  wilki = next;
+                  broadcastWilki();
+                }
+                system(`${name} opuścił grę — wygrywa ${selfName}.`);
+              } else {
+                system(`${name} opuścił salonik.`);
+              }
+            } else if (warcaby && seatedInGame && guest.seat === 1) {
               // SPEC 28: wyjście gościa w trakcie partii Warcabów kończy ją —
               // gospodarz widzi „przeciwnik opuścił grę", salonik trwa.
               if (warcaby.phase === "playing") {
@@ -2199,6 +2364,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         hub?.send({ type: "warcaby-action", action });
       }
     },
+    sendWilkiAction(action: WilkiAction) {
+      if (destroyed) return;
+      if (isHost) {
+        applyWilki(action);
+      } else {
+        hub?.send({ type: "wilki-action", action });
+      }
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -2265,6 +2438,11 @@ function filterWarcabyForGuest(state: WarcabyGameState): WarcabyGameState {
   return structuredClone(state);
 }
 
+/** Stan Wilków i owcy dla gościa: plansza, role i wynik są jawne — kopia. */
+function filterWilkiForGuest(state: WilkiGameState): WilkiGameState {
+  return structuredClone(state);
+}
+
 
 /**
  * Stan Statków dla gościa: własna flota jawna, flota przeciwnika bez pól
@@ -2301,10 +2479,15 @@ function isGameConfig(value: unknown): value is LobbyGameConfig {
       config.gameId === "connect" ||
       config.gameId === "statki" ||
       config.gameId === "kolko" ||
-      config.gameId === "warcaby") &&
+      config.gameId === "warcaby" ||
+      config.gameId === "wilki") &&
     typeof config.playerCount === "number" &&
     typeof config.aiLevel === "string" &&
-    (config.targetWins === undefined || typeof config.targetWins === "number")
+    (config.targetWins === undefined || typeof config.targetWins === "number") &&
+    (config.hostRole === undefined ||
+      config.hostRole === "O" ||
+      config.hostRole === "W" ||
+      config.hostRole === "random")
   );
 }
 

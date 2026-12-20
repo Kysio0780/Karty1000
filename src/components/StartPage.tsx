@@ -26,6 +26,7 @@ import {
   normalizeKolkoTarget,
 } from "../kolko/kolko";
 import { normalizeWarcabyDifficulty } from "../warcaby/warcaby";
+import { normalizeWilkiDifficulty } from "../wilki/wilki";
 import {
   lobbyGameLabel,
   lobbyPlayerCountFor,
@@ -69,6 +70,8 @@ export interface GameConfig {
   targetWins?: number;
   /** SPEC 25: tryb gry (Hot Seat = wszyscy wybrani gracze są ludźmi). */
   playMode?: PlayMode;
+  /** SPEC 29: rola gospodarza w Wilkach i owcy („random” = losowanie na starcie). */
+  hostRole?: "O" | "W" | "random";
 }
 
 export type PlayMode = "komputer" | "salonik" | "hotseat";
@@ -83,6 +86,7 @@ export const GAME_PLAY_MODES: Record<GameId, PlayMode[]> = {
   statki: ["komputer", "salonik"],
   kolko: ["komputer", "salonik", "hotseat"],
   warcaby: ["komputer", "salonik", "hotseat"],
+  wilki: ["komputer", "salonik", "hotseat"],
 };
 
 const PLAY_MODE_KEY_PREFIX = "tysiac.playMode.v1.";
@@ -636,7 +640,9 @@ export default function StartPage({
                 ? 2
                 : id === "warcaby"
                   ? 2
-                  : id === "kierki"
+                  : id === "wilki"
+                    ? 2
+                    : id === "kierki"
                 ? 4
                 : id === "memory"
                   ? lobbyHost
@@ -654,7 +660,9 @@ export default function StartPage({
             ? normalizeKolkoDifficulty(level)
             : id === "warcaby"
               ? normalizeWarcabyDifficulty(level)
-              : level;
+              : id === "wilki"
+                ? normalizeWilkiDifficulty(level)
+                : level;
         const seats: GameSeatConfig[] = [
           { name: name || "Gracz", mode: "human", difficulty: seatLevel },
         ];
@@ -671,6 +679,7 @@ export default function StartPage({
           fleetVariant: id === "statki" ? "classic" : undefined,
           targetWins: id === "kolko" ? KOLKO_DEFAULT_TARGET : undefined,
           playMode: "komputer",
+          hostRole: id === "wilki" ? "random" : undefined,
         };
       }
 
@@ -686,9 +695,11 @@ export default function StartPage({
             ? normalizeKolkoDifficulty(picked)
             : id === "warcaby"
               ? normalizeWarcabyDifficulty(picked)
-              : picked === "random"
-                ? "hard"
-                : picked;
+              : id === "wilki"
+                ? normalizeWilkiDifficulty(picked)
+                : picked === "random"
+                  ? "hard"
+                  : picked;
         multi.onSelectGame({
           gameId: id as LobbyGameId,
           aiLevel: level,
@@ -699,6 +710,8 @@ export default function StartPage({
             id === "kolko"
               ? normalizeKolkoTarget(draft.targetWins)
               : undefined,
+          hostRole:
+            id === "wilki" ? (draft.hostRole ?? "random") : undefined,
         });
       }
 
@@ -832,7 +845,8 @@ export default function StartPage({
     (activeGame?.id !== "connect" || config.playerCount === 2) &&
     (activeGame?.id !== "statki" || config.playerCount === 2) &&
     (activeGame?.id !== "kolko" || config.playerCount === 2) &&
-    (activeGame?.id !== "warcaby" || config.playerCount === 2);
+    (activeGame?.id !== "warcaby" || config.playerCount === 2) &&
+    (activeGame?.id !== "wilki" || config.playerCount === 2);
 
   // SPEC 27: widoczność bloków „Opcje” zależy tylko od gry i wybranego trybu.
   const countChoices: number[] | null = !activeGame
@@ -848,11 +862,18 @@ export default function StartPage({
     !!activeGame &&
     effectiveMode !== "hotseat" &&
     !(activeGame.id === "kolko" && effectiveMode === "komputer") &&
-    !(activeGame.id === "warcaby" && effectiveMode === "komputer");
+    !(activeGame.id === "warcaby" && effectiveMode === "komputer") &&
+    !(activeGame.id === "wilki" && effectiveMode === "komputer");
   const showKolkoAiSeat =
     activeGame?.id === "kolko" && effectiveMode === "komputer";
   const showWarcabyAiSeat =
     activeGame?.id === "warcaby" && effectiveMode === "komputer";
+  const showWilkiAiSeat =
+    activeGame?.id === "wilki" && effectiveMode === "komputer";
+  const showWilkiRole =
+    activeGame?.id === "wilki" &&
+    (effectiveMode === "komputer" ||
+      (effectiveMode === "salonik" && lobbyHost));
   const showSeries = activeGame?.id === "kolko";
   const showFleet = activeGame?.id === "statki";
   const showLobbyLineup = lobbyHost && !!config && config.playerCount > 1;
@@ -866,6 +887,8 @@ export default function StartPage({
       showGenericSeats ||
       showKolkoAiSeat ||
       showWarcabyAiSeat ||
+      showWilkiAiSeat ||
+      showWilkiRole ||
       showSeries ||
       showFleet ||
       showLobbyLineup ||
@@ -883,7 +906,9 @@ export default function StartPage({
           ? normalizeKolkoDifficulty(raw)
           : gameId === "warcaby"
             ? normalizeWarcabyDifficulty(raw)
-            : raw;
+            : gameId === "wilki"
+              ? normalizeWilkiDifficulty(raw)
+              : raw;
       return `AI (${aiLevelLabel(level)})`;
     };
     if (effectiveMode === "komputer") {
@@ -1447,6 +1472,37 @@ export default function StartPage({
                                 />
                               </svg>
                             )}
+                            {entry.id === "wilki" && (
+                              <svg
+                                className="start-brand-svg game-tile-svg"
+                                viewBox="0 0 20 22"
+                                aria-hidden="true"
+                                focusable="false"
+                              >
+                                <rect
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  x="2"
+                                  y="3"
+                                  width="16"
+                                  height="15.6"
+                                  rx="2.8"
+                                />
+                                <g className="start-brand-accent">
+                                  <circle cx="5.4" cy="6.4" r="1.15" />
+                                  <circle cx="9.2" cy="6.4" r="1.15" />
+                                  <circle cx="13" cy="6.4" r="1.15" />
+                                  <circle cx="16.8" cy="6.4" r="1.15" />
+                                </g>
+                                <circle
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  cx="10.2"
+                                  cy="14.4"
+                                  r="2.1"
+                                />
+                              </svg>
+                            )}
                             <strong>{entry.name}</strong>
                           </span>
                           <span
@@ -1682,6 +1738,133 @@ export default function StartPage({
                                             </option>
                                           </select>
                                         </div>
+                                      </div>
+                                    )}
+
+                                    {showWilkiAiSeat && (
+                                      <div className="config-seats">
+                                        <div className="config-seat">
+                                          <span className="config-seat-index">
+                                            02
+                                          </span>
+                                          <span className="config-seat-name kolko-seat-name">
+                                            <strong>Przeciwnik / AI</strong>
+                                            <small>
+                                              {config.seats[1]?.name ||
+                                                "AI 2"}
+                                            </small>
+                                          </span>
+                                          <div
+                                            className="config-seat-modes"
+                                            role="group"
+                                            aria-label="Miejsce 2: AI"
+                                          >
+                                            <button
+                                              type="button"
+                                              className="config-mode is-active"
+                                              disabled
+                                            >
+                                              AI
+                                            </button>
+                                          </div>
+                                          <select
+                                            className="config-difficulty"
+                                            value={normalizeWilkiDifficulty(
+                                              config.seats[1]?.difficulty ??
+                                                difficulty,
+                                            )}
+                                            onChange={(event) =>
+                                              updateSeat(1, {
+                                                mode: "ai",
+                                                difficulty: event.target
+                                                  .value as Difficulty,
+                                              })
+                                            }
+                                            aria-label="Poziom AI przeciwnika"
+                                          >
+                                            <option value="easy">
+                                              Łatwy
+                                            </option>
+                                            <option value="medium">
+                                              Średni
+                                            </option>
+                                            <option value="hard">
+                                              Trudny
+                                            </option>
+                                            <option value="master">
+                                              Mistrz
+                                            </option>
+                                          </select>
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {showWilkiRole && (
+                                      <div className="config-field">
+                                        <span className="config-label">
+                                          Zagraj jako
+                                        </span>
+                                        <div
+                                          className="config-options"
+                                          role="group"
+                                          aria-label="Twoja rola w grze Wilki i owca"
+                                        >
+                                          {(
+                                            [
+                                              {
+                                                id: "O",
+                                                label: "Owca",
+                                              },
+                                              {
+                                                id: "W",
+                                                label: "Wilki",
+                                              },
+                                              {
+                                                id: "random",
+                                                label: "Losowo",
+                                              },
+                                            ] as const
+                                          ).map((choice) => {
+                                            const active =
+                                              (config.hostRole ?? "random") ===
+                                              choice.id;
+                                            return (
+                                              <button
+                                                key={choice.id}
+                                                type="button"
+                                                className={`config-option ${
+                                                  active ? "is-active" : ""
+                                                }`}
+                                                aria-pressed={active}
+                                                onClick={() => {
+                                                  const next = {
+                                                    ...config,
+                                                    hostRole: choice.id,
+                                                  };
+                                                  setConfigDraft(next);
+                                                  if (
+                                                    lobbyHost &&
+                                                    expandedGameId
+                                                  ) {
+                                                    syncLobbyConfig(
+                                                      expandedGameId,
+                                                      next,
+                                                    );
+                                                  }
+                                                }}
+                                              >
+                                                {choice.label}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                        <p className="config-note">
+                                          Owca zawsze zaczyna i chodzi po skosie
+                                          w każdą stronę. Wilki idą tylko w
+                                          dół. Gość w Wi-Fi dostaje drugą rolę,
+                                          a „Losowo” rozstrzyga się na starcie
+                                          każdej partii.
+                                        </p>
                                       </div>
                                     )}
 

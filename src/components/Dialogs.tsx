@@ -50,6 +50,7 @@ import { ConnectRulesBody } from "../connect/ConnectRules";
 import { StatkiRulesBody } from "../statki/StatkiRules";
 import { KolkoRulesBody } from "../kolko/KolkoRules";
 import { WarcabyRulesBody } from "../warcaby/WarcabyRules";
+import { WilkiRulesBody } from "../wilki/WilkiRules";
 import { TrophyIcon } from "./TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
 
@@ -545,6 +546,17 @@ export default function Dialogs({
         wide
       >
         <WarcabyRulesBody onClose={onClose} />
+      </Modal>
+    );
+  if (kind === "rules" && currentGameId === "wilki")
+    return (
+      <Modal
+        title="Wilki i owca: 4 Wilki kontra 1 Owca."
+        subtitle="Ciemne pola szachownicy 8×8. Owca ucieka za linię Wilków, Wilki zamykają jej drogę."
+        onClose={onClose}
+        wide
+      >
+        <WilkiRulesBody onClose={onClose} />
       </Modal>
     );
   if (kind === "rules")

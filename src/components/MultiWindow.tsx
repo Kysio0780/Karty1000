@@ -35,6 +35,7 @@ const GAME_BUTTONS: LobbyGameId[] = [
   "connect",
   "statki",
   "warcaby",
+  "wilki",
 ];
 
 function statusLabel(status: LobbySnapshot["status"]): string {

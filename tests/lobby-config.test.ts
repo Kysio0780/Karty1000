@@ -62,6 +62,50 @@ assert.equal(
 );
 assert.equal(isGameConfig(null), false, "null nie jest configiem");
 
+// SPEC 30: Kropki — opcjonalne boardSize/linkDistance tolerują null/undefined.
+assert.equal(
+  isGameConfig({
+    gameId: "kropki",
+    aiLevel: "medium",
+    playerCount: 2,
+    boardSize: null,
+    linkDistance: null,
+  }),
+  true,
+  "Kropki z null w boardSize/linkDistance przechodzą walidację",
+);
+assert.equal(
+  isGameConfig({
+    gameId: "kropki",
+    aiLevel: "easy",
+    playerCount: 2,
+    boardSize: 15,
+    linkDistance: 2,
+  }),
+  true,
+  "Kropki z boardSize 15 i linkDistance 2 przechodzą",
+);
+assert.equal(
+  isGameConfig({
+    gameId: "kropki",
+    aiLevel: "medium",
+    playerCount: 2,
+    boardSize: 10,
+  }),
+  false,
+  "Kropki z nieznanym boardSize są odrzucane",
+);
+assert.equal(
+  isGameConfig({
+    gameId: "kropki",
+    aiLevel: "medium",
+    playerCount: 2,
+    linkDistance: 3,
+  }),
+  false,
+  "Kropki z nieznanym linkDistance są odrzucane",
+);
+
 console.log(
   "lobby-config.test.ts: OK - null/undefined w configu przechodzi walidację gościa.",
 );

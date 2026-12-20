@@ -96,6 +96,7 @@ export function TableLayout({
           <>wilki<span>.</span></>
         ) : (
           <>
+            {tableClassName.includes("kropki") && <>kropki<span>.</span></>}
             {tableClassName.includes("pan") && <>pan<span>.</span></>}
             {tableClassName.includes("tysiac") && <>tysiąc<span>.</span></>}
             {tableClassName.includes("kierki") && <>kierki<span>.</span></>}
@@ -125,7 +126,9 @@ export function TableLayout({
       <div className="table-bottom-right">
         {tableClassName.includes("wilki")
           ? "WILKI I OWCA"
-          : tableClassName.includes("pan")
+          : tableClassName.includes("kropki")
+            ? "KROPKI"
+            : tableClassName.includes("pan")
           ? "PAN"
           : tableClassName.includes("kierki")
             ? "KIERKI"

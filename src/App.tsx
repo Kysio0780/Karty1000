@@ -146,6 +146,19 @@ import {
   type WilkiAction,
   type WilkiGameState,
 } from "./wilki/wilki";
+import KropkiTable, { type KropkiSnapshot } from "./kropki/KropkiTable";
+import {
+  clearSavedKropkiGame,
+  loadSavedKropkiGame,
+} from "./kropki/storage";
+import {
+  createKropkiGame,
+  kropkiAILevel,
+  kropkiColorLabel,
+  normalizeKropkiDifficulty,
+  type KropkiAction,
+  type KropkiGameState,
+} from "./kropki/kropki";
 import StatkiTable, { type StatkiSnapshot } from "./statki/StatkiTable";
 import {
   clearSavedStatkiGame,
@@ -449,6 +462,23 @@ export default function App() {
   const [wilkiState, setWilkiState] = useState<WilkiGameState | null>(null);
   const wilkiStateRef = useRef<WilkiGameState | null>(null);
   const [wilkiSnapshot, setWilkiSnapshot] = useState<WilkiSnapshot | null>(
+    null,
+  );
+  // Kropki (SPEC 30): stan offline z panelu oraz stan sesji saloniku.
+  const [kropkiKey, setKropkiKey] = useState(0);
+  const [kropkiConfig, setKropkiConfig] = useState<{
+    initialState: KropkiGameState;
+    humanSeats: number[];
+  } | null>(null);
+  const [kropkiInProgress, setKropkiInProgress] = useState(false);
+  const [kropkiMode, setKropkiMode] = useState<{
+    role: "host" | "guest";
+    localSeat: 0 | 1;
+    connected: boolean;
+  } | null>(null);
+  const [kropkiState, setKropkiState] = useState<KropkiGameState | null>(null);
+  const kropkiStateRef = useRef<KropkiGameState | null>(null);
+  const [kropkiSnapshot, setKropkiSnapshot] = useState<KropkiSnapshot | null>(
     null,
   );
   // Statki (SPEC 22): stan offline z panelu oraz stan sesji saloniku.
@@ -877,7 +907,9 @@ export default function App() {
                   ? warcabyInProgress || (gameStarted && !startPageOpen)
                   : currentGame === "wilki"
                     ? wilkiInProgress || (gameStarted && !startPageOpen)
-                    : gameStarted && !roundOver;
+                    : currentGame === "kropki"
+                      ? kropkiInProgress || (gameStarted && !startPageOpen)
+                      : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? "Bierzesz lewę"
@@ -1043,6 +1075,7 @@ export default function App() {
     clearSavedKolkoGame();
     clearSavedWarcabyGame();
     clearSavedWilkiGame();
+    clearSavedKropkiGame();
   }
   /** „Nowa gra": strona startowa (w trakcie partii najpierw potwierdzenie). */
   function openStartPage() {
@@ -1141,6 +1174,10 @@ export default function App() {
     setWilkiState(null);
     wilkiStateRef.current = null;
     setWilkiInProgress(false);
+    setKropkiMode(null);
+    setKropkiState(null);
+    kropkiStateRef.current = null;
+    setKropkiInProgress(false);
     setGameStarted(false);
     setStartPageOpen(true);
     setDialog(null);
@@ -1187,7 +1224,8 @@ export default function App() {
       | StatkiGameState
       | KolkoGameState
       | WarcabyGameState
-      | WilkiGameState,
+      | WilkiGameState
+      | KropkiGameState,
   ) {
     const snap = lobbyRef.current?.getSnapshot();
     const seat = snap?.selfSeat ?? 0;
@@ -1306,6 +1344,17 @@ export default function App() {
       });
       setWilkiInProgress(next.phase !== "gameOver");
       setWilkiKey((key) => key + 1);
+    } else if (gameId === "kropki") {
+      const next = state as KropkiGameState;
+      kropkiStateRef.current = next;
+      setKropkiState(next);
+      setKropkiMode({
+        role: snap?.isHost ? "host" : "guest",
+        localSeat: seat as 0 | 1,
+        connected: true,
+      });
+      setKropkiInProgress(next.phase !== "gameOver");
+      setKropkiKey((key) => key + 1);
     }
   }
 
@@ -1320,7 +1369,8 @@ export default function App() {
       | StatkiGameState
       | KolkoGameState
       | WarcabyGameState
-      | WilkiGameState,
+      | WilkiGameState
+      | KropkiGameState,
   ) {
     if (gameId === "tysiac") {
       dispatch({ type: "HYDRATE", state: state as GameState });
@@ -1348,6 +1398,9 @@ export default function App() {
     } else if (gameId === "wilki") {
       wilkiStateRef.current = state as WilkiGameState;
       setWilkiState(state as WilkiGameState);
+    } else if (gameId === "kropki") {
+      kropkiStateRef.current = state as KropkiGameState;
+      setKropkiState(state as KropkiGameState);
     }
   }
 
@@ -1491,9 +1544,11 @@ export default function App() {
               ? normalizeWarcabyDifficulty(pickedLevel)
               : id === "wilki"
                 ? normalizeWilkiDifficulty(pickedLevel)
-                : pickedLevel === "random"
-                  ? "hard"
-                  : pickedLevel;
+                : id === "kropki"
+                  ? normalizeKropkiDifficulty(pickedLevel)
+                  : pickedLevel === "random"
+                    ? "hard"
+                    : pickedLevel;
         setSettings((previous) => ({
           ...previous,
           difficulty: level,
@@ -1514,6 +1569,9 @@ export default function App() {
               : undefined,
           hostRole:
             id === "wilki" ? (config.hostRole ?? "random") : undefined,
+          boardSize: id === "kropki" ? (config.boardSize === 15 ? 15 : 20) : undefined,
+          linkDistance:
+            id === "kropki" ? (config.linkDistance === 2 ? 2 : 1) : undefined,
         });
         lobbyRef.current?.startGame();
         return;
@@ -1691,6 +1749,66 @@ export default function App() {
         if (!resumable) clearSavedWilkiGame();
         setTransition({ gameId: "wilki", active: true });
         setWilkiKey((key) => key + 1);
+        setDialog(null);
+        return;
+      }
+      if (id === "kropki") {
+        const human = config.seats[0];
+        const ai = config.seats.slice(1);
+        const level = normalizeKropkiDifficulty(
+          ai[0]?.difficulty ?? settings.difficulty,
+        );
+        // SPEC 25/30: Hot Seat = oba miejsca ludzkie (Czerwony / Niebieski).
+        const hotSeat = config.playMode === "hotseat";
+        const humanSeats = hotSeat
+          ? config.seats.map((_, index) => index)
+          : [0];
+        const playerNames = hotSeat
+          ? config.seats.map((seat) => seat.name)
+          : undefined;
+        const boardSize = config.boardSize === 15 ? 15 : 20;
+        const linkDistance = config.linkDistance === 2 ? 2 : 1;
+        // Zapis po powrocie/reloadzie: partia w toku o tej samej planszy,
+        // zasięgu łączenia, poziomie AI (Komputer) albo składzie (Hot Seat).
+        const saved = loadSavedKropkiGame();
+        const resumable =
+          saved &&
+          saved.phase === "playing" &&
+          saved.moveHistory.length > 0 &&
+          saved.boardSize === boardSize &&
+          saved.linkDistance === linkDistance &&
+          (saved.humanSeats ?? [0]).join(",") === humanSeats.join(",") &&
+          (hotSeat || kropkiAILevel(saved, 1) === level)
+            ? saved
+            : null;
+        const initial =
+          resumable ??
+          createKropkiGame(Math.random, human.name, level, [level], {
+            humanSeats,
+            playerNames,
+            boardSize,
+            linkDistance,
+          });
+        kropkiStateRef.current = null;
+        setKropkiConfig({
+          initialState: initial,
+          humanSeats: initial.humanSeats ?? humanSeats,
+        });
+        setKropkiMode(null);
+        setKropkiState(null);
+        setKropkiInProgress(false);
+        setSettings((previous) => ({
+          ...previous,
+          difficulty: level,
+          lastGame: "kropki",
+        }));
+        setPendingGame(null);
+        setGameStarted(true);
+        setStartPageOpen(false);
+        setStartNotice("");
+        if (!resumable) clearSavedKropkiGame();
+        setTransition({ gameId: "kropki", active: true });
+        setKropkiKey((key) => key + 1);
         setDialog(null);
         return;
       }
@@ -2228,6 +2346,52 @@ export default function App() {
     setWilkiInProgress(false);
     clearSavedWilkiGame();
     setWilkiKey((key) => key + 1);
+  }
+
+  /** Akcje Kropek w saloniku (offline KropkiTable woła lokalny reducer sam). */
+  function kropkiSendAction(action: KropkiAction) {
+    if (lobbyRef.current && mpViaLobby) {
+      lobbyRef.current.sendKropkiAction(action);
+    }
+  }
+
+  /**
+   * „Zagraj ponownie" w Kropkach offline: nowa partia na pustej planszy z
+   * tymi samymi imionami, planszą, zasięgiem łączenia i poziomem AI;
+   * numer partii rośnie.
+   */
+  function restartKropkiGame() {
+    if (lobbyRef.current || kropkiMode) {
+      openStartPage();
+      return;
+    }
+    const source = kropkiConfig?.initialState ?? kropkiStateRef.current ?? null;
+    const level = source
+      ? normalizeKropkiDifficulty(kropkiAILevel(source, 1))
+      : normalizeKropkiDifficulty(settings.difficulty);
+    const humanSeats = source?.humanSeats ?? [0];
+    const next = createKropkiGame(
+      Math.random,
+      source?.playerNames[0] ?? playerName,
+      level,
+      [level],
+      {
+        humanSeats,
+        playerNames: source?.playerNames,
+        boardSize: source?.boardSize ?? 20,
+        linkDistance: source?.linkDistance ?? 1,
+        gameNumber: (source?.gameNumber ?? 1) + 1,
+      },
+    );
+    kropkiStateRef.current = null;
+    setKropkiConfig({
+      initialState: next,
+      humanSeats: next.humanSeats ?? humanSeats,
+    });
+    setKropkiState(null);
+    setKropkiInProgress(false);
+    clearSavedKropkiGame();
+    setKropkiKey((key) => key + 1);
   }
 
   function panHostCreate(name: string) {
@@ -2942,7 +3106,9 @@ export default function App() {
                         ? "WARCABY. BICIE OBOWIĄZKOWE."
                         : currentGame === "wilki"
                           ? "WILKI I OWCA. PLANSZÓWKI."
-                          : DEFAULT_MODAL_EYEBROW
+                          : currentGame === "kropki"
+                            ? "KROPKI. OTACZAJ KROPKI PRZECIWNIKA."
+                            : DEFAULT_MODAL_EYEBROW
         }
       >
       <div className="app-shell">
@@ -2987,7 +3153,8 @@ export default function App() {
                           kolkoMode !== null ||
                           statkiMode !== null ||
                           warcabyMode !== null ||
-                          wilkiMode !== null
+                          wilkiMode !== null ||
+                          kropkiMode !== null
                         }
                         difficulty={settings.difficulty}
                         settings={settings}
@@ -3037,7 +3204,7 @@ export default function App() {
                     karty<span className="brand-period">.</span>
                   </div>
                   <span className="topbar-round">
-                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : currentGame === "warcaby" ? 1 : currentGame === "wilki" ? 1 : game.round).padStart(2, "0")}
+                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : currentGame === "warcaby" ? 1 : currentGame === "wilki" || currentGame === "kropki" ? 1 : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
                     <LobbyStatusButton
@@ -3341,6 +3508,30 @@ export default function App() {
                   : undefined
               }
               onSnapshot={setWilkiSnapshot}
+            />
+          ) : currentGame === "kropki" ? (
+            <KropkiTable
+              key={kropkiKey}
+              playerName={playerName}
+              difficulty={settings.difficulty}
+              speed={settings.speed}
+              onNewGame={kropkiMode ? openStartPage : restartKropkiGame}
+              onMenu={openStartPage}
+              onProgressChange={setKropkiInProgress}
+              initialState={kropkiConfig?.initialState}
+              initialHumanSeats={kropkiConfig?.humanSeats}
+              link={
+                kropkiMode && kropkiState
+                  ? {
+                      state: kropkiState,
+                      localSeat: kropkiMode.localSeat,
+                      humanSeats: lobbyLinkHumanSeats,
+                      connected: kropkiMode.connected,
+                      send: kropkiSendAction,
+                    }
+                  : undefined
+              }
+              onSnapshot={setKropkiSnapshot}
             />
           ) : currentGame === "statki" ? (
             <StatkiTable
@@ -4192,6 +4383,17 @@ export default function App() {
                               value: `${player.pieces}`,
                               isHuman: player.isHuman,
                             }))
+                        : currentGame === "kropki" && kropkiSnapshot
+                          ? kropkiSnapshot.players.map((player) => ({
+                              name: player.name,
+                              detail: `${kropkiColorLabel(player.color)} · ${player.captured} ${
+                                player.captured === 1
+                                  ? "otoczona kropka"
+                                  : "otoczonych kropek"
+                              }`,
+                              value: `${player.captured}`,
+                              isHuman: player.isHuman,
+                            }))
                         : currentGame === "statki" && statkiSnapshot
                           ? statkiSnapshot.players.map((player) => ({
                               name: player.name,
@@ -4231,6 +4433,8 @@ export default function App() {
                                   ? warcabySnapshot.events
                                   : currentGame === "wilki" && wilkiSnapshot
                                     ? wilkiSnapshot.events
+                                  : currentGame === "kropki" && kropkiSnapshot
+                                    ? kropkiSnapshot.events
                                   : currentGame === "statki" && statkiSnapshot
                                     ? statkiSnapshot.events
                                     : recentEvents.map((event) => ({ text: event.text }))
@@ -4311,7 +4515,8 @@ export default function App() {
               connectMode !== null ||
               kolkoMode !== null ||
               warcabyMode !== null ||
-              wilkiMode !== null
+              wilkiMode !== null ||
+              kropkiMode !== null
             }
             // Multiplayer
             isMultiplayer={isMultiplayer}

@@ -51,6 +51,7 @@ import { StatkiRulesBody } from "../statki/StatkiRules";
 import { KolkoRulesBody } from "../kolko/KolkoRules";
 import { WarcabyRulesBody } from "../warcaby/WarcabyRules";
 import { WilkiRulesBody } from "../wilki/WilkiRules";
+import { KropkiRulesBody } from "../kropki/KropkiRules";
 import { TrophyIcon } from "./TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
 
@@ -557,6 +558,17 @@ export default function Dialogs({
         wide
       >
         <WilkiRulesBody onClose={onClose} />
+      </Modal>
+    );
+  if (kind === "rules" && currentGameId === "kropki")
+    return (
+      <Modal
+        title="Kropki: otocz kropki przeciwnika pętlą."
+        subtitle="Siatka skrzyżowań 20×20 (albo 15×15). Stawiaj kropki na zmianę i zamykaj własne w zamknięte pętle wokół kropek przeciwnika."
+        onClose={onClose}
+        wide
+      >
+        <KropkiRulesBody onClose={onClose} />
       </Modal>
     );
   if (kind === "rules")

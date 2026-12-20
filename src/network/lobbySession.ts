@@ -84,6 +84,18 @@ import {
   type WilkiGameState,
 } from "../wilki/wilki";
 import { isWilkiGameState } from "../wilki/storage";
+import { chooseKropkiAIAction } from "../kropki/ai";
+import {
+  createKropkiGame,
+  kropkiReducer,
+  kropkiSeatToMove,
+  normalizeKropkiBoardSize,
+  normalizeKropkiDifficulty,
+  normalizeKropkiLinkDistance,
+  type KropkiAction,
+  type KropkiGameState,
+} from "../kropki/kropki";
+import { isKropkiGameState } from "../kropki/storage";
 import {
   createStatkiGame,
   statkiReducer,
@@ -108,7 +120,8 @@ export type LobbyGameId =
   | "statki"
   | "kolko"
   | "warcaby"
-  | "wilki";
+  | "wilki"
+  | "kropki";
 export type LobbyGameState =
   | GameState
   | PanGameState
@@ -118,7 +131,8 @@ export type LobbyGameState =
   | StatkiGameState
   | KolkoGameState
   | WarcabyGameState
-  | WilkiGameState;
+  | WilkiGameState
+  | KropkiGameState;
 export type LobbyStatus = "connecting" | "connected" | "disconnected" | "playing";
 
 export interface LobbyPlayer {
@@ -148,6 +162,10 @@ export interface LobbyGameConfig {
   targetWins?: number;
   /** SPEC 29: rola gospodarza w Wilkach i owcy (Owca / Wilki / losowo). */
   hostRole?: "O" | "W" | "random";
+  /** SPEC 30: rozmiar planszy Kropek (15 albo 20, domyślnie 20). */
+  boardSize?: number;
+  /** SPEC 30: zasięg łączenia kropek (1 albo 2 kratki, domyślnie 1). */
+  linkDistance?: number;
 }
 
 /** SPEC 23: długość odliczania startu meczu (pokaźny „Gotowy”). */
@@ -190,7 +208,8 @@ export function lobbyPlayerCountFor(
     gameId === "statki" ||
     gameId === "kolko" ||
     gameId === "warcaby" ||
-    gameId === "wilki"
+    gameId === "wilki" ||
+    gameId === "kropki"
   ) {
     return 2;
   }
@@ -218,6 +237,8 @@ export function lobbyGameLabel(gameId: LobbyGameId): string {
       return "Warcaby";
     case "wilki":
       return "Wilki i owca";
+    case "kropki":
+      return "Kropki";
     default:
       return "Tysiąc";
   }
@@ -279,6 +300,7 @@ type LobbyMessage =
   | { type: "kolko-action"; action: KolkoAction }
   | { type: "warcaby-action"; action: WarcabyAction }
   | { type: "wilki-action"; action: WilkiAction }
+  | { type: "kropki-action"; action: KropkiAction }
   | { type: "rename"; name: string }
   | { type: "join-declined"; reason?: string }
   | {
@@ -342,6 +364,7 @@ export interface LobbySession {
   sendKolkoAction: (action: KolkoAction) => void;
   sendWarcabyAction: (action: WarcabyAction) => void;
   sendWilkiAction: (action: WilkiAction) => void;
+  sendKropkiAction: (action: KropkiAction) => void;
   destroy: () => void;
 }
 
@@ -365,6 +388,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   let kolko: KolkoGameState | null = null;
   let warcaby: WarcabyGameState | null = null;
   let wilki: WilkiGameState | null = null;
+  let kropki: KropkiGameState | null = null;
   let timer: number | null = null;
 
   interface HostMatchSeat {
@@ -562,6 +586,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           "hard",
       );
     }
+    if (kropki) {
+      return normalizeKropkiDifficulty(
+        kropki.aiLevels?.[Math.max(0, seat - 1)] ??
+          pendingGame?.aiLevel ??
+          "medium",
+      );
+    }
     return pendingGame?.aiLevel ?? "hard";
   }
 
@@ -712,6 +743,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     kolko = null;
     warcaby = null;
     wilki = null;
+    kropki = null;
     started = false;
     status = "connected";
     error = "";
@@ -821,6 +853,20 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       );
       state.playerNames = [selfName, guestName(1) ?? state.playerNames[1]];
       wilki = state;
+    } else if (gameConfig.gameId === "kropki") {
+      const level = normalizeKropkiDifficulty(gameConfig.aiLevel);
+      const state = createKropkiGame(
+        config.random,
+        selfName,
+        level,
+        [level],
+        {
+          boardSize: normalizeKropkiBoardSize(gameConfig.boardSize),
+          linkDistance: normalizeKropkiLinkDistance(gameConfig.linkDistance),
+        },
+      );
+      state.playerNames = [selfName, guestName(1) ?? state.playerNames[1]];
+      kropki = state;
     } else if (gameConfig.gameId === "statki") {
       const state = createStatkiGame(
         config.random,
@@ -949,6 +995,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           state: filterWilkiForGuest(wilki),
           seat: guest.seat,
         });
+      } else if (kropki) {
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "kropki",
+          state: filterKropkiForGuest(kropki),
+          seat: guest.seat,
+        });
       }
     }
     push();
@@ -978,6 +1031,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     } else if (wilki) {
       config.onGameStart?.("wilki", wilki);
       scheduleWilki();
+    } else if (kropki) {
+      config.onGameStart?.("kropki", kropki);
+      scheduleKropki();
     }
   }
 
@@ -1430,6 +1486,79 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     scheduleWilki();
   }
 
+  function broadcastKropki() {
+    if (!kropki) return;
+    const publicState = filterKropkiForGuest(kropki);
+    for (const guest of guests.values()) {
+      if (
+        guest.seat < 0 ||
+        guest.seat >= kropki.playerCount ||
+        !guest.connected
+      ) {
+        continue;
+      }
+      hub?.sendTo(guest.id, {
+        type: "state-update",
+        gameId: "kropki",
+        state: publicState,
+      });
+    }
+    config.onGameState?.("kropki", kropki);
+    push();
+  }
+
+  /**
+   * Host Kropek: gdy w turze jest miejsce bez człowieka (brak gościa albo
+   * gość się rozłączył), kropkę stawia AI grające kolorem tego miejsca.
+   */
+  function scheduleKropki() {
+    clearTimer();
+    if (!isHost || !kropki || !started) return;
+    if (kropki.phase === "gameOver") return;
+    const seat = kropkiSeatToMove(kropki);
+    if (humanSeats().has(seat)) return;
+    const level = aiLevelForSeat(seat);
+    const snapshot = kropki;
+    timer = window.setTimeout(() => {
+      timer = null;
+      if (!kropki || destroyed || kropki !== snapshot) return;
+      if (kropki.phase !== "playing" || kropkiSeatToMove(kropki) !== seat) {
+        return;
+      }
+      const action = chooseKropkiAIAction(kropki, level, config.random);
+      if (!action) return;
+      const next = kropkiReducer(kropki, action);
+      if (next === kropki) return;
+      kropki = next;
+      broadcastKropki();
+      scheduleKropki();
+    }, Math.max(650, delayFor("normal")));
+  }
+
+  /**
+   * Wyjście gościa z partii Kropek (rozłączenie albo „Wyjdź” w trakcie gry)
+   * kończy ją walkowerem dla gospodarza — salonik zostaje otwarty.
+   */
+  function forfeitKropkiGuest(name: string): boolean {
+    if (!kropki || kropki.phase !== "playing") return false;
+    const next = kropkiReducer(kropki, { type: "ABANDON", seat: 1 });
+    if (next === kropki) return false;
+    kropki = next;
+    broadcastKropki();
+    system(`${name} opuścił grę — wygrywa ${selfName}.`);
+    return true;
+  }
+
+  /** Host stosuje akcję Kropek (swoją własną albo zweryfikowaną od gościa). */
+  function applyKropki(action: KropkiAction) {
+    if (!kropki) return;
+    const next = kropkiReducer(kropki, action);
+    if (next === kropki) return;
+    kropki = next;
+    broadcastKropki();
+    scheduleKropki();
+  }
+
   function broadcastStatki() {
     if (!statki) return;
     for (const guest of guests.values()) {
@@ -1585,6 +1714,32 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   }
 
   /**
+   * Gość Kropek może tylko postawić kropkę albo spasować ze swojego miejsca
+   * (MOVE/PLACE/PASS/RESIGN/ABANDON wyłącznie z własnego miejsca). Legalność
+   * współrzędnych i tury sprawdza reducer.
+   */
+  function ownsKropki(action: KropkiAction, seat: number): boolean {
+    if (!action || typeof action !== "object") return false;
+    if (
+      action.type === "PASS" ||
+      action.type === "RESIGN" ||
+      action.type === "ABANDON"
+    ) {
+      return Number.isInteger(action.seat) && action.seat === seat;
+    }
+    if (action.type !== "PLACE") return false;
+    if (!Number.isInteger(action.seat) || action.seat !== seat) return false;
+    return (
+      Number.isInteger(action.x) &&
+      Number.isInteger(action.y) &&
+      action.x >= 0 &&
+      action.x < 20 &&
+      action.y >= 0 &&
+      action.y < 20
+    );
+  }
+
+  /**
    * Gość Statków może tylko potwierdzić własną flotę i strzelać ze swojego
    * miejsca. Ustawianie floty (PLACE/ADD_CELL/ROTATE/RANDOMIZE) zostaje
    * lokalne u gościa do chwili SETUP.
@@ -1686,6 +1841,16 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         ) {
           return;
         }
+        // SPEC 30: w trakcie partii Kropek „Wyjdź” gościa to walkower.
+        if (
+          started &&
+          kropki &&
+          kropki.phase === "playing" &&
+          guest.seat === 1 &&
+          forfeitKropkiGuest(guest.name)
+        ) {
+          return;
+        }
         if (started || hostMatch) hostReturnToLobby();
         return;
       }
@@ -1750,6 +1915,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         if (!guest || !wilki || guest.seat < 0 || guest.seat > 1) return;
         if (!ownsWilki(message.action, guest.seat)) return;
         applyWilki(message.action);
+        return;
+      }
+      case "kropki-action": {
+        const guest = guests.get(guestId);
+        if (!guest || !kropki || guest.seat < 0 || guest.seat > 1) return;
+        if (!ownsKropki(message.action, guest.seat)) return;
+        applyKropki(message.action);
         return;
       }
       default:
@@ -1818,7 +1990,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           message.gameId !== "statki" &&
           message.gameId !== "kolko" &&
           message.gameId !== "warcaby" &&
-          message.gameId !== "wilki"
+          message.gameId !== "wilki" &&
+          message.gameId !== "kropki"
         ) {
           return;
         }
@@ -1843,6 +2016,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           return;
         }
         if (message.gameId === "wilki" && !isWilkiGameState(message.state)) {
+          return;
+        }
+        if (message.gameId === "kropki" && !isKropkiGameState(message.state)) {
           return;
         }
         if (typeof message.seat === "number" && message.seat >= 0) {
@@ -1963,6 +2139,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         if (message.gameId === "wilki" && !isWilkiGameState(message.state)) {
           return;
         }
+        if (message.gameId === "kropki" && !isKropkiGameState(message.state)) {
+          return;
+        }
         config.onGameState?.(message.gameId, message.state);
         return;
       }
@@ -2025,6 +2204,16 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
               // SPEC 29: wyjście gościa w trakcie partii Wilków i owcy kończy
               // ją walkowerem — gospodarz widzi „przeciwnik opuścił grę".
               if (!forfeitWilkiGuest(name)) {
+                system(`${name} opuścił salonik.`);
+              }
+            } else if (
+              kropki &&
+              seatedInGame &&
+              guest.seat === 1 &&
+              kropki.phase === "playing"
+            ) {
+              // SPEC 30: wyjście gościa w trakcie partii Kropek to walkower.
+              if (!forfeitKropkiGuest(name)) {
                 system(`${name} opuścił salonik.`);
               }
             } else if (warcaby && seatedInGame && guest.seat === 1) {
@@ -2219,6 +2408,10 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       if (next.gameId === "wilki") {
         pending.hostRole = next.hostRole ?? "random";
       }
+      if (next.gameId === "kropki") {
+        pending.boardSize = normalizeKropkiBoardSize(next.boardSize);
+        pending.linkDistance = normalizeKropkiLinkDistance(next.linkDistance);
+      }
       pendingGame = pending;
       // Ręczny skład hosta zostaje (bez dopełniania); automatyczny dopełniamy.
       materializeLineup(!lineupManual);
@@ -2394,6 +2587,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         hub?.send({ type: "wilki-action", action });
       }
     },
+    sendKropkiAction(action: KropkiAction) {
+      if (destroyed) return;
+      if (isHost) {
+        applyKropki(action);
+      } else {
+        hub?.send({ type: "kropki-action", action });
+      }
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -2465,6 +2666,11 @@ function filterWilkiForGuest(state: WilkiGameState): WilkiGameState {
   return structuredClone(state);
 }
 
+/** Stan Kropek dla gościa: plansza, bazy i wynik są jawne — kopia. */
+function filterKropkiForGuest(state: KropkiGameState): KropkiGameState {
+  return structuredClone(state);
+}
+
 
 /**
  * Stan Statków dla gościa: własna flota jawna, flota przeciwnika bez pól
@@ -2502,14 +2708,21 @@ export function isGameConfig(value: unknown): value is LobbyGameConfig {
       config.gameId === "statki" ||
       config.gameId === "kolko" ||
       config.gameId === "warcaby" ||
-      config.gameId === "wilki") &&
+      config.gameId === "wilki" ||
+      config.gameId === "kropki") &&
     typeof config.playerCount === "number" &&
     typeof config.aiLevel === "string" &&
     (config.targetWins == null || typeof config.targetWins === "number") &&
     (config.hostRole == null ||
       config.hostRole === "O" ||
       config.hostRole === "W" ||
-      config.hostRole === "random")
+      config.hostRole === "random") &&
+    (config.boardSize == null ||
+      config.boardSize === 15 ||
+      config.boardSize === 20) &&
+    (config.linkDistance == null ||
+      config.linkDistance === 1 ||
+      config.linkDistance === 2)
   );
 }
 

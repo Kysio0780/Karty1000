@@ -11,7 +11,8 @@ export type GameId =
   | "statki"
   | "kolko"
   | "warcaby"
-  | "wilki";
+  | "wilki"
+  | "kropki";
 export type GameStatus = "gotowa" | "wkrotce";
 /** Kategoria menu głównego (SPEC 20): wybór z logo filtruje listę gier. */
 export type GameCategory = "karty" | "planszowki" | "inne";
@@ -137,6 +138,17 @@ export const GAMES: GameEntry[] = [
     storageKey: "wilki.table.v1",
     eyebrow: "PLANSZÓWKI · 4 WILKI KONTRA OWCA",
     headline: "Owca ucieka w górę, Wilki zamykają linię.",
+  },
+  {
+    id: "kropki",
+    name: "Kropki",
+    tagline:
+      "Otaczaj kropki przeciwnika zamkniętą pętlą własnych kropek na siatce 20×20 (albo 15×15). Graj z komputerem, lokalnie albo przez Wi-Fi.",
+    status: "gotowa",
+    category: "inne",
+    storageKey: "kropki.table.v1",
+    eyebrow: "INNE · OTACZAJ KROPKI",
+    headline: "Zamknij pętlę, otocz przeciwnika.",
   },
 ];
 

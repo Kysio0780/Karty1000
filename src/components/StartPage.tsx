@@ -28,6 +28,11 @@ import {
 import { normalizeWarcabyDifficulty } from "../warcaby/warcaby";
 import { normalizeWilkiDifficulty } from "../wilki/wilki";
 import {
+  normalizeKropkiDifficulty,
+  type KropkiBoardSize,
+  type KropkiLinkDistance,
+} from "../kropki/kropki";
+import {
   lobbyGameLabel,
   lobbyPlayerCountFor,
   type LobbyGameConfig,
@@ -72,6 +77,10 @@ export interface GameConfig {
   playMode?: PlayMode;
   /** SPEC 29: rola gospodarza w Wilkach i owcy („random” = losowanie na starcie). */
   hostRole?: "O" | "W" | "random";
+  /** SPEC 30: rozmiar planszy Kropek (domyślnie 20×20). */
+  boardSize?: KropkiBoardSize;
+  /** SPEC 30: zasięg łączenia kropek (1 albo 2 kratki, domyślnie 1). */
+  linkDistance?: KropkiLinkDistance;
 }
 
 export type PlayMode = "komputer" | "salonik" | "hotseat";
@@ -87,6 +96,7 @@ export const GAME_PLAY_MODES: Record<GameId, PlayMode[]> = {
   kolko: ["komputer", "salonik", "hotseat"],
   warcaby: ["komputer", "salonik", "hotseat"],
   wilki: ["komputer", "salonik", "hotseat"],
+  kropki: ["komputer", "salonik", "hotseat"],
 };
 
 const PLAY_MODE_KEY_PREFIX = "tysiac.playMode.v1.";
@@ -657,7 +667,7 @@ export default function StartPage({
                 ? 2
                 : id === "warcaby"
                   ? 2
-                  : id === "wilki"
+                  : id === "wilki" || id === "kropki"
                     ? 2
                     : id === "kierki"
                 ? 4
@@ -679,7 +689,9 @@ export default function StartPage({
               ? normalizeWarcabyDifficulty(level)
               : id === "wilki"
                 ? normalizeWilkiDifficulty(level)
-                : level;
+                : id === "kropki"
+                  ? normalizeKropkiDifficulty(level)
+                  : level;
         const seats: GameSeatConfig[] = [
           { name: name || "Gracz", mode: "human", difficulty: seatLevel },
         ];
@@ -697,6 +709,8 @@ export default function StartPage({
           targetWins: id === "kolko" ? KOLKO_DEFAULT_TARGET : undefined,
           playMode: "komputer",
           hostRole: id === "wilki" ? "random" : undefined,
+          boardSize: id === "kropki" ? 20 : undefined,
+          linkDistance: id === "kropki" ? 1 : undefined,
         };
       }
 
@@ -729,6 +743,10 @@ export default function StartPage({
               : undefined,
           hostRole:
             id === "wilki" ? (draft.hostRole ?? "random") : undefined,
+          boardSize:
+            id === "kropki" ? (draft.boardSize === 15 ? 15 : 20) : undefined,
+          linkDistance:
+            id === "kropki" ? (draft.linkDistance === 2 ? 2 : 1) : undefined,
         });
       }
 
@@ -863,7 +881,8 @@ export default function StartPage({
     (activeGame?.id !== "statki" || config.playerCount === 2) &&
     (activeGame?.id !== "kolko" || config.playerCount === 2) &&
     (activeGame?.id !== "warcaby" || config.playerCount === 2) &&
-    (activeGame?.id !== "wilki" || config.playerCount === 2);
+    (activeGame?.id !== "wilki" || config.playerCount === 2) &&
+    (activeGame?.id !== "kropki" || config.playerCount === 2);
 
   // SPEC 27: widoczność bloków „Opcje” zależy tylko od gry i wybranego trybu.
   const countChoices: number[] | null = !activeGame
@@ -880,7 +899,8 @@ export default function StartPage({
     effectiveMode !== "hotseat" &&
     !(activeGame.id === "kolko" && effectiveMode === "komputer") &&
     !(activeGame.id === "warcaby" && effectiveMode === "komputer") &&
-    !(activeGame.id === "wilki" && effectiveMode === "komputer");
+    !(activeGame.id === "wilki" && effectiveMode === "komputer") &&
+    !(activeGame.id === "kropki" && effectiveMode === "komputer");
   const showKolkoAiSeat =
     activeGame?.id === "kolko" && effectiveMode === "komputer";
   const showWarcabyAiSeat =
@@ -891,6 +911,10 @@ export default function StartPage({
     activeGame?.id === "wilki" &&
     (effectiveMode === "komputer" ||
       (effectiveMode === "salonik" && lobbyHost));
+  const showKropkiAiSeat =
+    activeGame?.id === "kropki" && effectiveMode === "komputer";
+  const showBoardSize = activeGame?.id === "kropki";
+  const showLinkDistance = activeGame?.id === "kropki";
   const showSeries = activeGame?.id === "kolko";
   const showFleet = activeGame?.id === "statki";
   const showLobbyLineup = lobbyHost && !!config && config.playerCount > 1;
@@ -906,6 +930,9 @@ export default function StartPage({
       showWarcabyAiSeat ||
       showWilkiAiSeat ||
       showWilkiRole ||
+      showKropkiAiSeat ||
+      showBoardSize ||
+      showLinkDistance ||
       showSeries ||
       showFleet ||
       showLobbyLineup ||
@@ -925,7 +952,9 @@ export default function StartPage({
             ? normalizeWarcabyDifficulty(raw)
             : gameId === "wilki"
               ? normalizeWilkiDifficulty(raw)
-              : raw;
+              : gameId === "kropki"
+                ? normalizeKropkiDifficulty(raw)
+                : raw;
       return `AI (${aiLevelLabel(level)})`;
     };
     if (effectiveMode === "komputer") {
@@ -1521,6 +1550,39 @@ export default function StartPage({
                                 />
                               </svg>
                             )}
+                            {entry.id === "kropki" && (
+                              <svg
+                                className="start-brand-svg game-tile-svg"
+                                viewBox="0 0 20 22"
+                                aria-hidden="true"
+                                focusable="false"
+                              >
+                                <rect
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  x="3"
+                                  y="4"
+                                  width="14"
+                                  height="14"
+                                  rx="2.4"
+                                />
+                                <g className="start-brand-accent">
+                                  <circle cx="6.5" cy="7.5" r="1.05" />
+                                  <circle cx="10" cy="7.5" r="1.05" />
+                                  <circle cx="13.5" cy="7.5" r="1.05" />
+                                  <circle cx="6.5" cy="14.5" r="1.05" />
+                                  <circle cx="10" cy="14.5" r="1.05" />
+                                  <circle cx="13.5" cy="14.5" r="1.05" />
+                                </g>
+                                <circle
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  cx="10"
+                                  cy="11"
+                                  r="1.7"
+                                />
+                              </svg>
+                            )}
                             <strong>{entry.name}</strong>
                           </span>
                           <span
@@ -1817,6 +1879,58 @@ export default function StartPage({
                                       </div>
                                     )}
 
+                                    {showKropkiAiSeat && (
+                                      <div className="config-seats">
+                                        <div className="config-seat">
+                                          <span className="config-seat-index">
+                                            02
+                                          </span>
+                                          <span className="config-seat-name kolko-seat-name">
+                                            <strong>Przeciwnik / AI</strong>
+                                            <small>
+                                              {config.seats[1]?.name ||
+                                                "AI 2"}
+                                            </small>
+                                          </span>
+                                          <div
+                                            className="config-seat-modes"
+                                            role="group"
+                                            aria-label="Miejsce 2: AI"
+                                          >
+                                            <button
+                                              type="button"
+                                              className="config-mode is-active"
+                                              disabled
+                                            >
+                                              AI
+                                            </button>
+                                          </div>
+                                          <select
+                                            className="config-difficulty"
+                                            value={normalizeKropkiDifficulty(
+                                              config.seats[1]?.difficulty ??
+                                                difficulty,
+                                            )}
+                                            onChange={(event) =>
+                                              updateSeat(1, {
+                                                mode: "ai",
+                                                difficulty: event.target
+                                                  .value as Difficulty,
+                                              })
+                                            }
+                                            aria-label="Poziom AI przeciwnika"
+                                          >
+                                            <option value="easy">
+                                              Łatwy
+                                            </option>
+                                            <option value="medium">
+                                              Średni
+                                            </option>
+                                          </select>
+                                        </div>
+                                      </div>
+                                    )}
+
                                     {showWilkiRole && (
                                       <div className="config-field">
                                         <span className="config-label">
@@ -2002,6 +2116,115 @@ export default function StartPage({
                                             </div>
                                           );
                                         })}
+                                      </div>
+                                    )}
+
+                                    {showBoardSize && (
+                                      <div className="config-field">
+                                        <span className="config-label">
+                                          Rozmiar planszy
+                                        </span>
+                                        <div
+                                          className="config-options"
+                                          role="group"
+                                          aria-label="Rozmiar planszy Kropek"
+                                        >
+                                          {(
+                                            [15, 20] as KropkiBoardSize[]
+                                          ).map((size) => {
+                                            const active =
+                                              (config.boardSize ?? 20) === size;
+                                            return (
+                                              <button
+                                                key={size}
+                                                type="button"
+                                                className={`config-option ${
+                                                  active ? "is-active" : ""
+                                                }`}
+                                                aria-pressed={active}
+                                                onClick={() => {
+                                                  const next = {
+                                                    ...config,
+                                                    boardSize: size,
+                                                  };
+                                                  setConfigDraft(next);
+                                                  if (
+                                                    lobbyHost &&
+                                                    expandedGameId
+                                                  ) {
+                                                    syncLobbyConfig(
+                                                      expandedGameId,
+                                                      next,
+                                                    );
+                                                  }
+                                                }}
+                                              >
+                                                {size}×{size}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                        <p className="config-note">
+                                          Domyślnie 20×20 skrzyżowań. 15×15
+                                          daje większe kratki na mniejszych
+                                          ekranach.
+                                        </p>
+                                      </div>
+                                    )}
+
+                                    {showLinkDistance && (
+                                      <div className="config-field">
+                                        <span className="config-label">
+                                          Łączenie kropek
+                                        </span>
+                                        <div
+                                          className="config-options"
+                                          role="group"
+                                          aria-label="Zasięg łączenia kropek"
+                                        >
+                                          {(
+                                            [1, 2] as KropkiLinkDistance[]
+                                          ).map((distance) => {
+                                            const active =
+                                              (config.linkDistance ?? 1) ===
+                                              distance;
+                                            return (
+                                              <button
+                                                key={distance}
+                                                type="button"
+                                                className={`config-option ${
+                                                  active ? "is-active" : ""
+                                                }`}
+                                                aria-pressed={active}
+                                                onClick={() => {
+                                                  const next = {
+                                                    ...config,
+                                                    linkDistance: distance,
+                                                  };
+                                                  setConfigDraft(next);
+                                                  if (
+                                                    lobbyHost &&
+                                                    expandedGameId
+                                                  ) {
+                                                    syncLobbyConfig(
+                                                      expandedGameId,
+                                                      next,
+                                                    );
+                                                  }
+                                                }}
+                                              >
+                                                {distance === 1
+                                                  ? "1 kratka"
+                                                  : "2 kratki"}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                        <p className="config-note">
+                                          Domyślnie 1 kratka (pion, poziom,
+                                          ukos). „2 kratki” pozwala łączyć
+                                          kropki oddalone o dwie kratki.
+                                        </p>
                                       </div>
                                     )}
 

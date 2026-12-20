@@ -9551,23 +9551,69 @@ button.ttt-cell:focus-visible {
     0 0 0 2px color-mix(in srgb, var(--focus, #f7e2a0) 65%, transparent),
     0 2px 3px rgba(0, 0, 0, 0.4);
 }
+/* Niskie okna (np. 740×360 px): kolumna przewija się zamiast ściskać planszy.
+   Warcaby i Wilki dzielą klasy `.warcaby-layout` / `.warcaby-table`, więc
+   dostają wspólny wariant ze zmniejszonymi plakietkami i statusem.
+   Dolna granica ramki: Warcaby 200 px, Wilki 252 px (pole planszy 240 px,
+   komórka 30 px). */
 @media (max-height: 560px) {
+  .game-layout.warcaby-layout,
   .game-layout.wilki-layout {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
+  .game-layout.warcaby-layout .play-column,
   .game-layout.wilki-layout .play-column {
     height: auto;
     min-height: 100%;
   }
+  .game-table.warcaby-table,
   .game-table.wilki-table {
     flex: 0 0 auto;
     min-height: calc(100dvh + 90px);
   }
+  .game-table.warcaby-table .opponent-badge-wrapper,
+  .game-table.wilki-table .opponent-badge-wrapper {
+    top: 8px !important;
+  }
+  .game-table.warcaby-table .opponent-badge,
+  .game-table.wilki-table .opponent-badge {
+    gap: 2px;
+    padding: 4px 8px 5px;
+  }
+  .game-table.warcaby-table .opponent-badge-head,
+  .game-table.wilki-table .opponent-badge-head {
+    min-height: 0;
+  }
+  .game-table.warcaby-table .opponent-extra,
+  .game-table.wilki-table .opponent-extra {
+    margin-top: 1px;
+  }
+  .game-table.warcaby-table .table-center,
   .game-table.wilki-table .table-center {
+    top: 84px;
+    bottom: 62px;
     overflow: visible;
   }
-  .game-table.wilki-table .warcaby-board-frame {
+  .game-table.warcaby-table .warcaby-status-row,
+  .game-table.wilki-table .warcaby-status-row {
+    min-height: 22px;
+    gap: 4px;
+  }
+  .game-table.warcaby-table .warcaby-status-text,
+  .game-table.wilki-table .warcaby-status-text {
+    padding: 2px 8px;
+  }
+  .game-table.warcaby-table .warcaby-resign-button,
+  .game-table.wilki-table .warcaby-resign-button {
+    height: 22px;
+    padding: 0 7px;
+    font-size: 9.5px;
+  }
+  .game-table.warcaby-table .warcaby-board-frame {
     width: min(100%, 380px, max(200px, calc(100dvh - 286px)));
+  }
+  .game-table.wilki-table .warcaby-board-frame {
+    width: min(100%, 380px, max(252px, calc(100dvh - 286px)));
   }
 }

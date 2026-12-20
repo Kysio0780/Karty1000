@@ -525,7 +525,22 @@ export default function WarcabyTable({
       const reason = warcabyWinReasonText(state.winReason);
       if (hotSeat) resultTitle = `Wygrywa ${state.playerNames[winnerSeat]}`;
       else resultTitle = winnerSeat === humanSeat ? "Wygrana" : "Przegrana";
-      resultSubtitle = `${state.playerNames[winnerSeat]} (${color}) — ${reason}.`;
+      if (
+        state.winReason === "resigned" ||
+        state.winReason === "abandoned"
+      ) {
+        // FIX UI: po własnym poddaniu „przeciwnik poddał partię” myliło
+        // poddającego się — wskazujemy, kto faktycznie kończy partię.
+        const loserSeat = (1 - winnerSeat) as WarcabySeat;
+        const loserColor = warcabyColorLabel(
+          warcabyColorForSeat(state, loserSeat),
+        );
+        const verb =
+          state.winReason === "resigned" ? "poddaje partię" : "opuszcza grę";
+        resultSubtitle = `${state.playerNames[loserSeat]} (${loserColor}) ${verb} — wygrywa ${state.playerNames[winnerSeat]} (${color}).`;
+      } else {
+        resultSubtitle = `${state.playerNames[winnerSeat]} (${color}) — ${reason}.`;
+      }
     } else {
       resultSubtitle = `${warcabyWinReasonText(state.winReason)}.`;
     }

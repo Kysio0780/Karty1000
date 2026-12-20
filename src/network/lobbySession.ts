@@ -1405,6 +1405,21 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     }, Math.max(650, delayFor("normal")));
   }
 
+  /**
+   * SPEC 29: wyjście gościa z partii Wilków i owcy (rozłączenie albo
+   * „Wyjdź” w trakcie gry) kończy ją walkowerem dla gospodarza — salonik
+   * zostaje otwarty. Zwraca true, jeśli partia została zakończona.
+   */
+  function forfeitWilkiGuest(name: string): boolean {
+    if (!wilki || wilki.phase !== "playing") return false;
+    const next = wilkiReducer(wilki, { type: "ABANDON", seat: 1 });
+    if (next === wilki) return false;
+    wilki = next;
+    broadcastWilki();
+    system(`${name} opuścił grę — wygrywa ${selfName}.`);
+    return true;
+  }
+
   /** Host stosuje akcję Wilków i owcy (swoją własną albo zweryfikowaną od gościa). */
   function applyWilki(action: WilkiAction) {
     if (!wilki) return;
@@ -1660,6 +1675,17 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       case "request-lobby": {
         const guest = guests.get(guestId);
         if (!guest) return;
+        // SPEC 29: w trakcie partii Wilków „Wyjdź” gościa to walkower, a nie
+        // powrót całego saloniku do lobby (host widzi wynik, salonik trwa).
+        if (
+          started &&
+          wilki &&
+          wilki.phase === "playing" &&
+          guest.seat === 1 &&
+          forfeitWilkiGuest(guest.name)
+        ) {
+          return;
+        }
         if (started || hostMatch) hostReturnToLobby();
         return;
       }
@@ -1998,17 +2024,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             if (wilki && seatedInGame && guest.seat === 1) {
               // SPEC 29: wyjście gościa w trakcie partii Wilków i owcy kończy
               // ją walkowerem — gospodarz widzi „przeciwnik opuścił grę".
-              if (wilki.phase === "playing") {
-                const next = wilkiReducer(wilki, {
-                  type: "ABANDON",
-                  seat: 1,
-                });
-                if (next !== wilki) {
-                  wilki = next;
-                  broadcastWilki();
-                }
-                system(`${name} opuścił grę — wygrywa ${selfName}.`);
-              } else {
+              if (!forfeitWilkiGuest(name)) {
                 system(`${name} opuścił salonik.`);
               }
             } else if (warcaby && seatedInGame && guest.seat === 1) {

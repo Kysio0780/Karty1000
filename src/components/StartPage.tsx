@@ -219,6 +219,7 @@ export default function StartPage({
   const [categoryOpen, setCategoryOpen] = useState(false);
   const brandRef = useRef<HTMLDivElement>(null);
   const onlineRef = useRef<HTMLDivElement>(null);
+  const countdownRef = useRef<HTMLElement>(null);
   const scrollToGamesRef = useRef(false);
   // Swipe palcem w lewo/prawo na ekranie głównym = następna/poprzednia
   // kategoria. Śledzimy tylko główny wskaźnik (pointerId) i blokujemy gest,
@@ -272,6 +273,22 @@ export default function StartPage({
   useEffect(() => {
     if (guestInLobby) setOnlineOpen(true);
   }, [guestInLobby]);
+
+  // FIX UI: poczekalnia meczu (zwłaszcza u gościa z otwartym panelem Online)
+  // ma się od razu dosunąć do przycisku „Gotowy”, żeby nie trzeba było
+  // przewijać strony w trakcie 30 s odliczania (360/390/430 px).
+  const countdownActive = !!lobbyMatch && lobbyMatch.selfInMatch;
+  useEffect(() => {
+    if (!countdownActive) return;
+    const frame = window.requestAnimationFrame(() => {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      countdownRef.current?.scrollIntoView({
+        block: "center",
+        behavior: reduce ? "auto" : "smooth",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [countdownActive]);
 
   // Górny limit = pełne 30 s: pierwsza klatka przed tyknięciem efektu nie
   // pokaże wartości większej niż długość odliczania.
@@ -1155,6 +1172,7 @@ export default function StartPage({
             <section className="start-games" id="start-games" aria-label="Lista gier">
               {lobbyMatch && lobbyMatch.selfInMatch && (
                 <section
+                  ref={countdownRef}
                   className={`lobby-countdown${lobbyMatch.selfReady ? " is-ready" : ""}`}
                   aria-live="polite"
                   aria-label="Poczekalnia meczu"

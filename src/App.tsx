@@ -1028,6 +1028,22 @@ export default function App() {
     setExchangeTargets([]);
     setDialog(null);
   }
+  /**
+   * Celowe wyjście do menu: czyścimy zapisy wszystkich gier, żeby kolejne
+   * wejście zaczynało od nowa (brak wznawiania z zapisu). Odświeżenie strony
+   * w trakcie partii nadal korzysta z zapisu, bo tu go nie ruszamy.
+   */
+  function clearAllSavedGames() {
+    clearSavedGame();
+    clearSavedPanGame();
+    clearSavedKierkiGame();
+    clearSavedMemoryGame();
+    clearSavedConnectGame();
+    clearSavedStatkiGame();
+    clearSavedKolkoGame();
+    clearSavedWarcabyGame();
+    clearSavedWilkiGame();
+  }
   /** „Nowa gra": strona startowa (w trakcie partii najpierw potwierdzenie). */
   function openStartPage() {
     // SPEC 23: w salonie „nowa gra"/powrót po partii NIE zrywa połączenia —
@@ -1036,6 +1052,7 @@ export default function App() {
       returnToLobbyFromGame();
       return;
     }
+    clearAllSavedGames();
     setStartNotice("");
     setStartPageOpen(true);
     setDialog(null);
@@ -1054,6 +1071,7 @@ export default function App() {
       returnToLobbyFromGame();
       return;
     }
+    clearAllSavedGames();
     setGameStarted(false);
     setStartNotice("");
     setStartPageOpen(true);
@@ -1146,6 +1164,7 @@ export default function App() {
 
   /** Kończy salonik i wraca na stronę startową z komunikatem. */
   function endLobbySession(notice: string) {
+    clearAllSavedGames();
     lobbyLeavingRef.current = true;
     lobbyRef.current?.destroy();
     lobbyRef.current = null;

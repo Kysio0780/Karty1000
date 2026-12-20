@@ -493,7 +493,22 @@ export default function WilkiTable({
       const reason = wilkiWinReasonText(state.winReason);
       if (hotSeat) resultTitle = `Wygrywa ${state.playerNames[winnerSeat]}`;
       else resultTitle = winnerSeat === humanSeat ? "Wygrana" : "Przegrana";
-      resultSubtitle = `${state.playerNames[winnerSeat]} (${roleLabel}) — ${reason}.`;
+      if (
+        state.winReason === "resigned" ||
+        state.winReason === "abandoned"
+      ) {
+        // FIX UI: po własnym poddaniu „przeciwnik poddał partię” myliło
+        // poddającego się — wskazujemy, kto faktycznie kończy partię.
+        const loserSeat = (1 - winnerSeat) as WilkiSeat;
+        const loserLabel = wilkiRoleLabel(
+          wilkiRoleOfSeat(state, loserSeat),
+        );
+        const verb =
+          state.winReason === "resigned" ? "poddaje partię" : "opuszcza grę";
+        resultSubtitle = `${state.playerNames[loserSeat]} (${loserLabel}) ${verb} — wygrywa ${state.playerNames[winnerSeat]} (${roleLabel}).`;
+      } else {
+        resultSubtitle = `${state.playerNames[winnerSeat]} (${roleLabel}) — ${reason}.`;
+      }
     } else {
       resultSubtitle = `${wilkiWinReasonText(state.winReason)}.`;
     }

@@ -50,7 +50,8 @@ assert.equal(DEFAULT_GAME_ID, "tysiac");
 assert.equal(DEFAULT_SETTINGS.lastGame, "tysiac");
 assert.equal(isGameId("pan"), true);
 assert.equal(isGameId("tysiac"), true);
-assert.equal(isGameId("warcaby"), false);
+assert.equal(isGameId("warcaby"), true);
+assert.equal(isGameId("kropki"), true);
 assert.equal(isGameId(undefined), false);
 assert.equal(SETTINGS_KEY, "tysiac.settings.v1");
 

@@ -380,9 +380,34 @@ export default function ChinczykTable({
     seat: number,
     pawnId: number,
   ) {
-    if (event.key !== "Enter" && event.key !== " ") return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      handlePawnActivate(seat, pawnId);
+      return;
+    }
+    // FIX 2: strzałki przenoszą fokus po pionkach z legalnym ruchem
+    // (kolejność na planszy). Ruch nadal wykonuje tylko Enter/Spacja/klik.
+    const delta =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (delta === 0) return;
+    const svg = event.currentTarget.ownerSVGElement;
+    const targets = svg
+      ? Array.from(svg.querySelectorAll<SVGGElement>(".chinczyk-pawn.is-legal"))
+      : [];
+    if (targets.length === 0) return;
     event.preventDefault();
-    handlePawnActivate(seat, pawnId);
+    const current = targets.indexOf(event.currentTarget);
+    const nextIndex =
+      current < 0
+        ? delta > 0
+          ? 0
+          : targets.length - 1
+        : (current + delta + targets.length) % targets.length;
+    targets[nextIndex]?.focus();
   }
 
   const recentEvents = [...state.log].slice(-8).reverse();

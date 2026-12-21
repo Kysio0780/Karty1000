@@ -10346,12 +10346,37 @@ button.ttt-cell:focus-visible {
 .chinczyk-tip {
   border-top: 1px solid var(--line);
 }
+/* FIX 3: okno konfiguracji Chińczyka — przyklejona stopka („Zagrają… /
+   Rozpocznij grę”) nie może zasłaniać podpowiedzi pod „Koniec gry”.
+   Dzieci panelu nie kurczą się (wcześniej flex ściskał blok opcji o wysokość
+   stopki), dlatego panel przewija się do końca, a podpowiedź zostaje nad
+   stopką. */
+.game-config-panel[aria-label="Konfiguracja Chińczyk"] > * {
+  flex-shrink: 0;
+}
+.game-config-panel[aria-label="Konfiguracja Chińczyk"] {
+  max-height: 94dvh;
+}
 
 /* Niskie okna (np. 740×360): układ poziomy — plansza po lewej, po prawej
-   kostka, status, przyciski i lista graczy. Bez przewijania w pionie. */
+   HUD (tura + kostka), kostka, status, przyciski i lista graczy. Bez
+   przewijania w pionie. Aplikacja jest ograniczona do 480 px, więc w
+   poziomie dla Chińczyka poszerzamy ją do 620 px: plansza ok. 316–320 px
+   + czytelna prawa kolumna z miejscem na 3 plakietki przeciwników. */
 @media (max-height: 560px) and (min-width: 600px) {
+  .app-shell:has(.game-layout.chinczyk-layout) {
+    max-width: 620px;
+  }
+  .app-shell:has(.game-layout.chinczyk-layout) .topbar {
+    flex-basis: 44px;
+    height: 44px;
+  }
+  .app-shell:has(.game-layout.chinczyk-layout) .game-stage {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
   .game-layout.chinczyk-layout {
-    height: calc(100dvh - 64px);
+    height: calc(100dvh - 44px);
     overflow: hidden !important;
   }
   .game-layout.chinczyk-layout .play-column {
@@ -10361,9 +10386,9 @@ button.ttt-cell:focus-visible {
   .game-table.chinczyk-table {
     flex: 0 0 auto;
     min-height: 0;
-    height: calc(100dvh - 64px) !important;
-    width: calc(100% + 12px);
-    margin-left: -6px;
+    height: calc(100dvh - 44px) !important;
+    width: 100%;
+    margin-left: 0;
   }
   .game-table.chinczyk-table .table-center {
     top: 0;
@@ -10384,21 +10409,104 @@ button.ttt-cell:focus-visible {
     height: 100%;
     padding: 0;
   }
+  /* FIX 4: plansza wykorzystuje pełną wysokość okna (360 − 44 = 316 px)
+     zamiast 288 px; limit 340 px dla wyższych okien poziomych. */
   .game-table.chinczyk-table .warcaby-board-frame.chinczyk-board-frame {
     flex: 0 0 auto;
-    width: min(100%, calc(100dvh - 72px), 320px);
+    width: min(100%, calc(100dvh - 44px), 340px);
     min-width: 0;
   }
+  /* FIX 1: pasek „STÓŁ / Tura… · Kostka…” tylko nad prawą kolumną — kończy
+     się przed ramą planszy i nie wchodzi pod nią; pełny tekst widoczny. */
+  .game-table.chinczyk-table .table-hud {
+    top: 6px;
+    left: calc(min(100dvh - 44px, 340px) + 22px);
+    right: 10px;
+    height: 20px;
+    gap: 6px;
+  }
+  .game-table.chinczyk-table .table-hud-status {
+    overflow: visible;
+  }
+  /* Przeciwnicy: pionowa lista kompaktowych plakietek w prawej kolumnie
+     (nawet 3 przeciwników przy 4 graczach nie zasłania siebie ani kostki). */
+  .game-table.chinczyk-table .opponent-zone {
+    inset: auto;
+    top: 30px;
+    left: calc(min(100dvh - 44px, 340px) + 22px);
+    right: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    z-index: 5;
+  }
+  .game-table.chinczyk-table .opponent-badge-wrapper {
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    transform: none !important;
+    width: 100%;
+  }
+  .game-table.chinczyk-table .opponent-badge {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: auto;
+    min-height: 0;
+    padding: 3px 7px;
+    gap: 6px;
+    box-sizing: border-box;
+  }
+  .game-table.chinczyk-table .opponent-badge .opponent-badge-head {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    gap: 6px;
+  }
+  .game-table.chinczyk-table .opponent-badge .avatar {
+    width: 22px;
+    height: 22px;
+    font-size: 10px;
+  }
+  .game-table.chinczyk-table .opponent-badge .opponent-badge-head > .player-seat-copy {
+    align-items: flex-start;
+    text-align: left;
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .game-table.chinczyk-table .opponent-badge .opponent-status {
+    display: none;
+  }
+  .game-table.chinczyk-table .opponent-badge .opponent-extra {
+    width: auto;
+    margin-top: 0;
+    flex: 0 0 auto;
+  }
+  /* Prawa kolumna: kostka, status i „Poddaj się” dosunięte do dołu nad
+     plakietką gracza. */
   .game-table.chinczyk-table .warcaby-status-row.chinczyk-status-row {
     flex: 1 1 0;
+    align-self: stretch;
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
-    justify-content: center;
+    justify-content: flex-end;
     gap: 4px;
     min-width: 0;
     min-height: 0;
-    height: auto;
-    padding: 0;
+    height: 100%;
+    padding: 0 6px 46px 14px;
+    box-sizing: border-box;
   }
   .game-table.chinczyk-table .warcaby-status {
     flex: 0 0 auto;
@@ -10406,7 +10514,14 @@ button.ttt-cell:focus-visible {
     overflow: visible;
   }
   .game-table.chinczyk-table .chinczyk-dice {
+    flex-direction: row;
     align-self: center;
+    gap: 6px;
+    padding: 2px 9px;
+  }
+  .game-table.chinczyk-table .chinczyk-dice-svg {
+    width: 32px;
+    height: 32px;
   }
   .game-table.chinczyk-table .warcaby-resign-button {
     align-self: center;
@@ -10414,44 +10529,30 @@ button.ttt-cell:focus-visible {
     padding: 0 7px;
     font-size: 9.5px;
   }
-  .game-table.chinczyk-table .opponent-badge-wrapper {
-    top: 38px !important;
-    left: auto !important;
-    right: 4px !important;
-    transform: none !important;
-  }
-  .game-table.chinczyk-table .opponent-badge {
-    width: 118px;
-    min-width: 118px;
-    max-width: 118px;
-    height: auto;
-    padding: 4px 5px;
-    gap: 2px;
-  }
-  .game-table.chinczyk-table .opponent-badge .avatar {
-    width: 24px;
-    height: 24px;
-    font-size: 11px;
-  }
   .game-table.chinczyk-table .table-seat {
     top: auto;
-    left: auto;
-    right: 4px;
-    bottom: 8px;
-    width: 118px;
+    left: calc(min(100dvh - 44px, 340px) + 22px);
+    right: 10px;
+    bottom: 6px;
+    width: auto;
+    height: 38px;
   }
   .game-table.chinczyk-table .human-seat {
     position: static;
     transform: none;
-    width: 118px;
+    width: 100%;
     min-width: 0;
-    max-width: 118px;
-    padding: 4px 5px;
-    gap: 2px 4px;
-    flex-wrap: wrap;
-    justify-content: center;
+    max-width: none;
+    height: 38px;
+    padding: 0 8px;
+    gap: 6px;
+    justify-content: flex-start;
   }
-  .game-table.chinczyk-table .human-seat .avatar,
+  .game-table.chinczyk-table .human-seat .avatar {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
   .game-table.chinczyk-table .human-seat .human-status {
     display: none;
   }

@@ -33,6 +33,10 @@ import {
   type KropkiLinkDistance,
 } from "../kropki/kropki";
 import {
+  normalizeChinczykDifficulty,
+  type ChinczykEndMode,
+} from "../chinczyk/chinczyk";
+import {
   lobbyGameLabel,
   lobbyPlayerCountFor,
   type LobbyGameConfig,
@@ -81,6 +85,8 @@ export interface GameConfig {
   boardSize?: KropkiBoardSize;
   /** SPEC 30: zasięg łączenia kropek (1 albo 2 kratki, domyślnie 1). */
   linkDistance?: KropkiLinkDistance;
+  /** SPEC 31: koniec gry Chińczyka (domyślnie po wygranej pierwszego). */
+  endMode?: ChinczykEndMode;
 }
 
 export type PlayMode = "komputer" | "salonik" | "hotseat";
@@ -97,6 +103,7 @@ export const GAME_PLAY_MODES: Record<GameId, PlayMode[]> = {
   warcaby: ["komputer", "salonik", "hotseat"],
   wilki: ["komputer", "salonik", "hotseat"],
   kropki: ["komputer", "salonik", "hotseat"],
+  chinczyk: ["komputer", "salonik", "hotseat"],
 };
 
 const PLAY_MODE_KEY_PREFIX = "tysiac.playMode.v1.";
@@ -612,7 +619,9 @@ export default function StartPage({
       if (!allowed) return { ...current, playMode: "komputer" };
       if (mode === "hotseat") {
         const count =
-          id === "memory" ? Math.min(4, Math.max(2, current.playerCount)) : 2;
+          id === "memory" || id === "chinczyk"
+            ? Math.min(4, Math.max(2, current.playerCount))
+            : 2;
         const seats: GameSeatConfig[] = Array.from(
           { length: count },
           (_, index) => ({
@@ -628,9 +637,9 @@ export default function StartPage({
       const humanName =
         current.seats[0]?.name?.trim() || name?.trim() || "Gracz";
       const fixedCount =
-        id === "kierki" ? 4 : id === "tysiac" ? 3 : id === "memory" || id === "pan" ? null : 2;
-      const minCount = id === "pan" ? 2 : id === "memory" ? 1 : fixedCount ?? 2;
-      const maxCount = id === "pan" || id === "memory" ? 4 : fixedCount ?? 2;
+        id === "kierki" ? 4 : id === "tysiac" ? 3 : id === "memory" || id === "pan" || id === "chinczyk" ? null : 2;
+      const minCount = id === "pan" || id === "chinczyk" ? 2 : id === "memory" ? 1 : fixedCount ?? 2;
+      const maxCount = id === "pan" || id === "memory" || id === "chinczyk" ? 4 : fixedCount ?? 2;
       const count =
         fixedCount ?? Math.min(maxCount, Math.max(minCount, current.playerCount));
       const seats: GameSeatConfig[] = [
@@ -659,7 +668,11 @@ export default function StartPage({
         // Tysiąc 3): miejsca połączonych osób + AI. Offline: Kierki zawsze 4,
         // Tysiąc i Pan bez zmian (3 miejsca).
         const count =
-          id === "connect"
+          id === "chinczyk"
+            ? lobbyHost
+              ? 4
+              : 2
+            : id === "connect"
             ? 2
             : id === "statki"
               ? 2
@@ -691,7 +704,13 @@ export default function StartPage({
                 ? normalizeWilkiDifficulty(level)
                 : id === "kropki"
                   ? normalizeKropkiDifficulty(level)
-                  : level;
+                  : id === "chinczyk"
+                    ? // SPEC 31: domyślnie Średni — z globalnych ustawień
+                      // tylko „Łatwy” przechodzi, reszta na Średni.
+                      normalizeChinczykDifficulty(
+                        level === "easy" ? "easy" : "medium",
+                      )
+                    : level;
         const seats: GameSeatConfig[] = [
           { name: name || "Gracz", mode: "human", difficulty: seatLevel },
         ];
@@ -711,6 +730,7 @@ export default function StartPage({
           hostRole: id === "wilki" ? "random" : undefined,
           boardSize: id === "kropki" ? 20 : undefined,
           linkDistance: id === "kropki" ? 1 : undefined,
+          endMode: id === "chinczyk" ? "first" : undefined,
         };
       }
 
@@ -728,9 +748,11 @@ export default function StartPage({
               ? normalizeWarcabyDifficulty(picked)
               : id === "wilki"
                 ? normalizeWilkiDifficulty(picked)
-                : picked === "random"
-                  ? "hard"
-                  : picked;
+                : id === "chinczyk"
+                  ? normalizeChinczykDifficulty(picked)
+                  : picked === "random"
+                    ? "hard"
+                    : picked;
         multi.onSelectGame({
           gameId: id as LobbyGameId,
           aiLevel: level,
@@ -747,6 +769,12 @@ export default function StartPage({
             id === "kropki" ? (draft.boardSize === 15 ? 15 : 20) : undefined,
           linkDistance:
             id === "kropki" ? (draft.linkDistance === 2 ? 2 : 1) : undefined,
+          endMode:
+            id === "chinczyk"
+              ? draft.endMode === "full"
+                ? "full"
+                : "first"
+              : undefined,
         });
       }
 
@@ -882,7 +910,9 @@ export default function StartPage({
     (activeGame?.id !== "kolko" || config.playerCount === 2) &&
     (activeGame?.id !== "warcaby" || config.playerCount === 2) &&
     (activeGame?.id !== "wilki" || config.playerCount === 2) &&
-    (activeGame?.id !== "kropki" || config.playerCount === 2);
+    (activeGame?.id !== "kropki" || config.playerCount === 2) &&
+    (activeGame?.id !== "chinczyk" ||
+      (config.playerCount >= 2 && config.playerCount <= 4));
 
   // SPEC 27: widoczność bloków „Opcje” zależy tylko od gry i wybranego trybu.
   const countChoices: number[] | null = !activeGame
@@ -893,14 +923,17 @@ export default function StartPage({
         : [1, 2, 3, 4]
       : activeGame.id === "pan"
         ? [2, 3, 4]
-        : null;
+        : activeGame.id === "chinczyk"
+          ? [2, 3, 4]
+          : null;
   const showGenericSeats =
     !!activeGame &&
     effectiveMode !== "hotseat" &&
     !(activeGame.id === "kolko" && effectiveMode === "komputer") &&
     !(activeGame.id === "warcaby" && effectiveMode === "komputer") &&
     !(activeGame.id === "wilki" && effectiveMode === "komputer") &&
-    !(activeGame.id === "kropki" && effectiveMode === "komputer");
+    !(activeGame.id === "kropki" && effectiveMode === "komputer") &&
+    !(activeGame.id === "chinczyk" && effectiveMode === "komputer");
   const showKolkoAiSeat =
     activeGame?.id === "kolko" && effectiveMode === "komputer";
   const showWarcabyAiSeat =
@@ -913,6 +946,9 @@ export default function StartPage({
       (effectiveMode === "salonik" && lobbyHost));
   const showKropkiAiSeat =
     activeGame?.id === "kropki" && effectiveMode === "komputer";
+  const showChinczykAiSeat =
+    activeGame?.id === "chinczyk" && effectiveMode === "komputer";
+  const showChinczykEnd = activeGame?.id === "chinczyk";
   const showBoardSize = activeGame?.id === "kropki";
   const showLinkDistance = activeGame?.id === "kropki";
   const showSeries = activeGame?.id === "kolko";
@@ -931,6 +967,8 @@ export default function StartPage({
       showWilkiAiSeat ||
       showWilkiRole ||
       showKropkiAiSeat ||
+      showChinczykAiSeat ||
+      showChinczykEnd ||
       showBoardSize ||
       showLinkDistance ||
       showSeries ||
@@ -954,7 +992,9 @@ export default function StartPage({
               ? normalizeWilkiDifficulty(raw)
               : gameId === "kropki"
                 ? normalizeKropkiDifficulty(raw)
-                : raw;
+                : gameId === "chinczyk"
+                  ? normalizeChinczykDifficulty(raw)
+                  : raw;
       return `AI (${aiLevelLabel(level)})`;
     };
     if (effectiveMode === "komputer") {
@@ -1583,6 +1623,66 @@ export default function StartPage({
                                 />
                               </svg>
                             )}
+                            {entry.id === "chinczyk" && (
+                              <svg
+                                className="start-brand-svg game-tile-svg"
+                                viewBox="0 0 20 22"
+                                aria-hidden="true"
+                                focusable="false"
+                              >
+                                <rect
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  x="2.4"
+                                  y="3.4"
+                                  width="15.2"
+                                  height="15.2"
+                                  rx="3"
+                                />
+                                <g className="start-brand-accent">
+                                  <rect
+                                    x="3.8"
+                                    y="4.8"
+                                    width="4.4"
+                                    height="4.4"
+                                    rx="1.3"
+                                  />
+                                  <rect
+                                    x="11.8"
+                                    y="4.8"
+                                    width="4.4"
+                                    height="4.4"
+                                    rx="1.3"
+                                  />
+                                  <rect
+                                    x="3.8"
+                                    y="12.8"
+                                    width="4.4"
+                                    height="4.4"
+                                    rx="1.3"
+                                  />
+                                  <rect
+                                    x="11.8"
+                                    y="12.8"
+                                    width="4.4"
+                                    height="4.4"
+                                    rx="1.3"
+                                  />
+                                </g>
+                                <path
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  strokeLinecap="round"
+                                  d="M10 5.6 V16.4"
+                                />
+                                <path
+                                  className="start-brand-outline"
+                                  fill="none"
+                                  strokeLinecap="round"
+                                  d="M4.8 11 H15.2"
+                                />
+                              </svg>
+                            )}
                             <strong>{entry.name}</strong>
                           </span>
                           <span
@@ -1928,6 +2028,139 @@ export default function StartPage({
                                             </option>
                                           </select>
                                         </div>
+                                      </div>
+                                    )}
+
+                                    {showChinczykAiSeat && (
+                                      <div className="config-seats">
+                                        <div className="config-seat">
+                                          <span className="config-seat-index">
+                                            AI
+                                          </span>
+                                          <span className="config-seat-name kolko-seat-name">
+                                            <strong>Pozostali gracze</strong>
+                                            <small>
+                                              {config.seats
+                                                .slice(1)
+                                                .map(
+                                                  (seat) =>
+                                                    seat.name || "AI",
+                                                )
+                                                .join(", ") || "AI"}
+                                            </small>
+                                          </span>
+                                          <select
+                                            className="config-difficulty"
+                                            value={normalizeChinczykDifficulty(
+                                              config.seats[1]?.difficulty ??
+                                                difficulty,
+                                            )}
+                                            onChange={(event) => {
+                                              const level =
+                                                event.target.value as Difficulty;
+                                              const next: GameConfig = {
+                                                ...config,
+                                                seats: config.seats.map(
+                                                  (seat, index) =>
+                                                    index === 0
+                                                      ? seat
+                                                      : {
+                                                          ...seat,
+                                                          mode: "ai",
+                                                          difficulty: level,
+                                                        },
+                                                ),
+                                              };
+                                              setConfigDraft(next);
+                                              if (
+                                                lobbyHost &&
+                                                expandedGameId
+                                              ) {
+                                                syncLobbyConfig(
+                                                  expandedGameId,
+                                                  next,
+                                                );
+                                              }
+                                            }}
+                                            aria-label="Poziom AI"
+                                          >
+                                            <option value="easy">
+                                              Łatwy
+                                            </option>
+                                            <option value="medium">
+                                              Średni
+                                            </option>
+                                            <option value="hard">
+                                              Trudny
+                                            </option>
+                                          </select>
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {showChinczykEnd && (
+                                      <div className="config-field">
+                                        <span className="config-label">
+                                          Koniec gry
+                                        </span>
+                                        <div
+                                          className="config-options"
+                                          role="group"
+                                          aria-label="Koniec gry Chińczyk"
+                                        >
+                                          {(
+                                            [
+                                              {
+                                                id: "first",
+                                                label:
+                                                  "Po wygranej pierwszego",
+                                              },
+                                              {
+                                                id: "full",
+                                                label:
+                                                  "Do pełnego ukończenia",
+                                              },
+                                            ] as const
+                                          ).map((choice) => {
+                                            const active =
+                                              (config.endMode ?? "first") ===
+                                              choice.id;
+                                            return (
+                                              <button
+                                                key={choice.id}
+                                                type="button"
+                                                className={`config-option ${
+                                                  active ? "is-active" : ""
+                                                }`}
+                                                aria-pressed={active}
+                                                onClick={() => {
+                                                  const next: GameConfig = {
+                                                    ...config,
+                                                    endMode: choice.id,
+                                                  };
+                                                  setConfigDraft(next);
+                                                  if (
+                                                    lobbyHost &&
+                                                    expandedGameId
+                                                  ) {
+                                                    syncLobbyConfig(
+                                                      expandedGameId,
+                                                      next,
+                                                    );
+                                                  }
+                                                }}
+                                              >
+                                                {choice.label}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                        <p className="config-note">
+                                          „Po wygranej pierwszego” partia
+                                          kończy się w chwili wygranej. „Do
+                                          pełnego ukończenia” gracze grają o
+                                          kolejne miejsca.
+                                        </p>
                                       </div>
                                     )}
 
@@ -2393,6 +2626,16 @@ export default function StartPage({
                                     {showMemorySoloNote && (
                                       <p className="config-note">
                                         Tryb solo: grasz sam, bez AI.
+                                      </p>
+                                    )}
+
+                                    {showChinczykEnd && (
+                                      <p className="config-note">
+                                        {effectiveMode === "komputer"
+                                          ? "Wygrywa pierwszy gracz, który wprowadzi wszystkie 4 pionki do domu."
+                                          : effectiveMode === "hotseat"
+                                            ? "Gra na jednym urządzeniu, gracze na zmianę."
+                                            : "Gość, który opuści grę w trakcie partii, oddaje walkowerem — jego pionki znikają, a gra toczy się dalej między pozostałymi."}
                                       </p>
                                     )}
                                   </section>

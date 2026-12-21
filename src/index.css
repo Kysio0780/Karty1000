@@ -9954,3 +9954,510 @@ button.ttt-cell:focus-visible {
     display: none;
   }
 }
+
+/* ── Gra „Chińczyk" (chinczyk.table.v1, SPEC 31) ────────────────────────
+   Stół dziedziczy układ Warcabów (`.warcaby-*`), a plansza 15×15 jest
+   rysowana w SVG: bazy 6×6 w narożnikach, tor 52 pól, kolumny domu po 5
+   pól i środkowy kwadrat z czterema trójkątami mety. Kolory graczy to
+   tokeny zdefiniowane lokalnie pod `.chinczyk-table`. */
+.game-table.chinczyk-table {
+  --chinczyk-red: #ef5b4f;
+  --chinczyk-blue: #4f9cf0;
+  --chinczyk-yellow: #f2c14e;
+  --chinczyk-green: #5fbf6a;
+}
+
+/* ── Plakietki kolorów ────────────────────────────────────────────────── */
+.chinczyk-color-chip .chinczyk-mini-dot {
+  background: var(--chinczyk-red, #ef5b4f);
+  border-color: #ffd9cf;
+}
+.chinczyk-color-chip .chinczyk-mini-dot.is-blue {
+  background: var(--chinczyk-blue, #4f9cf0);
+  border-color: #d6e8ff;
+}
+.chinczyk-color-chip .chinczyk-mini-dot.is-yellow {
+  background: var(--chinczyk-yellow, #f2c14e);
+  border-color: #ffeec2;
+}
+.chinczyk-color-chip .chinczyk-mini-dot.is-green {
+  background: var(--chinczyk-green, #5fbf6a);
+  border-color: #d4f4d8;
+}
+.warcaby-color-chip.chinczyk-color-chip.is-red,
+.warcaby-color-chip.chinczyk-color-chip.is-blue,
+.warcaby-color-chip.chinczyk-color-chip.is-yellow,
+.warcaby-color-chip.chinczyk-color-chip.is-green {
+  color: var(--on-green, #f6efdc);
+}
+.warcaby-aside-meta .warcaby-color-chip.chinczyk-color-chip,
+.score-name .warcaby-color-chip.chinczyk-color-chip,
+.warcaby-result-row .warcaby-color-chip.chinczyk-color-chip,
+.kolko-result-side .warcaby-color-chip.chinczyk-color-chip {
+  color: var(--text-body);
+}
+
+/* ── HUD stołu ────────────────────────────────────────────────────────── */
+.chinczyk-hud {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.chinczyk-hud-sep {
+  opacity: 0.6;
+}
+.chinczyk-hud-item strong {
+  color: var(--focus, #f7e2a0);
+}
+
+/* ── Plansza ──────────────────────────────────────────────────────────── */
+.game-table.chinczyk-table .warcaby-board-frame {
+  width: min(100%, 640px, calc(100dvh - 300px));
+  min-width: min(100%, 320px);
+}
+.chinczyk-center {
+  gap: 4px;
+}
+.chinczyk-board {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      circle at 50% 42%,
+      color-mix(in srgb, var(--on-green) 22%, transparent),
+      transparent 68%
+    ),
+    color-mix(in srgb, var(--table-chip-bg) 82%, var(--on-green));
+  touch-action: manipulation;
+}
+.chinczyk-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Bazy, pola toru, kolumny domu, bramki i meta */
+.chinczyk-base {
+  stroke-width: 5;
+}
+.chinczyk-base.is-red {
+  fill: color-mix(in srgb, var(--chinczyk-red) 34%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--chinczyk-red) 72%, transparent);
+}
+.chinczyk-base.is-blue {
+  fill: color-mix(in srgb, var(--chinczyk-blue) 34%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--chinczyk-blue) 72%, transparent);
+}
+.chinczyk-base.is-yellow {
+  fill: color-mix(in srgb, var(--chinczyk-yellow) 34%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--chinczyk-yellow) 72%, transparent);
+}
+.chinczyk-base.is-green {
+  fill: color-mix(in srgb, var(--chinczyk-green) 34%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--chinczyk-green) 72%, transparent);
+}
+.chinczyk-base-inner {
+  fill: color-mix(in srgb, var(--table-chip-bg) 74%, transparent);
+  stroke: color-mix(in srgb, var(--on-green) 24%, transparent);
+  stroke-width: 4;
+}
+.chinczyk-cell {
+  fill: color-mix(in srgb, var(--on-green, #f6efdc) 88%, transparent);
+  stroke: color-mix(in srgb, var(--table-gold) 34%, transparent);
+  stroke-width: 3;
+}
+.chinczyk-cell.is-start.is-red {
+  fill: color-mix(in srgb, var(--chinczyk-red) 46%, var(--on-green));
+  stroke: var(--chinczyk-red);
+}
+.chinczyk-cell.is-start.is-blue {
+  fill: color-mix(in srgb, var(--chinczyk-blue) 46%, var(--on-green));
+  stroke: var(--chinczyk-blue);
+}
+.chinczyk-cell.is-start.is-yellow {
+  fill: color-mix(in srgb, var(--chinczyk-yellow) 46%, var(--on-green));
+  stroke: var(--chinczyk-yellow);
+}
+.chinczyk-cell.is-start.is-green {
+  fill: color-mix(in srgb, var(--chinczyk-green) 46%, var(--on-green));
+  stroke: var(--chinczyk-green);
+}
+.chinczyk-safe-star {
+  fill: color-mix(in srgb, var(--on-green, #f6efdc) 66%, transparent);
+  stroke: color-mix(in srgb, var(--on-green, #f6efdc) 92%, transparent);
+  stroke-width: 3;
+  pointer-events: none;
+}
+.chinczyk-home {
+  stroke-width: 3;
+}
+.chinczyk-home.is-red {
+  fill: color-mix(in srgb, var(--chinczyk-red) 58%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--chinczyk-red) 84%, transparent);
+}
+.chinczyk-home.is-blue {
+  fill: color-mix(in srgb, var(--chinczyk-blue) 58%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--chinczyk-blue) 84%, transparent);
+}
+.chinczyk-home.is-yellow {
+  fill: color-mix(in srgb, var(--chinczyk-yellow) 58%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--chinczyk-yellow) 84%, transparent);
+}
+.chinczyk-home.is-green {
+  fill: color-mix(in srgb, var(--chinczyk-green) 58%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--chinczyk-green) 84%, transparent);
+}
+.chinczyk-gate {
+  stroke-width: 3;
+}
+.chinczyk-gate.is-red {
+  fill: color-mix(in srgb, var(--chinczyk-red) 30%, var(--on-green));
+  stroke: color-mix(in srgb, var(--chinczyk-red) 70%, transparent);
+}
+.chinczyk-gate.is-blue {
+  fill: color-mix(in srgb, var(--chinczyk-blue) 30%, var(--on-green));
+  stroke: color-mix(in srgb, var(--chinczyk-blue) 70%, transparent);
+}
+.chinczyk-gate.is-yellow {
+  fill: color-mix(in srgb, var(--chinczyk-yellow) 30%, var(--on-green));
+  stroke: color-mix(in srgb, var(--chinczyk-yellow) 70%, transparent);
+}
+.chinczyk-gate.is-green {
+  fill: color-mix(in srgb, var(--chinczyk-green) 30%, var(--on-green));
+  stroke: color-mix(in srgb, var(--chinczyk-green) 70%, transparent);
+}
+.chinczyk-meta {
+  stroke: color-mix(in srgb, var(--table-gold) 45%, transparent);
+  stroke-width: 5;
+}
+.chinczyk-meta.is-red {
+  fill: color-mix(in srgb, var(--chinczyk-red) 64%, var(--table-chip-bg));
+}
+.chinczyk-meta.is-blue {
+  fill: color-mix(in srgb, var(--chinczyk-blue) 64%, var(--table-chip-bg));
+}
+.chinczyk-meta.is-yellow {
+  fill: color-mix(in srgb, var(--chinczyk-yellow) 64%, var(--table-chip-bg));
+}
+.chinczyk-meta.is-green {
+  fill: color-mix(in srgb, var(--chinczyk-green) 64%, var(--table-chip-bg));
+}
+.chinczyk-meta-center {
+  fill: color-mix(in srgb, var(--table-chip-bg) 88%, transparent);
+  stroke: color-mix(in srgb, var(--table-gold) 42%, transparent);
+  stroke-width: 4;
+}
+.chinczyk-last-ring {
+  fill: none;
+  stroke: var(--focus, #f7e2a0);
+  stroke-width: 6;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* ── Pionki ───────────────────────────────────────────────────────────── */
+.chinczyk-pawn {
+  outline: none;
+  transition: transform 250ms ease;
+}
+.chinczyk-pawn.is-legal {
+  cursor: pointer;
+}
+.chinczyk-pawn-disc {
+  stroke-width: 5;
+}
+.chinczyk-pawn.is-red .chinczyk-pawn-disc {
+  fill: var(--chinczyk-red, #ef5b4f);
+  stroke: #ffd9cf;
+}
+.chinczyk-pawn.is-blue .chinczyk-pawn-disc {
+  fill: var(--chinczyk-blue, #4f9cf0);
+  stroke: #d6e8ff;
+}
+.chinczyk-pawn.is-yellow .chinczyk-pawn-disc {
+  fill: var(--chinczyk-yellow, #f2c14e);
+  stroke: #fff3d0;
+}
+.chinczyk-pawn.is-green .chinczyk-pawn-disc {
+  fill: var(--chinczyk-green, #5fbf6a);
+  stroke: #d9f7dd;
+}
+.chinczyk-pawn-num {
+  fill: rgba(10, 22, 16, 0.88);
+  font-size: 34px;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.chinczyk-pawn.is-legal .chinczyk-pawn-disc,
+.chinczyk-pawn.is-last .chinczyk-pawn-disc {
+  stroke: var(--focus, #f7e2a0);
+}
+.chinczyk-pawn.is-legal:hover .chinczyk-pawn-disc {
+  filter: brightness(1.12);
+}
+.chinczyk-pawn:focus-visible .chinczyk-pawn-disc {
+  stroke: var(--focus, #f7e2a0);
+  stroke-width: 9;
+}
+.chinczyk-count-disc {
+  fill: color-mix(in srgb, var(--bg-panel, #14261c) 90%, transparent);
+  stroke: color-mix(in srgb, var(--table-gold) 55%, transparent);
+  stroke-width: 3;
+}
+.chinczyk-count-text {
+  fill: var(--on-green, #f6efdc);
+  font-size: 26px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+/* ── Kostka ───────────────────────────────────────────────────────────── */
+.chinczyk-dice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-panel) 78%, transparent);
+  color: var(--on-green, #f6efdc);
+  cursor: default;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.chinczyk-dice:disabled {
+  opacity: 0.78;
+}
+.chinczyk-dice.is-ready {
+  cursor: pointer;
+  border-color: color-mix(in srgb, var(--focus, #f7e2a0) 60%, transparent);
+}
+.chinczyk-dice.is-ready:hover {
+  background: color-mix(in srgb, var(--focus, #f7e2a0) 14%, transparent);
+}
+.chinczyk-dice:focus-visible {
+  outline: 2px solid var(--focus, #f7e2a0);
+  outline-offset: 2px;
+}
+.chinczyk-dice.is-bonus {
+  border-color: color-mix(in srgb, var(--chinczyk-green) 70%, transparent);
+}
+.chinczyk-dice-svg {
+  display: block;
+  width: 42px;
+  height: 42px;
+}
+.chinczyk-dice-face {
+  fill: color-mix(in srgb, var(--on-green, #f6efdc) 92%, transparent);
+  stroke: color-mix(in srgb, var(--table-gold) 55%, transparent);
+  stroke-width: 4;
+}
+.chinczyk-dice-pip {
+  fill: #16281f;
+}
+.chinczyk-dice-idle {
+  fill: #16281f;
+  font-size: 54px;
+  font-weight: 700;
+}
+.chinczyk-dice-hint {
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+@keyframes chinczyk-hint-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chinczyk-dice.is-ready .chinczyk-dice-hint {
+    animation: chinczyk-hint-pulse 1.4s ease-in-out infinite;
+  }
+  .chinczyk-pawn.is-legal .chinczyk-pawn-disc {
+    animation: chinczyk-pawn-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes chinczyk-pawn-pulse {
+  0%,
+  100% {
+    stroke-opacity: 0.65;
+  }
+  50% {
+    stroke-opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chinczyk-pawn {
+    transition: none;
+  }
+  .chinczyk-dice.is-ready .chinczyk-dice-hint,
+  .chinczyk-pawn.is-legal .chinczyk-pawn-disc {
+    animation: none;
+  }
+  .chinczyk-board.is-nudge {
+    animation: none !important;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chinczyk-board.is-nudge {
+    animation: warcaby-nudge 0.36s ease;
+  }
+}
+
+/* ── Pasek statusu i wiersz kostki ────────────────────────────────────── */
+.game-table.chinczyk-table .warcaby-status-text {
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  line-height: 1.2;
+  font-size: 10.5px;
+  padding: 3px 8px;
+  text-align: center;
+}
+.chinczyk-status-row {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.score-row.is-out {
+  opacity: 0.55;
+}
+.chinczyk-tip {
+  border-top: 1px solid var(--line);
+}
+
+/* Niskie okna (np. 740×360): układ poziomy — plansza po lewej, po prawej
+   kostka, status, przyciski i lista graczy. Bez przewijania w pionie. */
+@media (max-height: 560px) and (min-width: 600px) {
+  .game-layout.chinczyk-layout {
+    height: calc(100dvh - 64px);
+    overflow: hidden !important;
+  }
+  .game-layout.chinczyk-layout .play-column {
+    height: 100%;
+    min-height: 0;
+  }
+  .game-table.chinczyk-table {
+    flex: 0 0 auto;
+    min-height: 0;
+    height: calc(100dvh - 64px) !important;
+    width: calc(100% + 12px);
+    margin-left: -6px;
+  }
+  .game-table.chinczyk-table .table-center {
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0 4px;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+  .game-table.chinczyk-table .warcaby-center.chinczyk-center {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+  }
+  .game-table.chinczyk-table .warcaby-board-frame.chinczyk-board-frame {
+    flex: 0 0 auto;
+    width: min(100%, calc(100dvh - 72px), 320px);
+    min-width: 0;
+  }
+  .game-table.chinczyk-table .warcaby-status-row.chinczyk-status-row {
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 0;
+    height: auto;
+    padding: 0;
+  }
+  .game-table.chinczyk-table .warcaby-status {
+    flex: 0 0 auto;
+    align-items: flex-start;
+    overflow: visible;
+  }
+  .game-table.chinczyk-table .chinczyk-dice {
+    align-self: center;
+  }
+  .game-table.chinczyk-table .warcaby-resign-button {
+    align-self: center;
+    height: 22px;
+    padding: 0 7px;
+    font-size: 9.5px;
+  }
+  .game-table.chinczyk-table .opponent-badge-wrapper {
+    top: 38px !important;
+    left: auto !important;
+    right: 4px !important;
+    transform: none !important;
+  }
+  .game-table.chinczyk-table .opponent-badge {
+    width: 118px;
+    min-width: 118px;
+    max-width: 118px;
+    height: auto;
+    padding: 4px 5px;
+    gap: 2px;
+  }
+  .game-table.chinczyk-table .opponent-badge .avatar {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+  .game-table.chinczyk-table .table-seat {
+    top: auto;
+    left: auto;
+    right: 4px;
+    bottom: 8px;
+    width: 118px;
+  }
+  .game-table.chinczyk-table .human-seat {
+    position: static;
+    transform: none;
+    width: 118px;
+    min-width: 0;
+    max-width: 118px;
+    padding: 4px 5px;
+    gap: 2px 4px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .game-table.chinczyk-table .human-seat .avatar,
+  .game-table.chinczyk-table .human-seat .human-status {
+    display: none;
+  }
+  .game-table.chinczyk-table .table-watermark,
+  .game-table.chinczyk-table .table-bottom-left,
+  .game-table.chinczyk-table .table-bottom-right {
+    display: none;
+  }
+}

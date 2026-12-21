@@ -159,6 +159,19 @@ import {
   type KropkiAction,
   type KropkiGameState,
 } from "./kropki/kropki";
+import ChinczykTable, { type ChinczykSnapshot } from "./chinczyk/ChinczykTable";
+import {
+  clearSavedChinczykGame,
+  loadSavedChinczykGame,
+} from "./chinczyk/storage";
+import {
+  chinczykAILevel,
+  chinczykColorLabel,
+  createChinczykGame,
+  normalizeChinczykDifficulty,
+  type ChinczykAction,
+  type ChinczykGameState,
+} from "./chinczyk/chinczyk";
 import StatkiTable, { type StatkiSnapshot } from "./statki/StatkiTable";
 import {
   clearSavedStatkiGame,
@@ -481,6 +494,24 @@ export default function App() {
   const [kropkiSnapshot, setKropkiSnapshot] = useState<KropkiSnapshot | null>(
     null,
   );
+  // Chińczyk (SPEC 31): stan offline z panelu oraz stan sesji saloniku.
+  const [chinczykKey, setChinczykKey] = useState(0);
+  const [chinczykConfig, setChinczykConfig] = useState<{
+    initialState: ChinczykGameState;
+    humanSeats: number[];
+  } | null>(null);
+  const [chinczykInProgress, setChinczykInProgress] = useState(false);
+  const [chinczykMode, setChinczykMode] = useState<{
+    role: "host" | "guest";
+    localSeat: 0 | 1 | 2 | 3;
+    connected: boolean;
+  } | null>(null);
+  const [chinczykState, setChinczykState] = useState<ChinczykGameState | null>(
+    null,
+  );
+  const chinczykStateRef = useRef<ChinczykGameState | null>(null);
+  const [chinczykSnapshot, setChinczykSnapshot] =
+    useState<ChinczykSnapshot | null>(null);
   // Statki (SPEC 22): stan offline z panelu oraz stan sesji saloniku.
   const [statkiKey, setStatkiKey] = useState(0);
   const [statkiConfig, setStatkiConfig] = useState<{
@@ -909,7 +940,9 @@ export default function App() {
                     ? wilkiInProgress || (gameStarted && !startPageOpen)
                     : currentGame === "kropki"
                       ? kropkiInProgress || (gameStarted && !startPageOpen)
-                      : gameStarted && !roundOver;
+                      : currentGame === "chinczyk"
+                        ? chinczykInProgress || (gameStarted && !startPageOpen)
+                        : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? "Bierzesz lewę"
@@ -1076,6 +1109,7 @@ export default function App() {
     clearSavedWarcabyGame();
     clearSavedWilkiGame();
     clearSavedKropkiGame();
+    clearSavedChinczykGame();
   }
   /** „Nowa gra": strona startowa (w trakcie partii najpierw potwierdzenie). */
   function openStartPage() {
@@ -1178,6 +1212,10 @@ export default function App() {
     setKropkiState(null);
     kropkiStateRef.current = null;
     setKropkiInProgress(false);
+    setChinczykMode(null);
+    setChinczykState(null);
+    chinczykStateRef.current = null;
+    setChinczykInProgress(false);
     setGameStarted(false);
     setStartPageOpen(true);
     setDialog(null);
@@ -1225,7 +1263,8 @@ export default function App() {
       | KolkoGameState
       | WarcabyGameState
       | WilkiGameState
-      | KropkiGameState,
+      | KropkiGameState
+      | ChinczykGameState,
   ) {
     const snap = lobbyRef.current?.getSnapshot();
     const seat = snap?.selfSeat ?? 0;
@@ -1355,6 +1394,17 @@ export default function App() {
       });
       setKropkiInProgress(next.phase !== "gameOver");
       setKropkiKey((key) => key + 1);
+    } else if (gameId === "chinczyk") {
+      const next = state as ChinczykGameState;
+      chinczykStateRef.current = next;
+      setChinczykState(next);
+      setChinczykMode({
+        role: snap?.isHost ? "host" : "guest",
+        localSeat: seat as 0 | 1 | 2 | 3,
+        connected: true,
+      });
+      setChinczykInProgress(next.phase !== "gameOver");
+      setChinczykKey((key) => key + 1);
     }
   }
 
@@ -1370,7 +1420,8 @@ export default function App() {
       | KolkoGameState
       | WarcabyGameState
       | WilkiGameState
-      | KropkiGameState,
+      | KropkiGameState
+      | ChinczykGameState,
   ) {
     if (gameId === "tysiac") {
       dispatch({ type: "HYDRATE", state: state as GameState });
@@ -1401,6 +1452,9 @@ export default function App() {
     } else if (gameId === "kropki") {
       kropkiStateRef.current = state as KropkiGameState;
       setKropkiState(state as KropkiGameState);
+    } else if (gameId === "chinczyk") {
+      chinczykStateRef.current = state as ChinczykGameState;
+      setChinczykState(state as ChinczykGameState);
     }
   }
 
@@ -1546,9 +1600,11 @@ export default function App() {
                 ? normalizeWilkiDifficulty(pickedLevel)
                 : id === "kropki"
                   ? normalizeKropkiDifficulty(pickedLevel)
-                  : pickedLevel === "random"
-                    ? "hard"
-                    : pickedLevel;
+                  : id === "chinczyk"
+                    ? normalizeChinczykDifficulty(pickedLevel)
+                    : pickedLevel === "random"
+                      ? "hard"
+                      : pickedLevel;
         setSettings((previous) => ({
           ...previous,
           difficulty: level,
@@ -1572,6 +1628,12 @@ export default function App() {
           boardSize: id === "kropki" ? (config.boardSize === 15 ? 15 : 20) : undefined,
           linkDistance:
             id === "kropki" ? (config.linkDistance === 2 ? 2 : 1) : undefined,
+          endMode:
+            id === "chinczyk"
+              ? config.endMode === "full"
+                ? "full"
+                : "first"
+              : undefined,
         });
         lobbyRef.current?.startGame();
         return;
@@ -1809,6 +1871,66 @@ export default function App() {
         if (!resumable) clearSavedKropkiGame();
         setTransition({ gameId: "kropki", active: true });
         setKropkiKey((key) => key + 1);
+        setDialog(null);
+        return;
+      }
+      if (id === "chinczyk") {
+        const human = config.seats[0];
+        const ai = config.seats.slice(1);
+        const level = normalizeChinczykDifficulty(
+          ai[0]?.difficulty ?? settings.difficulty,
+        );
+        // SPEC 25/31: Hot Seat = wszystkie miejsca ludzkie (imiona z panelu).
+        const hotSeat = config.playMode === "hotseat";
+        const humanSeats = hotSeat
+          ? config.seats.map((_, index) => index)
+          : [0];
+        const playerNames = hotSeat
+          ? config.seats.map((seat) => seat.name)
+          : undefined;
+        const playerCount = Math.min(4, Math.max(2, config.playerCount));
+        const endMode = config.endMode === "full" ? "full" : "first";
+        // Zapis po powrocie/reloadzie: partia w toku o tym samym składzie,
+        // liczbie miejsc, końcu gry i poziomie AI.
+        const saved = loadSavedChinczykGame();
+        const resumable =
+          saved &&
+          saved.phase === "playing" &&
+          saved.moveHistory.length > 0 &&
+          saved.playerCount === playerCount &&
+          saved.endMode === endMode &&
+          (saved.humanSeats ?? [0]).join(",") === humanSeats.join(",") &&
+          (hotSeat || chinczykAILevel(saved, 1) === level)
+            ? saved
+            : null;
+        const initial =
+          resumable ??
+          createChinczykGame(Math.random, human.name, level, [level], {
+            playerCount,
+            humanSeats,
+            playerNames,
+            endMode,
+          });
+        chinczykStateRef.current = null;
+        setChinczykConfig({
+          initialState: initial,
+          humanSeats: initial.humanSeats ?? humanSeats,
+        });
+        setChinczykMode(null);
+        setChinczykState(null);
+        setChinczykInProgress(false);
+        setSettings((previous) => ({
+          ...previous,
+          difficulty: level,
+          lastGame: "chinczyk",
+        }));
+        setPendingGame(null);
+        setGameStarted(true);
+        setStartPageOpen(false);
+        setStartNotice("");
+        if (!resumable) clearSavedChinczykGame();
+        setTransition({ gameId: "chinczyk", active: true });
+        setChinczykKey((key) => key + 1);
         setDialog(null);
         return;
       }
@@ -2392,6 +2514,52 @@ export default function App() {
     setKropkiInProgress(false);
     clearSavedKropkiGame();
     setKropkiKey((key) => key + 1);
+  }
+
+  /** Akcje Chińczyka w saloniku (offline ChinczykTable woła lokalny reducer sam). */
+  function chinczykSendAction(action: ChinczykAction) {
+    if (lobbyRef.current && mpViaLobby) {
+      lobbyRef.current.sendChinczykAction(action);
+    }
+  }
+
+  /**
+   * „Nowa gra" w Chińczyku offline: nowy wyścig tymi samymi graczami,
+   * kolory i ustawienia zostają, numer partii rośnie.
+   */
+  function restartChinczykGame() {
+    if (lobbyRef.current || chinczykMode) {
+      openStartPage();
+      return;
+    }
+    const source =
+      chinczykConfig?.initialState ?? chinczykStateRef.current ?? null;
+    const level = source
+      ? normalizeChinczykDifficulty(chinczykAILevel(source, 1))
+      : normalizeChinczykDifficulty(settings.difficulty);
+    const humanSeats = source?.humanSeats ?? [0];
+    const next = createChinczykGame(
+      Math.random,
+      source?.seats[0]?.name ?? playerName,
+      level,
+      [level],
+      {
+        playerCount: source?.playerCount ?? 2,
+        humanSeats,
+        playerNames: source?.seats.map((seat) => seat.name),
+        endMode: source?.endMode ?? "first",
+        gameNumber: (source?.gameNumber ?? 1) + 1,
+      },
+    );
+    chinczykStateRef.current = null;
+    setChinczykConfig({
+      initialState: next,
+      humanSeats: next.humanSeats ?? humanSeats,
+    });
+    setChinczykState(null);
+    setChinczykInProgress(false);
+    clearSavedChinczykGame();
+    setChinczykKey((key) => key + 1);
   }
 
   function panHostCreate(name: string) {
@@ -3108,7 +3276,9 @@ export default function App() {
                           ? "WILKI I OWCA. PLANSZÓWKI."
                           : currentGame === "kropki"
                             ? "KROPKI. OTACZAJ KROPKI PRZECIWNIKA."
-                            : DEFAULT_MODAL_EYEBROW
+                            : currentGame === "chinczyk"
+                              ? "CHIŃCZYK. PIERWSZY W DOMU WYGRYWA."
+                              : DEFAULT_MODAL_EYEBROW
         }
       >
       <div className="app-shell">
@@ -3154,7 +3324,8 @@ export default function App() {
                           statkiMode !== null ||
                           warcabyMode !== null ||
                           wilkiMode !== null ||
-                          kropkiMode !== null
+                          kropkiMode !== null ||
+                          chinczykMode !== null
                         }
                         difficulty={settings.difficulty}
                         settings={settings}
@@ -3204,7 +3375,7 @@ export default function App() {
                     karty<span className="brand-period">.</span>
                   </div>
                   <span className="topbar-round">
-                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : currentGame === "warcaby" ? 1 : currentGame === "wilki" || currentGame === "kropki" ? 1 : game.round).padStart(2, "0")}
+                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : currentGame === "warcaby" ? 1 : currentGame === "wilki" || currentGame === "kropki" || currentGame === "chinczyk" ? 1 : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
                     <LobbyStatusButton
@@ -3532,6 +3703,31 @@ export default function App() {
                   : undefined
               }
               onSnapshot={setKropkiSnapshot}
+            />
+          ) : currentGame === "chinczyk" ? (
+            <ChinczykTable
+              key={chinczykKey}
+              playerName={playerName}
+              difficulty={settings.difficulty}
+              speed={settings.speed}
+              onNewGame={chinczykMode ? openStartPage : restartChinczykGame}
+              onMenu={openStartPage}
+              onProgressChange={setChinczykInProgress}
+              initialState={chinczykConfig?.initialState}
+              initialHumanSeats={chinczykConfig?.humanSeats}
+              link={
+                chinczykMode && chinczykState
+                  ? {
+                      state: chinczykState,
+                      localSeat: chinczykMode.localSeat,
+                      humanSeats: lobbyLinkHumanSeats,
+                      connected: chinczykMode.connected,
+                      role: chinczykMode.role,
+                      send: chinczykSendAction,
+                    }
+                  : undefined
+              }
+              onSnapshot={setChinczykSnapshot}
             />
           ) : currentGame === "statki" ? (
             <StatkiTable
@@ -4394,6 +4590,15 @@ export default function App() {
                               value: `${player.captured}`,
                               isHuman: player.isHuman,
                             }))
+                        : currentGame === "chinczyk" && chinczykSnapshot
+                          ? chinczykSnapshot.players.map((player) => ({
+                              name: player.name,
+                              detail: `${chinczykColorLabel(player.color)} · Dom ${player.home}/4${
+                                player.active ? "" : " · poddany"
+                              }`,
+                              value: `${player.home}`,
+                              isHuman: player.isHuman,
+                            }))
                         : currentGame === "statki" && statkiSnapshot
                           ? statkiSnapshot.players.map((player) => ({
                               name: player.name,
@@ -4435,6 +4640,8 @@ export default function App() {
                                     ? wilkiSnapshot.events
                                   : currentGame === "kropki" && kropkiSnapshot
                                     ? kropkiSnapshot.events
+                                  : currentGame === "chinczyk" && chinczykSnapshot
+                                    ? chinczykSnapshot.events
                                   : currentGame === "statki" && statkiSnapshot
                                     ? statkiSnapshot.events
                                     : recentEvents.map((event) => ({ text: event.text }))
@@ -4516,7 +4723,8 @@ export default function App() {
               kolkoMode !== null ||
               warcabyMode !== null ||
               wilkiMode !== null ||
-              kropkiMode !== null
+              kropkiMode !== null ||
+              chinczykMode !== null
             }
             // Multiplayer
             isMultiplayer={isMultiplayer}

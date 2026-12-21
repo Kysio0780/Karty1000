@@ -12,7 +12,8 @@ export type GameId =
   | "kolko"
   | "warcaby"
   | "wilki"
-  | "kropki";
+  | "kropki"
+  | "chinczyk";
 export type GameStatus = "gotowa" | "wkrotce";
 /** Kategoria menu głównego (SPEC 20): wybór z logo filtruje listę gier. */
 export type GameCategory = "karty" | "planszowki" | "inne";
@@ -149,6 +150,17 @@ export const GAMES: GameEntry[] = [
     storageKey: "kropki.table.v1",
     eyebrow: "INNE · OTACZAJ KROPKI",
     headline: "Zamknij pętlę, otocz przeciwnika.",
+  },
+  {
+    id: "chinczyk",
+    name: "Chińczyk",
+    tagline:
+      "Klasyczny wyścig 4 pionków wokół toru 52 pól. Rzuć szóstką, wybij przeciwników i wróć do domu jako pierwszy. Graj z komputerem, lokalnie albo przez Wi-Fi.",
+    status: "gotowa",
+    category: "planszowki",
+    storageKey: "chinczyk.table.v1",
+    eyebrow: "PLANSZÓWKI · WYŚCIG DO DOMU",
+    headline: "Rzuć szóstkę, obejdź planszę, wróć do domu pierwszy.",
   },
 ];
 

@@ -106,6 +106,71 @@ assert.equal(
   "Kropki z nieznanym linkDistance są odrzucane",
 );
 
+// SPEC 31: Chińczyk — playerCount 2–4, aiLevel easy/medium/hard, endMode
+// toleruje null/undefined po serializacji PeerJS.
+for (const playerCount of [2, 3, 4]) {
+  assert.equal(
+    isGameConfig({ gameId: "chinczyk", aiLevel: "medium", playerCount }),
+    true,
+    `Chińczyk z playerCount ${playerCount} przechodzi walidację`,
+  );
+}
+assert.equal(
+  isGameConfig({
+    gameId: "chinczyk",
+    aiLevel: "easy",
+    playerCount: 4,
+    endMode: "full",
+    targetWins: null,
+    hostRole: null,
+    boardSize: null,
+    linkDistance: null,
+    fleetVariant: null,
+  }),
+  true,
+  "Chińczyk z endMode i null w polach innych gier przechodzi",
+);
+assert.equal(
+  isGameConfig({
+    gameId: "chinczyk",
+    aiLevel: "medium",
+    playerCount: 4,
+    endMode: null,
+  }),
+  true,
+  "Chińczyk z endMode null po serializacji przechodzi",
+);
+assert.equal(
+  isGameConfig({ gameId: "chinczyk", aiLevel: "medium", playerCount: 1 }),
+  false,
+  "Chińczyk z playerCount 1 jest odrzucany",
+);
+assert.equal(
+  isGameConfig({ gameId: "chinczyk", aiLevel: "medium", playerCount: 5 }),
+  false,
+  "Chińczyk z playerCount 5 jest odrzucany",
+);
+assert.equal(
+  isGameConfig({ gameId: "chinczyk", aiLevel: "master", playerCount: 2 }),
+  false,
+  "Chińczyk z aiLevel master jest odrzucany",
+);
+assert.equal(
+  isGameConfig({ gameId: "chinczyk", aiLevel: "hard", playerCount: 2.5 }),
+  false,
+  "Chińczyk z ułamkowym playerCount jest odrzucany",
+);
+assert.equal(
+  isGameConfig({
+    gameId: "chinczyk",
+    aiLevel: "medium",
+    playerCount: 2,
+    endMode: "sometimes",
+  }),
+  false,
+  "Chińczyk z nieznanym endMode jest odrzucany",
+);
+
 console.log(
   "lobby-config.test.ts: OK - null/undefined w configu przechodzi walidację gościa.",
 );

@@ -52,6 +52,7 @@ import { KolkoRulesBody } from "../kolko/KolkoRules";
 import { WarcabyRulesBody } from "../warcaby/WarcabyRules";
 import { WilkiRulesBody } from "../wilki/WilkiRules";
 import { KropkiRulesBody } from "../kropki/KropkiRules";
+import { ChinczykRulesBody } from "../chinczyk/ChinczykRules";
 import { TrophyIcon } from "./TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
 
@@ -569,6 +570,17 @@ export default function Dialogs({
         wide
       >
         <KropkiRulesBody onClose={onClose} />
+      </Modal>
+    );
+  if (kind === "rules" && currentGameId === "chinczyk")
+    return (
+      <Modal
+        title="Chińczyk: pierwszy z pionkami w domu wygrywa."
+        subtitle="Tor 52 pola, 4 pionki i jedna kostka. Wyjście z bazy po szóstce, bicie, blokady i dokładny rzut do mety."
+        onClose={onClose}
+        wide
+      >
+        <ChinczykRulesBody onClose={onClose} />
       </Modal>
     );
   if (kind === "rules")

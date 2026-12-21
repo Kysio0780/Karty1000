@@ -96,6 +96,19 @@ import {
   type KropkiGameState,
 } from "../kropki/kropki";
 import { isKropkiGameState } from "../kropki/storage";
+import { chooseChinczykAIAction } from "../chinczyk/ai";
+import {
+  chinczykMovesForDice,
+  chinczykSeatToMove,
+  createChinczykGame,
+  chinczykReducer,
+  normalizeChinczykDifficulty,
+  CHINCZYK_AUTO_MOVE_MS,
+  CHINCZYK_AUTO_PASS_MS,
+  type ChinczykAction,
+  type ChinczykGameState,
+} from "../chinczyk/chinczyk";
+import { isChinczykGameState } from "../chinczyk/storage";
 import {
   createStatkiGame,
   statkiReducer,
@@ -121,7 +134,8 @@ export type LobbyGameId =
   | "kolko"
   | "warcaby"
   | "wilki"
-  | "kropki";
+  | "kropki"
+  | "chinczyk";
 export type LobbyGameState =
   | GameState
   | PanGameState
@@ -132,7 +146,8 @@ export type LobbyGameState =
   | KolkoGameState
   | WarcabyGameState
   | WilkiGameState
-  | KropkiGameState;
+  | KropkiGameState
+  | ChinczykGameState;
 export type LobbyStatus = "connecting" | "connected" | "disconnected" | "playing";
 
 export interface LobbyPlayer {
@@ -166,6 +181,8 @@ export interface LobbyGameConfig {
   boardSize?: number;
   /** SPEC 30: zasięg łączenia kropek (1 albo 2 kratki, domyślnie 1). */
   linkDistance?: number;
+  /** SPEC 31: koniec gry Chińczyka (first = po wygranej pierwszego). */
+  endMode?: "first" | "full";
 }
 
 /** SPEC 23: długość odliczania startu meczu (pokaźny „Gotowy”). */
@@ -239,6 +256,8 @@ export function lobbyGameLabel(gameId: LobbyGameId): string {
       return "Wilki i owca";
     case "kropki":
       return "Kropki";
+    case "chinczyk":
+      return "Chińczyk";
     default:
       return "Tysiąc";
   }
@@ -301,6 +320,7 @@ type LobbyMessage =
   | { type: "warcaby-action"; action: WarcabyAction }
   | { type: "wilki-action"; action: WilkiAction }
   | { type: "kropki-action"; action: KropkiAction }
+  | { type: "chinczyk-action"; action: ChinczykAction }
   | { type: "rename"; name: string }
   | { type: "join-declined"; reason?: string }
   | {
@@ -365,6 +385,7 @@ export interface LobbySession {
   sendWarcabyAction: (action: WarcabyAction) => void;
   sendWilkiAction: (action: WilkiAction) => void;
   sendKropkiAction: (action: KropkiAction) => void;
+  sendChinczykAction: (action: ChinczykAction) => void;
   destroy: () => void;
 }
 
@@ -389,6 +410,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   let warcaby: WarcabyGameState | null = null;
   let wilki: WilkiGameState | null = null;
   let kropki: KropkiGameState | null = null;
+  let chinczyk: ChinczykGameState | null = null;
   let timer: number | null = null;
 
   interface HostMatchSeat {
@@ -593,6 +615,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           "medium",
       );
     }
+    if (chinczyk) {
+      return normalizeChinczykDifficulty(
+        chinczyk.aiLevels?.[Math.max(0, seat - 1)] ??
+          pendingGame?.aiLevel ??
+          "medium",
+      );
+    }
     return pendingGame?.aiLevel ?? "hard";
   }
 
@@ -744,6 +773,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     warcaby = null;
     wilki = null;
     kropki = null;
+    chinczyk = null;
     started = false;
     status = "connected";
     error = "";
@@ -867,6 +897,24 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       );
       state.playerNames = [selfName, guestName(1) ?? state.playerNames[1]];
       kropki = state;
+    } else if (gameConfig.gameId === "chinczyk") {
+      const level = normalizeChinczykDifficulty(gameConfig.aiLevel);
+      const playerCount = lobbyPlayerCountFor("chinczyk", gameConfig.playerCount);
+      const state = createChinczykGame(config.random, selfName, level, [level], {
+        playerCount,
+        humanSeats: [0],
+        endMode: gameConfig.endMode === "full" ? "full" : "first",
+      });
+      // Miejsca przyjętych gości dostają swoje imiona i są ludzkie; resztę gra AI.
+      const humans: number[] = [0];
+      for (const guest of guests.values()) {
+        if (guest.seat >= 1 && guest.seat < playerCount && guest.connected) {
+          state.seats[guest.seat].name = guest.name;
+          humans.push(guest.seat);
+        }
+      }
+      state.humanSeats = humans;
+      chinczyk = state;
     } else if (gameConfig.gameId === "statki") {
       const state = createStatkiGame(
         config.random,
@@ -1002,6 +1050,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           state: filterKropkiForGuest(kropki),
           seat: guest.seat,
         });
+      } else if (chinczyk) {
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "chinczyk",
+          state: filterChinczykForGuest(chinczyk),
+          seat: guest.seat,
+        });
       }
     }
     push();
@@ -1034,6 +1089,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     } else if (kropki) {
       config.onGameStart?.("kropki", kropki);
       scheduleKropki();
+    } else if (chinczyk) {
+      config.onGameStart?.("chinczyk", chinczyk);
+      scheduleChinczyk();
     }
   }
 
@@ -1559,6 +1617,129 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     scheduleKropki();
   }
 
+  function broadcastChinczyk() {
+    if (!chinczyk) return;
+    const publicState = filterChinczykForGuest(chinczyk);
+    for (const guest of guests.values()) {
+      if (
+        guest.seat < 0 ||
+        guest.seat >= chinczyk.playerCount ||
+        !guest.connected
+      ) {
+        continue;
+      }
+      hub?.sendTo(guest.id, {
+        type: "state-update",
+        gameId: "chinczyk",
+        state: publicState,
+      });
+    }
+    config.onGameState?.("chinczyk", chinczyk);
+    push();
+  }
+
+  /**
+   * Host Chińczyka jest autorytetem stanu (SPEC 31): losuje kość za gościa
+   * i AI, pasuje przy braku ruchów, wykonuje ruch przy jedynym wyborze, a
+   * przy wielu wyborach czeka na kliknięcie człowieka (gospodarz albo gość).
+   */
+  function scheduleChinczyk() {
+    clearTimer();
+    if (!isHost || !chinczyk || !started) return;
+    if (chinczyk.phase !== "playing") return;
+    const seat = chinczykSeatToMove(chinczyk);
+    const snapshot = chinczyk;
+
+    if (chinczyk.dice === null) {
+      // Gospodarz (miejsce 0) rzuca sam; gości i AI losuje host.
+      if (seat === 0) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (!chinczyk || destroyed || chinczyk !== snapshot) return;
+        if (
+          chinczyk.phase !== "playing" ||
+          chinczykSeatToMove(chinczyk) !== seat ||
+          chinczyk.dice !== null
+        ) {
+          return;
+        }
+        const action = chooseChinczykAIAction(
+          chinczyk,
+          aiLevelForSeat(seat),
+          config.random,
+        );
+        if (!action || action.type !== "ROLL") return;
+        applyChinczyk(action);
+      }, Math.max(650, delayFor("normal")));
+      return;
+    }
+
+    const legal = chinczykMovesForDice(chinczyk, seat, chinczyk.dice);
+    if (legal.length === 0) {
+      // Brak ruchu: koniec tury po ~900 ms (za każdego, także gospodarza).
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (!chinczyk || destroyed || chinczyk !== snapshot) return;
+        if (chinczyk.phase !== "playing" || chinczykSeatToMove(chinczyk) !== seat) {
+          return;
+        }
+        applyChinczyk({ type: "PASS", seat });
+      }, CHINCZYK_AUTO_PASS_MS);
+      return;
+    }
+    if (legal.length === 1) {
+      // Auto-ruch przy jedynym legalnym wyborze (SPEC: ~450 ms).
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (!chinczyk || destroyed || chinczyk !== snapshot) return;
+        if (chinczyk.phase !== "playing" || chinczykSeatToMove(chinczyk) !== seat) {
+          return;
+        }
+        applyChinczyk({ type: "MOVE", seat, pawnId: legal[0].pawnId });
+      }, CHINCZYK_AUTO_MOVE_MS);
+      return;
+    }
+    // Wiele wyborów: człowiek (gospodarz albo połączony gość) klika sam.
+    if (humanSeats().has(seat)) return;
+    const level = aiLevelForSeat(seat);
+    timer = window.setTimeout(() => {
+      timer = null;
+      if (!chinczyk || destroyed || chinczyk !== snapshot) return;
+      if (chinczyk.phase !== "playing" || chinczykSeatToMove(chinczyk) !== seat) {
+        return;
+      }
+      const action = chooseChinczykAIAction(chinczyk, level, config.random);
+      if (!action) return;
+      applyChinczyk(action);
+    }, Math.max(650, delayFor("normal")));
+  }
+
+  /**
+   * Wyjście gościa z partii Chińczyka (rozłączenie albo „Wyjdź” w trakcie
+   * gry) to walkower: jego pionki znikają, gra toczy się dalej, salonik
+   * zostaje otwarty (SPEC 31).
+   */
+  function forfeitChinczykGuest(name: string, seat: number): boolean {
+    if (!chinczyk || chinczyk.phase !== "playing") return false;
+    const next = chinczykReducer(chinczyk, { type: "ABANDON", seat });
+    if (next === chinczyk) return false;
+    chinczyk = next;
+    broadcastChinczyk();
+    scheduleChinczyk();
+    system(`${name} opuścił grę — walkower.`);
+    return true;
+  }
+
+  /** Host stosuje akcję Chińczyka (swoją własną albo zweryfikowaną od gościa). */
+  function applyChinczyk(action: ChinczykAction) {
+    if (!chinczyk) return;
+    const next = chinczykReducer(chinczyk, action);
+    if (next === chinczyk) return;
+    chinczyk = next;
+    broadcastChinczyk();
+    scheduleChinczyk();
+  }
+
   function broadcastStatki() {
     if (!statki) return;
     for (const guest of guests.values()) {
@@ -1740,6 +1921,29 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   }
 
   /**
+   * Gość Chińczyka może wykonać ruch, spasować albo poddać/partię
+   * wyłącznie ze swojego miejsca. Legalność (tura, ruch, brak wyborów)
+   * sprawdza reducer gospodarza.
+   */
+  function ownsChinczyk(action: ChinczykAction, seat: number): boolean {
+    if (!action || typeof action !== "object") return false;
+    if (
+      action.type === "RESIGN" ||
+      action.type === "ABANDON" ||
+      action.type === "PASS"
+    ) {
+      return Number.isInteger(action.seat) && action.seat === seat;
+    }
+    if (action.type !== "MOVE") return false;
+    if (!Number.isInteger(action.seat) || action.seat !== seat) return false;
+    return (
+      Number.isInteger(action.pawnId) &&
+      action.pawnId >= 0 &&
+      action.pawnId < 4
+    );
+  }
+
+  /**
    * Gość Statków może tylko potwierdzić własną flotę i strzelać ze swojego
    * miejsca. Ustawianie floty (PLACE/ADD_CELL/ROTATE/RANDOMIZE) zostaje
    * lokalne u gościa do chwili SETUP.
@@ -1851,6 +2055,16 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         ) {
           return;
         }
+        // SPEC 31: w trakcie partii Chińczyka „Wyjdź” gościa to walkower.
+        if (
+          started &&
+          chinczyk &&
+          chinczyk.phase === "playing" &&
+          guest.seat >= 1 &&
+          forfeitChinczykGuest(guest.name, guest.seat)
+        ) {
+          return;
+        }
         if (started || hostMatch) hostReturnToLobby();
         return;
       }
@@ -1924,6 +2138,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         applyKropki(message.action);
         return;
       }
+      case "chinczyk-action": {
+        const guest = guests.get(guestId);
+        if (!guest || !chinczyk || guest.seat < 0 || guest.seat > 3) return;
+        if (!ownsChinczyk(message.action, guest.seat)) return;
+        applyChinczyk(message.action);
+        return;
+      }
       default:
         return;
     }
@@ -1991,7 +2212,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           message.gameId !== "kolko" &&
           message.gameId !== "warcaby" &&
           message.gameId !== "wilki" &&
-          message.gameId !== "kropki"
+          message.gameId !== "kropki" &&
+          message.gameId !== "chinczyk"
         ) {
           return;
         }
@@ -2019,6 +2241,12 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           return;
         }
         if (message.gameId === "kropki" && !isKropkiGameState(message.state)) {
+          return;
+        }
+        if (
+          message.gameId === "chinczyk" &&
+          !isChinczykGameState(message.state)
+        ) {
           return;
         }
         if (typeof message.seat === "number" && message.seat >= 0) {
@@ -2142,6 +2370,12 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         if (message.gameId === "kropki" && !isKropkiGameState(message.state)) {
           return;
         }
+        if (
+          message.gameId === "chinczyk" &&
+          !isChinczykGameState(message.state)
+        ) {
+          return;
+        }
         config.onGameState?.(message.gameId, message.state);
         return;
       }
@@ -2214,6 +2448,16 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             ) {
               // SPEC 30: wyjście gościa w trakcie partii Kropek to walkower.
               if (!forfeitKropkiGuest(name)) {
+                system(`${name} opuścił salonik.`);
+              }
+            } else if (
+              chinczyk &&
+              seatedInGame &&
+              guest.seat >= 1 &&
+              chinczyk.phase === "playing"
+            ) {
+              // SPEC 31: wyjście gościa w trakcie partii Chińczyka to walkower.
+              if (!forfeitChinczykGuest(name, guest.seat)) {
                 system(`${name} opuścił salonik.`);
               }
             } else if (warcaby && seatedInGame && guest.seat === 1) {
@@ -2408,6 +2652,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       if (next.gameId === "wilki") {
         pending.hostRole = next.hostRole ?? "random";
       }
+      if (next.gameId === "chinczyk") {
+        pending.endMode = next.endMode === "full" ? "full" : "first";
+      }
       if (next.gameId === "kropki") {
         pending.boardSize = normalizeKropkiBoardSize(next.boardSize);
         pending.linkDistance = normalizeKropkiLinkDistance(next.linkDistance);
@@ -2595,6 +2842,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         hub?.send({ type: "kropki-action", action });
       }
     },
+    sendChinczykAction(action: ChinczykAction) {
+      if (destroyed) return;
+      if (isHost) {
+        applyChinczyk(action);
+      } else {
+        hub?.send({ type: "chinczyk-action", action });
+      }
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -2671,6 +2926,11 @@ function filterKropkiForGuest(state: KropkiGameState): KropkiGameState {
   return structuredClone(state);
 }
 
+/** Stan Chińczyka dla gościa: plansza, pionki i wynik są jawne — kopia. */
+function filterChinczykForGuest(state: ChinczykGameState): ChinczykGameState {
+  return structuredClone(state);
+}
+
 
 /**
  * Stan Statków dla gościa: własna flota jawna, flota przeciwnika bez pól
@@ -2709,9 +2969,21 @@ export function isGameConfig(value: unknown): value is LobbyGameConfig {
       config.gameId === "kolko" ||
       config.gameId === "warcaby" ||
       config.gameId === "wilki" ||
-      config.gameId === "kropki") &&
+      config.gameId === "kropki" ||
+      config.gameId === "chinczyk") &&
     typeof config.playerCount === "number" &&
     typeof config.aiLevel === "string" &&
+    // SPEC 31: Chińczyk ma swoje limity — 2–4 miejsca i 3 poziomy AI.
+    (config.gameId !== "chinczyk" ||
+      (Number.isInteger(config.playerCount) &&
+        config.playerCount >= 2 &&
+        config.playerCount <= 4 &&
+        (config.aiLevel === "easy" ||
+          config.aiLevel === "medium" ||
+          config.aiLevel === "hard"))) &&
+    (config.endMode == null ||
+      config.endMode === "first" ||
+      config.endMode === "full") &&
     (config.targetWins == null || typeof config.targetWins === "number") &&
     (config.hostRole == null ||
       config.hostRole === "O" ||

@@ -576,7 +576,7 @@ export default function Dialogs({
     return (
       <Modal
         title="Chińczyk: pierwszy z pionkami w domu wygrywa."
-        subtitle="Tor 52 pola, 4 pionki i jedna kostka. Wyjście z bazy po szóstce, bicie, blokady i dokładny rzut do mety."
+        subtitle="Tor 52 pola, 4 pionki i jedna kostka. Wyjście z bazy po szóstce, bicie na torze i cztery osobne miejsca domu."
         onClose={onClose}
         wide
       >

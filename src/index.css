@@ -9955,11 +9955,12 @@ button.ttt-cell:focus-visible {
   }
 }
 
-/* ── Gra „Chińczyk" (chinczyk.table.v1, SPEC 31) ────────────────────────
+/* ── Gra „Chińczyk" (chinczyk.table.v2, SPEC 32) ────────────────────────
    Stół dziedziczy układ Warcabów (`.warcaby-*`), a plansza 15×15 jest
-   rysowana w SVG: bazy 6×6 w narożnikach, tor 52 pól, kolumny domu po 5
-   pól i środkowy kwadrat z czterema trójkątami mety. Kolory graczy to
-   tokeny zdefiniowane lokalnie pod `.chinczyk-table`. */
+   rysowana w SVG: mniejsze bazy narożne450×450 z pionkami w klasterze
+   2×2, tor52 pól jako płaska szachownica,4 osobne miejsca domu na kolor
+   i neutralny środek (bez wspólnej mety). Kolory graczy to tokeny
+   zdefiniowane lokalnie pod `.chinczyk-table`. */
 .game-table.chinczyk-table {
   --chinczyk-red: #ef5b4f;
   --chinczyk-blue: #4f9cf0;
@@ -10047,7 +10048,7 @@ button.ttt-cell:focus-visible {
   height: 100%;
 }
 
-/* Bazy, pola toru, kolumny domu, bramki i meta */
+/* Bazy, pola toru, miejsca domu, neutralny środek (SPEC 32) */
 .chinczyk-base {
   stroke-width: 5;
 }
@@ -10067,106 +10068,143 @@ button.ttt-cell:focus-visible {
   fill: color-mix(in srgb, var(--chinczyk-green) 34%, var(--table-chip-bg));
   stroke: color-mix(in srgb, var(--chinczyk-green) 72%, transparent);
 }
+/* Bazy kolorów nieobecnych w partii: przygaszone, bez gniazd (32a pkt 8). */
+.chinczyk-base.is-empty.is-red,
+.chinczyk-base-inner.is-empty.is-red {
+  fill: color-mix(in srgb, var(--chinczyk-red) 12%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--chinczyk-red) 22%, transparent);
+}
+.chinczyk-base.is-empty.is-blue,
+.chinczyk-base-inner.is-empty.is-blue {
+  fill: color-mix(in srgb, var(--chinczyk-blue) 12%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--chinczyk-blue) 22%, transparent);
+}
+.chinczyk-base.is-empty.is-yellow,
+.chinczyk-base-inner.is-empty.is-yellow {
+  fill: color-mix(in srgb, var(--chinczyk-yellow) 12%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--chinczyk-yellow) 22%, transparent);
+}
+.chinczyk-base.is-empty.is-green,
+.chinczyk-base-inner.is-empty.is-green {
+  fill: color-mix(in srgb, var(--chinczyk-green) 12%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--chinczyk-green) 22%, transparent);
+}
 .chinczyk-base-inner {
   fill: color-mix(in srgb, var(--table-chip-bg) 74%, transparent);
   stroke: color-mix(in srgb, var(--on-green) 24%, transparent);
   stroke-width: 4;
 }
+/* Puste gniazda pionków w bazie (tylko obecne kolory). */
+.chinczyk-base-slot {
+  fill: color-mix(in srgb, var(--chinczyk-red) 12%, var(--table-chip-bg));
+  stroke: color-mix(in srgb, var(--on-green) 18%, transparent);
+  stroke-width: 3;
+  pointer-events: none;
+}
+.chinczyk-base-slot.is-red {
+  fill: color-mix(in srgb, var(--chinczyk-red) 13%, var(--table-chip-bg));
+}
+.chinczyk-base-slot.is-blue {
+  fill: color-mix(in srgb, var(--chinczyk-blue) 13%, var(--table-chip-bg));
+}
+.chinczyk-base-slot.is-yellow {
+  fill: color-mix(in srgb, var(--chinczyk-yellow) 13%, var(--table-chip-bg));
+}
+.chinczyk-base-slot.is-green {
+  fill: color-mix(in srgb, var(--chinczyk-green) 13%, var(--table-chip-bg));
+}
+/* Pola toru: szachownica edge-to-edge, rytm naprzemienny (32a pkt 2–5). */
 .chinczyk-cell {
-  fill: color-mix(in srgb, var(--on-green, #f6efdc) 88%, transparent);
   stroke: color-mix(in srgb, var(--table-gold) 34%, transparent);
   stroke-width: 3;
 }
+.chinczyk-cell.is-light {
+  fill: color-mix(in srgb, var(--on-green) 86%, var(--table-gold));
+}
+.chinczyk-cell.is-dark {
+  fill: color-mix(in srgb, var(--table-gold) 52%, var(--table-chip-bg));
+}
+.chinczyk-cell.is-playable {
+  cursor: pointer;
+}
+.chinczyk-cell.is-playable:hover {
+  stroke: var(--focus, #f7e2a0);
+}
+/* Pola startowe i bramki: kolor właściciela (bez gwiazdek). */
 .chinczyk-cell.is-start.is-red {
-  fill: color-mix(in srgb, var(--chinczyk-red) 46%, var(--on-green));
+  fill: color-mix(in srgb, var(--chinczyk-red) 45%, var(--on-green));
   stroke: var(--chinczyk-red);
 }
 .chinczyk-cell.is-start.is-blue {
-  fill: color-mix(in srgb, var(--chinczyk-blue) 46%, var(--on-green));
+  fill: color-mix(in srgb, var(--chinczyk-blue) 45%, var(--on-green));
   stroke: var(--chinczyk-blue);
 }
 .chinczyk-cell.is-start.is-yellow {
-  fill: color-mix(in srgb, var(--chinczyk-yellow) 46%, var(--on-green));
+  fill: color-mix(in srgb, var(--chinczyk-yellow) 45%, var(--on-green));
   stroke: var(--chinczyk-yellow);
 }
 .chinczyk-cell.is-start.is-green {
-  fill: color-mix(in srgb, var(--chinczyk-green) 46%, var(--on-green));
+  fill: color-mix(in srgb, var(--chinczyk-green) 45%, var(--on-green));
   stroke: var(--chinczyk-green);
 }
-.chinczyk-safe-star {
-  fill: color-mix(in srgb, var(--on-green, #f6efdc) 66%, transparent);
-  stroke: color-mix(in srgb, var(--on-green, #f6efdc) 92%, transparent);
-  stroke-width: 3;
+/* Mały rożek w rogu pola startowego/bramki (kierunek ruchu, dekoracja). */
+.chinczyk-corner-mark {
   pointer-events: none;
 }
-.chinczyk-home {
+.chinczyk-corner-mark.is-red {
+  fill: var(--chinczyk-red);
+}
+.chinczyk-corner-mark.is-blue {
+  fill: var(--chinczyk-blue);
+}
+.chinczyk-corner-mark.is-yellow {
+  fill: var(--chinczyk-yellow);
+}
+.chinczyk-corner-mark.is-green {
+  fill: var(--chinczyk-green);
+}
+/* Miejsca domu:4 osobne pola na kolor, wyglądają jak małe gniazda. */
+.chinczyk-home-slot {
   stroke-width: 3;
 }
-.chinczyk-home.is-red {
-  fill: color-mix(in srgb, var(--chinczyk-red) 58%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--chinczyk-red) 84%, transparent);
+.chinczyk-home-slot.is-red {
+  fill: color-mix(in srgb, var(--chinczyk-red) 22%, var(--table-chip-bg));
+  stroke: var(--chinczyk-red);
 }
-.chinczyk-home.is-blue {
-  fill: color-mix(in srgb, var(--chinczyk-blue) 58%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--chinczyk-blue) 84%, transparent);
+.chinczyk-home-slot.is-blue {
+  fill: color-mix(in srgb, var(--chinczyk-blue) 22%, var(--table-chip-bg));
+  stroke: var(--chinczyk-blue);
 }
-.chinczyk-home.is-yellow {
-  fill: color-mix(in srgb, var(--chinczyk-yellow) 58%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--chinczyk-yellow) 84%, transparent);
+.chinczyk-home-slot.is-yellow {
+  fill: color-mix(in srgb, var(--chinczyk-yellow) 22%, var(--table-chip-bg));
+  stroke: var(--chinczyk-yellow);
 }
-.chinczyk-home.is-green {
-  fill: color-mix(in srgb, var(--chinczyk-green) 58%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--chinczyk-green) 84%, transparent);
+.chinczyk-home-slot.is-green {
+  fill: color-mix(in srgb, var(--chinczyk-green) 22%, var(--table-chip-bg));
+  stroke: var(--chinczyk-green);
 }
-.chinczyk-gate {
+/* Środek: neutralna ozdoba, zero kolorów graczy (32a pkt 10). */
+.chinczyk-center-mark {
+  fill: none;
+  stroke: var(--table-gold);
   stroke-width: 3;
+  opacity: 0.7;
+  pointer-events: none;
 }
-.chinczyk-gate.is-red {
-  fill: color-mix(in srgb, var(--chinczyk-red) 30%, var(--on-green));
-  stroke: color-mix(in srgb, var(--chinczyk-red) 70%, transparent);
-}
-.chinczyk-gate.is-blue {
-  fill: color-mix(in srgb, var(--chinczyk-blue) 30%, var(--on-green));
-  stroke: color-mix(in srgb, var(--chinczyk-blue) 70%, transparent);
-}
-.chinczyk-gate.is-yellow {
-  fill: color-mix(in srgb, var(--chinczyk-yellow) 30%, var(--on-green));
-  stroke: color-mix(in srgb, var(--chinczyk-yellow) 70%, transparent);
-}
-.chinczyk-gate.is-green {
-  fill: color-mix(in srgb, var(--chinczyk-green) 30%, var(--on-green));
-  stroke: color-mix(in srgb, var(--chinczyk-green) 70%, transparent);
-}
-.chinczyk-meta {
-  stroke: color-mix(in srgb, var(--table-gold) 45%, transparent);
-  stroke-width: 5;
-}
-.chinczyk-meta.is-red {
-  fill: color-mix(in srgb, var(--chinczyk-red) 64%, var(--table-chip-bg));
-}
-.chinczyk-meta.is-blue {
-  fill: color-mix(in srgb, var(--chinczyk-blue) 64%, var(--table-chip-bg));
-}
-.chinczyk-meta.is-yellow {
-  fill: color-mix(in srgb, var(--chinczyk-yellow) 64%, var(--table-chip-bg));
-}
-.chinczyk-meta.is-green {
-  fill: color-mix(in srgb, var(--chinczyk-green) 64%, var(--table-chip-bg));
-}
-.chinczyk-meta-center {
-  fill: color-mix(in srgb, var(--table-chip-bg) 88%, transparent);
-  stroke: color-mix(in srgb, var(--table-gold) 42%, transparent);
-  stroke-width: 4;
-}
+/* Ostatni ruch: obwódka wyrównana do pola; przy biciu w --danger. */
 .chinczyk-last-ring {
   fill: none;
-  stroke: var(--focus, #f7e2a0);
-  stroke-width: 6;
-  opacity: 0.9;
+  stroke: var(--table-gold);
+  stroke-width: 5;
+  opacity: 0.92;
   pointer-events: none;
 }
+.chinczyk-last-ring.is-capture {
+  stroke: var(--danger);
+}
 
-/* ── Pionki ───────────────────────────────────────────────────────────── */
+/* ── Pionki (SPEC 32a pkt 13–16: dysk gradientowy z SVG, bez numerów,
+   pierścień wewnętrzny jak damka Warcabów) ────────────────────────────── */
 .chinczyk-pawn {
   outline: none;
   transition: transform 250ms ease;
@@ -10174,31 +10212,45 @@ button.ttt-cell:focus-visible {
 .chinczyk-pawn.is-legal {
   cursor: pointer;
 }
+/* Przezroczyste pole dotyku większe niż dysk (r=44 vs r=36). */
+.chinczyk-pawn-hit {
+  fill: transparent;
+}
+/* Wypełnienie dysku pochodzi z gradientu SVG (fill w atrybucie). */
 .chinczyk-pawn-disc {
   stroke-width: 5;
 }
 .chinczyk-pawn.is-red .chinczyk-pawn-disc {
-  fill: var(--chinczyk-red, #ef5b4f);
   stroke: #ffd9cf;
 }
 .chinczyk-pawn.is-blue .chinczyk-pawn-disc {
-  fill: var(--chinczyk-blue, #4f9cf0);
   stroke: #d6e8ff;
 }
 .chinczyk-pawn.is-yellow .chinczyk-pawn-disc {
-  fill: var(--chinczyk-yellow, #f2c14e);
-  stroke: #fff3d0;
+  /* Żółty wymaga ciemnego obrysu — jasny ginie na jasnym polu. */
+  stroke: color-mix(in srgb, var(--table-chip-bg) 55%, var(--chinczyk-yellow));
 }
 .chinczyk-pawn.is-green .chinczyk-pawn-disc {
-  fill: var(--chinczyk-green, #5fbf6a);
   stroke: #d9f7dd;
 }
-.chinczyk-pawn-num {
-  fill: rgba(10, 22, 16, 0.88);
-  font-size: 34px;
-  font-weight: 700;
-  text-anchor: middle;
+/* Pierścień wewnętrzny w kolorze obrysu (~70% średnicy, krycie 0.8). */
+.chinczyk-pawn-ring {
+  fill: none;
+  stroke-width: 6;
+  opacity: 0.8;
   pointer-events: none;
+}
+.chinczyk-pawn.is-red .chinczyk-pawn-ring {
+  stroke: #ffd9cf;
+}
+.chinczyk-pawn.is-blue .chinczyk-pawn-ring {
+  stroke: #d6e8ff;
+}
+.chinczyk-pawn.is-yellow .chinczyk-pawn-ring {
+  stroke: color-mix(in srgb, var(--table-chip-bg) 55%, var(--chinczyk-yellow));
+}
+.chinczyk-pawn.is-green .chinczyk-pawn-ring {
+  stroke: #d9f7dd;
 }
 .chinczyk-pawn.is-legal .chinczyk-pawn-disc,
 .chinczyk-pawn.is-last .chinczyk-pawn-disc {
@@ -10211,19 +10263,8 @@ button.ttt-cell:focus-visible {
   stroke: var(--focus, #f7e2a0);
   stroke-width: 9;
 }
-.chinczyk-count-disc {
-  fill: color-mix(in srgb, var(--bg-panel, #14261c) 90%, transparent);
-  stroke: color-mix(in srgb, var(--table-gold) 55%, transparent);
-  stroke-width: 3;
-}
-.chinczyk-count-text {
-  fill: var(--on-green, #f6efdc);
-  font-size: 26px;
-  font-weight: 700;
-  text-anchor: middle;
-}
 
-/* ── Kostka ───────────────────────────────────────────────────────────── */
+/* ── Kostka (SPEC 32a pkt 19–20) ─────────────────────────────────────── */
 .chinczyk-dice {
   display: flex;
   flex-direction: column;
@@ -10232,7 +10273,7 @@ button.ttt-cell:focus-visible {
   padding: 4px 8px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--bg-panel) 78%, transparent);
+  background: var(--table-chip-bg);
   color: var(--on-green, #f6efdc);
   cursor: default;
   appearance: none;
@@ -10266,14 +10307,20 @@ button.ttt-cell:focus-visible {
   stroke-width: 4;
 }
 .chinczyk-dice-pip {
-  fill: #16281f;
+  fill: var(--table-chip-bg);
 }
+/* Cudza tura: oczka ostatniej wartości przygaszone do55% krycia. */
+.chinczyk-dice-pip.is-dim {
+  opacity: 0.55;
+}
+/* „?” tylko gdy kostka nigdy nie rzucała — mały, w --gold-text. */
 .chinczyk-dice-idle {
-  fill: #16281f;
-  font-size: 54px;
+  fill: var(--gold-text);
+  font-size: 28px;
   font-weight: 700;
 }
 .chinczyk-dice-hint {
+  color: var(--table-text-dim);
   font-size: 9.5px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -10358,25 +10405,36 @@ button.ttt-cell:focus-visible {
   max-height: 94dvh;
 }
 
+/* Wąskie ekrany (≤380 px, np. 360×800): padding gry 10 → 8 px z lewej
+   i prawej wyłącznie dla Chińczyka — ramka wychodzi 344 px (360 − 16)
+   zamiast 340 px, bez ruszania pozostałych gier. */
+@media (max-width: 380px) {
+  .app-shell:has(.game-layout.chinczyk-layout) .game-stage {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+
 /* Niskie okna (np. 740×360): układ poziomy — plansza po lewej, po prawej
    HUD (tura + kostka), kostka, status, przyciski i lista graczy. Bez
    przewijania w pionie. Aplikacja jest ograniczona do 480 px, więc w
-   poziomie dla Chińczyka poszerzamy ją do 620 px: plansza ok. 316–320 px
-   + czytelna prawa kolumna z miejscem na 3 plakietki przeciwników. */
+   poziomie dla Chińczyka poszerzamy ją do 620 px: plansza ok. 320 px
+   (wymóg SPEC32 ≥320 — górny pasek kurczy się tu do 40 px) + czytelna
+   prawa kolumna z miejscem na 3 plakietki przeciwników (≥240 px). */
 @media (max-height: 560px) and (min-width: 600px) {
   .app-shell:has(.game-layout.chinczyk-layout) {
     max-width: 620px;
   }
   .app-shell:has(.game-layout.chinczyk-layout) .topbar {
-    flex-basis: 44px;
-    height: 44px;
+    flex-basis: 40px;
+    height: 40px;
   }
   .app-shell:has(.game-layout.chinczyk-layout) .game-stage {
     padding-top: 0;
     padding-bottom: 0;
   }
   .game-layout.chinczyk-layout {
-    height: calc(100dvh - 44px);
+    height: calc(100dvh - 40px);
     overflow: hidden !important;
   }
   .game-layout.chinczyk-layout .play-column {
@@ -10386,7 +10444,7 @@ button.ttt-cell:focus-visible {
   .game-table.chinczyk-table {
     flex: 0 0 auto;
     min-height: 0;
-    height: calc(100dvh - 44px) !important;
+    height: calc(100dvh - 40px) !important;
     width: 100%;
     margin-left: 0;
   }
@@ -10409,18 +10467,19 @@ button.ttt-cell:focus-visible {
     height: 100%;
     padding: 0;
   }
-  /* FIX 4: plansza wykorzystuje pełną wysokość okna (360 − 44 = 316 px)
-     zamiast 288 px; limit 340 px dla wyższych okien poziomych. */
+  /* Plany SPEC 32: plansza na pełną wysokość okna minus40 px górnego
+     paska = 320 px na 740×360 (wcześniej 316, cel SPEC to ≥320);
+     limit 340 px dla wyższych okien poziomych. */
   .game-table.chinczyk-table .warcaby-board-frame.chinczyk-board-frame {
     flex: 0 0 auto;
-    width: min(100%, calc(100dvh - 44px), 340px);
+    width: min(100%, calc(100dvh - 40px), 340px);
     min-width: 0;
   }
   /* FIX 1: pasek „STÓŁ / Tura… · Kostka…” tylko nad prawą kolumną — kończy
      się przed ramą planszy i nie wchodzi pod nią; pełny tekst widoczny. */
   .game-table.chinczyk-table .table-hud {
     top: 6px;
-    left: calc(min(100dvh - 44px, 340px) + 22px);
+    left: calc(min(100dvh - 40px, 340px) + 22px);
     right: 10px;
     height: 20px;
     gap: 6px;
@@ -10433,7 +10492,7 @@ button.ttt-cell:focus-visible {
   .game-table.chinczyk-table .opponent-zone {
     inset: auto;
     top: 30px;
-    left: calc(min(100dvh - 44px, 340px) + 22px);
+    left: calc(min(100dvh - 40px, 340px) + 22px);
     right: 10px;
     display: flex;
     flex-direction: column;
@@ -10531,7 +10590,7 @@ button.ttt-cell:focus-visible {
   }
   .game-table.chinczyk-table .table-seat {
     top: auto;
-    left: calc(min(100dvh - 44px, 340px) + 22px);
+    left: calc(min(100dvh - 40px, 340px) + 22px);
     right: 10px;
     bottom: 6px;
     width: auto;

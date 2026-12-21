@@ -158,7 +158,7 @@ export const GAMES: GameEntry[] = [
       "Klasyczny wyścig 4 pionków wokół toru 52 pól. Rzuć szóstką, wybij przeciwników i wróć do domu jako pierwszy. Graj z komputerem, lokalnie albo przez Wi-Fi.",
     status: "gotowa",
     category: "planszowki",
-    storageKey: "chinczyk.table.v1",
+    storageKey: "chinczyk.table.v2",
     eyebrow: "PLANSZÓWKI · WYŚCIG DO DOMU",
     headline: "Rzuć szóstkę, obejdź planszę, wróć do domu pierwszy.",
   },

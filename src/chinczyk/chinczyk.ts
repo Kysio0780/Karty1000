@@ -1,19 +1,23 @@
 /**
- * Silnik gry „Chińczyk" (SPEC 31, chinczyk.table.v1): klasyczny Ludo na
- * planszy 15×15 — tor główny 52 pola, 4 bazy 6×6 w narożnikach, 4 kolumny
- * domu po 5 pól i wspólna meta (środkowy kwadrat z czterema trójkątami).
+ * Silnik gry „Chińczyk" (SPEC 32, chinczyk.table.v2): tor główny 52 pola
+ * na planszy 15×15, 4 bazy narożne, 4 osobne miejsca domu na kolor.
  *
- * Zasady (Wikipedia PL/EN): wyjście z bazy tylko po 6, trzy próby przy
- * pustej bazie, dodatkowy rzut za 6, trzy szóstki z rzędu kończą turę,
- * bicie na polu toru (pola startowe są bezpieczne), blokada z dwóch
- * własnych pionków, dokładny rzut do mety, remis po 300 turach bez
- * postępu. Pionek ma pozycję: -1 = baza, 0–50 = tor (względem własnego
- * startu), 51–55 = kolumna domu, 56 = meta.
+ * Zasady wg SPEC 32 (decyzje Lead 2026-12-21):
+ * - brak blokad i pól bezpiecznych — pionki przeskakują nad zajętymi polami;
+ * - 1 pionek na polu (tor, start, dom); lądowanie na własnym pionku =
+ *   ruch nielegalny; lądowanie na pionku przeciwnika = bicie (także na
+ *   polu startowym i bramce);
+ * - dom = 4 osobne miejsca `51..54`, wejście TYLKO dokładnym rzutem
+ *   (Wariant B): `pos + dice` musi wypaść w `51..54`, cel = `pos + dice`,
+ *   zajęty slot = ruch nielegalny, nadmiar (> 54) = pionek nie rusza się;
+ * - pionek w domu nie rusza się i nie może być zbity;
+ * - bez zmian: wyjście z bazy po 6, trzy próby przy pustej bazie,
+ *   dodatkowy rzut za 6, trzy szóstki z rzędu, remis po 300 rundach bez
+ *   postępu (postęp = bicie albo wejście do domu), poddanie/walkower,
+ *   `endMode` first/full, auto-pas 900 ms i auto-ruch 450 ms.
  *
- * Decyzje użytkownika 2026-12-21: 4 pionki, wariant klasyczny z blokadami,
- * 3 poziomy AI (Łatwy/Średni/Trudny) oraz wybór końca gry przy starcie
- * (`endMode: "first"` = koniec po wygranej pierwszego, `"full"` = gra do
- * pełnego ukończenia o miejsca).
+ * Pozycja pionka: -1 = baza, 0–50 = tor (względem własnego startu),
+ * 51–54 = dom (slot = pos - 51). Wersja zapisu: chinczyk.table.v2.
  */
 import {
   AI_NAMES,
@@ -36,22 +40,28 @@ export type ChinczykEventKind =
   | "roll"
   | "move"
   | "capture"
-  | "block"
   | "home"
   | "pass"
   | "win"
   | "draw"
   | "resign";
 
+/** Komórka siatki logicznej 15×15 (kafel toru). */
 export interface ChinczykCell {
   col: number;
   row: number;
 }
 
+/** Punkt w jednostkach SVG (viewBox 0 0 1500 1500). */
+export interface ChinczykPoint {
+  x: number;
+  y: number;
+}
+
 export interface ChinczykPawn {
   /** 0–3: numer pionka w obrębie koloru. */
   index: number;
-  /** -1 = baza, 0–50 = tor, 51–55 = kolumna domu, 56 = meta. */
+  /** -1 = baza, 0–50 = tor, 51–54 = dom (slot = pos - 51). */
   pos: number;
 }
 
@@ -75,13 +85,16 @@ export interface ChinczykEvent {
 export interface ChinczykMoveRecord {
   seat: number;
   pawn: number;
+  /** -1..50 (pionek z domu nigdy nie wychodzi); walidator dopuszcza do 54. */
   from: number;
+  /** 0..54: tor albo slot domu. */
   to: number;
+  /** Numery pionków zbitych przy lądowaniu (0 albo 1 —1 pionek na polu). */
   captured: number[];
 }
 
 export interface ChinczykGameState {
-  version: "chinczyk.table.v1";
+  version: "chinczyk.table.v2";
   gameId: "chinczyk";
   playerCount: 2 | 3 | 4;
   seats: ChinczykSeatState[];
@@ -125,8 +138,14 @@ export interface ChinczykLegalMove {
 
 export const CHINCZYK_TRACK_LENGTH = 52;
 export const CHINCZYK_PAWNS = 4;
-export const CHINCZYK_META_POS = 56;
+/** Ostatnie pole toru. */
+export const CHINCZYK_TRACK_LAST = 50;
+/** Pierwsze miejsce domu. */
 export const CHINCZYK_HOME_FROM = 51;
+/** Liczba miejsc domu (51..54). */
+export const CHINCZYK_HOME_SLOTS = 4;
+/** Ostatnie miejsce domu. */
+export const CHINCZYK_HOME_LAST = 54;
 export const CHINCZYK_DRAW_LIMIT = 300;
 export const CHINCZYK_BASE_ROLLS = 3;
 export const CHINCZYK_AI_LEVELS: AIDifficulty[] = ["easy", "medium", "hard"];
@@ -146,7 +165,7 @@ const LOG_LIMIT = 80;
 /**
  * 52 pola toru w kolejności ruchu (zgodnie z ruchem wskazówek zegara).
  * Skrajne pola narożne między ramionami łączą się po skosie — tak jak na
- * klasycznej planszy Chińczyka.
+ * klasycznej planszy Chińczyka. Bez zmian wg SPEC 32.
  */
 export const CHINCZYK_TRACK: ChinczykCell[] = [
   { col: 1, row: 6 },
@@ -203,14 +222,6 @@ export const CHINCZYK_TRACK: ChinczykCell[] = [
   { col: 0, row: 6 },
 ];
 
-/** Kolumny domu (5 pól od bramki do środka) w kolejności od wejścia. */
-export const CHINCZYK_HOME_CELLS: Record<ChinczykColor, ChinczykCell[]> = {
-  red: [1, 2, 3, 4, 5].map((col) => ({ col, row: 7 })),
-  blue: [13, 12, 11, 10, 9].map((row) => ({ col: 7, row })),
-  yellow: [13, 12, 11, 10, 9].map((col) => ({ col, row: 7 })),
-  green: [1, 2, 3, 4, 5].map((row) => ({ col: 7, row })),
-};
-
 /** Indeks pola startowego (początek toru) każdego koloru. */
 export const CHINCZYK_START_INDEX: Record<ChinczykColor, number> = {
   red: 0,
@@ -219,47 +230,75 @@ export const CHINCZYK_START_INDEX: Record<ChinczykColor, number> = {
   blue: 39,
 };
 
-/** Baza 6×6 (lewy górny róg) i sloty 4 pionków w bazie. */
-export const CHINCZYK_BASES: Record<ChinczykColor, ChinczykCell> = {
-  red: { col: 0, row: 0 },
-  blue: { col: 0, row: 9 },
-  yellow: { col: 9, row: 9 },
-  green: { col: 9, row: 0 },
+/** Baza: bok 450, narożnik z marginesem 24 (lewy górny róg w jednostkach SVG). */
+export const CHINCZYK_BASE_SIZE = 450;
+/** Płyta wewnętrzna bazy. */
+export const CHINCZYK_BASE_INNER = 390;
+
+export const CHINCZYK_BASES: Record<ChinczykColor, ChinczykPoint> = {
+  red: { x: 24, y: 24 },
+  green: { x: 1026, y: 24 },
+  blue: { x: 24, y: 1026 },
+  yellow: { x: 1026, y: 1026 },
 };
 
-export const CHINCZYK_BASE_SLOTS: Record<ChinczykColor, ChinczykCell[]> = {
+/** Sloty pionków w bazie (środki): 2×2, rozstaw 92, przypisane do pawn.index. */
+export const CHINCZYK_BASE_SLOTS: Record<ChinczykColor, ChinczykPoint[]> = {
   red: [
-    { col: 1.5, row: 1.5 },
-    { col: 4.5, row: 1.5 },
-    { col: 1.5, row: 4.5 },
-    { col: 4.5, row: 4.5 },
+    { x: 203, y: 203 },
+    { x: 295, y: 203 },
+    { x: 203, y: 295 },
+    { x: 295, y: 295 },
   ],
   blue: [
-    { col: 1.5, row: 10.5 },
-    { col: 4.5, row: 10.5 },
-    { col: 1.5, row: 13.5 },
-    { col: 4.5, row: 13.5 },
+    { x: 203, y: 1195 },
+    { x: 305, y: 1195 },
+    { x: 203, y: 1287 },
+    { x: 305, y: 1287 },
   ],
   yellow: [
-    { col: 10.5, row: 10.5 },
-    { col: 13.5, row: 10.5 },
-    { col: 10.5, row: 13.5 },
-    { col: 13.5, row: 13.5 },
+    { x: 1195, y: 1195 },
+    { x: 1287, y: 1195 },
+    { x: 1195, y: 1287 },
+    { x: 1287, y: 1287 },
   ],
   green: [
-    { col: 10.5, row: 1.5 },
-    { col: 13.5, row: 1.5 },
-    { col: 10.5, row: 4.5 },
-    { col: 13.5, row: 4.5 },
+    { x: 1195, y: 213 },
+    { x: 1287, y: 213 },
+    { x: 1195, y: 305 },
+    { x: 1287, y: 305 },
   ],
 };
 
-/** Środki trójkątów mety w środkowym kwadracie (6..8, 6..8). */
-export const CHINCZYK_META_CELL: Record<ChinczykColor, ChinczykCell> = {
-  red: { col: 6.5, row: 7.5 },
-  blue: { col: 7.5, row: 8.5 },
-  yellow: { col: 8.5, row: 7.5 },
-  green: { col: 7.5, row: 6.5 },
+/**
+ * Miejsca domu (środki pól 96×96): slot 0 od bramki, slot 3 najbliżej
+ * środka planszy. Rozstaw 112, pierwsze miejsce 168 od krawędzi planszy.
+ */
+export const CHINCZYK_HOME_POINTS: Record<ChinczykColor, ChinczykPoint[]> = {
+  red: [
+    { x: 168, y: 750 },
+    { x: 280, y: 750 },
+    { x: 392, y: 750 },
+    { x: 504, y: 750 },
+  ],
+  blue: [
+    { x: 750, y: 1332 },
+    { x: 750, y: 1220 },
+    { x: 750, y: 1108 },
+    { x: 750, y: 996 },
+  ],
+  yellow: [
+    { x: 1332, y: 750 },
+    { x: 1220, y: 750 },
+    { x: 1108, y: 750 },
+    { x: 996, y: 750 },
+  ],
+  green: [
+    { x: 750, y: 168 },
+    { x: 750, y: 280 },
+    { x: 750, y: 392 },
+    { x: 750, y: 504 },
+  ],
 };
 
 /** Kolory według liczby graczy: kolejność tur = kolejność miejsc. */
@@ -365,39 +404,52 @@ export function chinczykTrackIndex(color: ChinczykColor, pos: number): number {
   return (CHINCZYK_START_INDEX[color] + pos) % CHINCZYK_TRACK_LENGTH;
 }
 
-/** Czy indeks pola toru jest polem startowym (bezpiecznym, jedno na kolor). */
-export function chinczykIsSafeTrackIndex(index: number): boolean {
-  return (
-    index === CHINCZYK_START_INDEX.red ||
-    index === CHINCZYK_START_INDEX.blue ||
-    index === CHINCZYK_START_INDEX.yellow ||
-    index === CHINCZYK_START_INDEX.green
-  );
+/** Indeks pola bramki (pos 50) danego koloru — zwykłe pole toru. */
+export function chinczykGateIndex(color: ChinczykColor): number {
+  return chinczykTrackIndex(color, CHINCZYK_TRACK_LAST);
 }
 
-/** Komórka planszy dla pozycji pionka (null = baza, liczy się slot osobno). */
-export function chinczykPawnCell(
+/**
+ * Punkt SVG pionka (jednostki viewBox): tor ze środka kafelka, dom ze
+ * slotu, baza z gniazda przypisanego do pawn.index.
+ */
+export function chinczykPawnPoint(
   color: ChinczykColor,
   pos: number,
-): ChinczykCell | null {
-  if (pos < 0) return null;
-  if (pos <= 50) return CHINCZYK_TRACK[chinczykTrackIndex(color, pos)];
-  if (pos <= 55) return CHINCZYK_HOME_CELLS[color][pos - 51];
-  return CHINCZYK_META_CELL[color];
+  pawnIndex = 0,
+): ChinczykPoint | null {
+  if (pos < 0) {
+    const slot = CHINCZYK_BASE_SLOTS[color][pawnIndex];
+    return slot ? { ...slot } : null;
+  }
+  if (pos <= CHINCZYK_TRACK_LAST) {
+    const cell = CHINCZYK_TRACK[chinczykTrackIndex(color, pos)];
+    return { x: cell.col * 100 + 50, y: cell.row * 100 + 50 };
+  }
+  if (pos <= CHINCZYK_HOME_LAST) {
+    const point = CHINCZYK_HOME_POINTS[color][pos - CHINCZYK_HOME_FROM];
+    return point ? { ...point } : null;
+  }
+  return null;
 }
 
 /** Opis pozycji do logu i etykiet dostępności. */
 export function chinczykPosLabel(pos: number): string {
   if (pos < 0) return "baza";
-  if (pos <= 50) return `pole ${pos + 1}`;
-  if (pos <= 55) return `kolumna domu ${pos - 50}`;
-  return "meta";
+  if (pos <= CHINCZYK_TRACK_LAST) return `pole ${pos + 1}`;
+  if (pos <= CHINCZYK_HOME_LAST) return `dom, miejsce ${pos - CHINCZYK_HOME_FROM + 1}`;
+  return "dom";
 }
 
 export function chinczykAllHome(
   seat: Pick<ChinczykSeatState, "pawns">,
 ): boolean {
-  return seat.pawns.every((pawn) => pawn.pos === CHINCZYK_META_POS);
+  return seat.pawns.every((pawn) => chinczykIsHomePos(pawn.pos));
+}
+
+/** Czy pozycja to miejsce domu (51..54). */
+export function chinczykIsHomePos(pos: number): boolean {
+  return pos >= CHINCZYK_HOME_FROM && pos <= CHINCZYK_HOME_LAST;
 }
 
 export function chinczykAllInBase(
@@ -560,19 +612,14 @@ function advanceTurn(state: ChinczykGameState, from: number): void {
   // Nikt nie może ruszyć — koniec rozstrzyga checkEnd (remis / ukończenie).
 }
 
-/* ── Legalne ruchy ────────────────────────────────────────────────────── */
+/* ── Legalne ruchy (SPEC 32: brak blokad, 1 pionek na polu) ──────────── */
 
-interface TrackOccupant {
-  seat: number;
-  pawn: number;
-  color: ChinczykColor;
-}
-
+/** Pionki stojące na danym indeksie toru (max 1 dzięki niezmiennikowi). */
 function trackOccupants(state: ChinczykGameState, index: number): TrackOccupant[] {
   const out: TrackOccupant[] = [];
   for (const entry of state.seats) {
     for (const pawn of entry.pawns) {
-      if (pawn.pos < 0 || pawn.pos > 50) continue;
+      if (pawn.pos < 0 || pawn.pos > CHINCZYK_TRACK_LAST) continue;
       if (chinczykTrackIndex(entry.color, pawn.pos) !== index) continue;
       out.push({ seat: entry.seat, pawn: pawn.index, color: entry.color });
     }
@@ -580,63 +627,59 @@ function trackOccupants(state: ChinczykGameState, index: number): TrackOccupant[
   return out;
 }
 
-/** Kolor blokady (2+ pionki jednego gracza) na polu toru albo null. */
-function blockadeAt(state: ChinczykGameState, index: number): ChinczykColor | null {
-  const counts = new Map<ChinczykColor, number>();
-  for (const occupant of trackOccupants(state, index)) {
-    const next = (counts.get(occupant.color) ?? 0) + 1;
-    counts.set(occupant.color, next);
-    if (next >= 2) return occupant.color;
-  }
-  return null;
+interface TrackOccupant {
+  seat: number;
+  pawn: number;
+  color: ChinczykColor;
 }
 
-/** Docelowa pozycja przy rzucie `dice` albo null (ruch niemożliwy). */
-function targetPos(from: number, dice: number): number | null {
-  if (from === CHINCZYK_META_POS) return null;
-  if (from === -1) return dice === 6 ? 0 : null;
+interface TargetPos {
+  /** null = pionek nie może się ruszyć tym rzutem. */
+  to: number | null;
+}
+
+/**
+ * Cel dla rzutu `dice` (Wariant B SPEC 32): tor gdy `from + dice <= 50`,
+ * dom gdy `51 <= from + dice <= 54`, nadmiar (> 54) i pionek w domu =
+ * null. Z bazy tylko po 6 na pole startowe.
+ */
+function targetPos(from: number, dice: number): TargetPos {
+  if (from >= CHINCZYK_HOME_FROM) return { to: null };
+  if (from === -1) return { to: dice === 6 ? 0 : null };
   const total = from + dice;
-  if (total > CHINCZYK_META_POS) return null;
-  return total;
+  if (total > CHINCZYK_HOME_LAST) return { to: null };
+  return { to: total };
 }
 
 interface LandResult {
   legal: boolean;
-  capture: boolean;
+  /** Numery pionków przeciwnika zbitych lądowaniem (max 1). */
+  captured: number[];
 }
 
-function checkLanding(state: ChinczykGameState, seat: number, to: number): LandResult {
-  if (to > 50) return { legal: true, capture: false };
-  const mover = state.seats[seat];
-  const index = chinczykTrackIndex(mover.color, to);
-  const blockade = blockadeAt(state, index);
-  // Ani własna, ani przeciwna blokada nie przyjmuje lądowania.
-  if (blockade !== null) return { legal: false, capture: false };
-  const occupants = trackOccupants(state, index);
-  const opponents = occupants.filter((entry) => entry.color !== mover.color);
-  if (opponents.length > 0) {
-    // Pole startowe jest bezpieczne: pionki współistnieją, bez bicia.
-    if (chinczykIsSafeTrackIndex(index)) return { legal: true, capture: false };
-    return { legal: true, capture: true };
-  }
-  return { legal: true, capture: false };
-}
-
-/** Czy przeciwna blokada leży na ścieżce ruchu (pomiętych pól nie ma). */
-function pathBlocked(
+/**
+ * Lądowanie na torze (`to <= 50`): własny pionek na polu = nielegalne,
+ * pionek przeciwnika = bicie (także na starcie i bramce), puste = legalne.
+ * Lądowanie w domu: slot musi być wolny (brak własnego pionka na `to`).
+ */
+function checkLanding(
   state: ChinczykGameState,
-  color: ChinczykColor,
-  from: number,
+  seat: number,
   to: number,
-): boolean {
-  if (from < 0 || from > 50) return false;
-  const last = Math.min(to - 1, 50);
-  for (let pos = from + 1; pos <= last; pos += 1) {
-    const index = chinczykTrackIndex(color, pos);
-    const blockade = blockadeAt(state, index);
-    if (blockade !== null && blockade !== color) return true;
+): LandResult {
+  const mover = state.seats[seat];
+  if (to >= CHINCZYK_HOME_FROM) {
+    // Slot domu jest zajęty, jeśli inny pionek tego koloru już go ma
+    // (ruch jest z toru, więc sam pionek jeszcze nie stoi na `to`).
+    const slotTaken = mover.pawns.some((pawn) => pawn.pos === to);
+    return { legal: !slotTaken, captured: [] };
   }
-  return false;
+  const index = chinczykTrackIndex(mover.color, to);
+  const occupants = trackOccupants(state, index);
+  const own = occupants.filter((entry) => entry.color === mover.color);
+  if (own.length > 0) return { legal: false, captured: [] };
+  const opponents = occupants.filter((entry) => entry.color !== mover.color);
+  return { legal: true, captured: opponents.map((entry) => entry.pawn) };
 }
 
 /** Legalne ruchy dla konkretnego rzutu (geometria; tury pilnują wołający). */
@@ -650,37 +693,18 @@ export function chinczykMovesForDice(
   if (!Number.isInteger(dice) || dice < 1 || dice > 6) return [];
   const moves: ChinczykLegalMove[] = [];
   for (const pawn of entry.pawns) {
-    const to = targetPos(pawn.pos, dice);
+    const { to } = targetPos(pawn.pos, dice);
     if (to === null) continue;
-    if (pathBlocked(state, entry.color, pawn.pos, to)) continue;
     const landing = checkLanding(state, seat, to);
     if (!landing.legal) continue;
     moves.push({
       pawnId: pawn.index,
       from: pawn.pos,
       to,
-      captured: landing.capture ? capturedPawnsAt(state, seat, to) : [],
+      captured: landing.captured,
     });
   }
   return moves;
-}
-
-/** Numery pionków przeciwnika stojących na polu lądowania (do bicia). */
-function capturedPawnsAt(
-  state: ChinczykGameState,
-  seat: number,
-  to: number,
-): number[] {
-  if (to > 50) return [];
-  const mover = state.seats[seat];
-  const index = chinczykTrackIndex(mover.color, to);
-  if (chinczykIsSafeTrackIndex(index)) return [];
-  const out: number[] = [];
-  for (const occupant of trackOccupants(state, index)) {
-    if (occupant.color === mover.color) continue;
-    out.push(occupant.pawn);
-  }
-  return out;
 }
 
 /** Legalne ruchy bieżącego rzutu (`dice` nie jest null = faza ruchu). */
@@ -704,20 +728,20 @@ export function chinczykExplainIllegal(
   if (!entry || !pawn) return "Ten pionek nie może się ruszyć.";
   const dice = state.dice;
   if (dice === null) return "Najpierw rzuć kostką.";
-  const to = targetPos(pawn.pos, dice);
-  if (to === null) {
-    return pawn.pos === CHINCZYK_META_POS
-      ? "Ten pionek jest już w domu."
-      : pawn.pos === -1
-        ? "Z bazy wychodzi się tylko po 6."
-        : "Za mało oczek — pionek nie wejdzie do domu.";
-  }
-  if (pathBlocked(state, entry.color, pawn.pos, to)) {
-    return "Blokada — nie możesz przejść.";
-  }
-  const landing = checkLanding(state, seat, to);
-  if (!landing.legal) {
-    return "Blokada — nie możesz wylądować na tym polu.";
+  if (pawn.pos >= CHINCZYK_HOME_FROM) return "Ten pionek jest już w domu.";
+  if (pawn.pos === -1 && dice !== 6) return "Z bazy wychodzi się tylko po 6.";
+  const { to } = targetPos(pawn.pos, dice);
+  if (to === null) return "Ten pionek nie może się ruszyć tym rzutem.";
+  if (to <= CHINCZYK_TRACK_LAST) {
+    const index = chinczykTrackIndex(entry.color, to);
+    const occupants = trackOccupants(state, index);
+    if (occupants.some((o) => o.color === entry.color)) {
+      return "Na tym polu stoi Twój pionek, wybierz inny ruch.";
+    }
+  } else if (
+    entry.pawns.some((other) => other.index !== pawn.index && other.pos === to)
+  ) {
+    return "To miejsce domu jest już zajęte, wybierz inny pionek.";
   }
   return "Ten pionek nie może się ruszyć tym rzutem.";
 }
@@ -784,7 +808,7 @@ export function createChinczykGame(
     }),
   );
   const state: ChinczykGameState = {
-    version: "chinczyk.table.v1",
+    version: "chinczyk.table.v2",
     gameId: "chinczyk",
     playerCount,
     seats,
@@ -834,21 +858,19 @@ function applyMove(
   const pawn = mover.pawns[move.pawnId];
   pawn.pos = move.to;
 
-  // Bicie: pionki przeciwnika na polu toru (poza polem startowym) wracają.
+  // Bicie: pionki przeciwnika na polu toru (także start, bramka) → baza.
   const captured: number[] = [];
   let capturedFrom: number | null = null;
-  if (move.to <= 50) {
+  if (move.to <= CHINCZYK_TRACK_LAST) {
     const index = chinczykTrackIndex(mover.color, move.to);
-    if (!chinczykIsSafeTrackIndex(index)) {
-      for (const opponent of state.seats) {
-        if (opponent.seat === mover.seat) continue;
-        for (const other of opponent.pawns) {
-          if (other.pos < 0 || other.pos > 50) continue;
-          if (chinczykTrackIndex(opponent.color, other.pos) !== index) continue;
-          other.pos = -1;
-          captured.push(other.index);
-          capturedFrom = opponent.seat;
-        }
+    for (const opponent of state.seats) {
+      if (opponent.seat === mover.seat) continue;
+      for (const other of opponent.pawns) {
+        if (other.pos < 0 || other.pos > CHINCZYK_TRACK_LAST) continue;
+        if (chinczykTrackIndex(opponent.color, other.pos) !== index) continue;
+        other.pos = -1;
+        captured.push(other.index);
+        capturedFrom = opponent.seat;
       }
     }
   }
@@ -868,13 +890,13 @@ function applyMove(
     move.from,
   )} → ${chinczykPosLabel(move.to)}.`;
   let kind: ChinczykEventKind = "move";
-  if (move.to <= 50 && move.from === -1) {
+  if (move.from === -1) {
     text = `${seatLabel(state, seat)}: pionek ${move.pawnId + 1} wychodzi z bazy na pole startowe.`;
   } else if (move.to >= CHINCZYK_HOME_FROM) {
     kind = "home";
-    text = `${seatLabel(state, seat)}: pionek ${move.pawnId + 1} ${
-      move.to === CHINCZYK_META_POS ? "wchodzi do domu (meta)." : "wchodzi do kolumny domu."
-    }`;
+    text = `${seatLabel(state, seat)}: pionek ${move.pawnId + 1} wchodzi do domu, miejsce ${
+      move.to - CHINCZYK_HOME_FROM + 1
+    }.`;
   }
   addEvent(state, text, kind);
   if (captured.length > 0 && capturedFrom !== null) {
@@ -885,21 +907,8 @@ function applyMove(
       "capture",
     );
   }
-  // Własna blokada po lądowaniu (dwa pionki na jednym polu).
-  if (move.to <= 50) {
-    const index = chinczykTrackIndex(mover.color, move.to);
-    const own = trackOccupants(state, index).filter(
-      (entry) => entry.color === mover.color,
-    );
-    if (own.length >= 2) {
-      addEvent(
-        state,
-        `Blokada: ${seatLabel(state, seat)} trzyma ${own.length} pionki na jednym polu.`,
-        "block",
-      );
-    }
-  }
 
+  // Postęp licznika remisu: bicie albo wejście pionka do domu.
   if (captured.length > 0 || move.to >= CHINCZYK_HOME_FROM) {
     state.turnsWithoutProgress = 0;
     state.progressInRound = true;
@@ -1014,7 +1023,7 @@ export function chinczykReducer(
     const state = structuredClone(previous);
     addEvent(
       state,
-      `${seatLabel(state, state.turn)}: brak ruchu — tura przechodzi dalej.`,
+      `${seatLabel(state, state.turn)}: brak ruchu, tura przechodzi dalej.`,
       "pass",
     );
     endTurn(state, state.turn);
@@ -1047,7 +1056,7 @@ export function chinczykReducer(
     state.updatedAt = Date.now();
     return state;
   }
-  // Dodatkowy rzut za 6 — chyba że pionki właśnie weszły do domu.
+  // Dodatkowy rzut za 6 — chyba że wszyscy pionki są już w domu.
   if (state.dice === 6 && !chinczykAllHome(mover)) {
     state.dice = null;
     state.awaitingExtraRoll = true;

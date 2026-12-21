@@ -18,28 +18,32 @@ import {
   chinczykAILevel,
   chinczykColorLabel,
   chinczykExplainIllegal,
-  chinczykIsSafeTrackIndex,
+  chinczykGateIndex,
+  chinczykIsHomePos,
   chinczykLegalMoves,
   chinczykMovesForDice,
-  chinczykPawnCell,
+  chinczykPawnPoint,
   chinczykPosLabel,
   chinczykReducer,
   chinczykSeatToMove,
+  chinczykTrackIndex,
   chinczykWinReasonText,
   CHINCZYK_AI_DELAY,
   CHINCZYK_AUTO_MOVE_MS,
   CHINCZYK_AUTO_PASS_MS,
   CHINCZYK_AUTO_PASS_REDUCED_MS,
+  CHINCZYK_BASE_INNER,
+  CHINCZYK_BASE_SIZE,
   CHINCZYK_BASE_SLOTS,
   CHINCZYK_BASES,
-  CHINCZYK_HOME_CELLS,
-  CHINCZYK_META_POS,
+  CHINCZYK_HOME_POINTS,
   CHINCZYK_MODAL_DELAY_MS,
   CHINCZYK_REDUCED_MODAL_DELAY_MS,
   CHINCZYK_START_INDEX,
   CHINCZYK_TRACK,
+  CHINCZYK_TRACK_LAST,
+  CHINCZYK_TRACK_LENGTH,
   type ChinczykAction,
-  type ChinczykCell,
   type ChinczykColor,
   type ChinczykGameState,
 } from "./chinczyk";
@@ -55,7 +59,7 @@ function prefersReducedMotion(): boolean {
 export interface ChinczykSnapshotPlayer {
   name: string;
   color: ChinczykColor;
-  /** Liczba pionków na mecie (0–4). */
+  /** Liczba pionków w domu (0–4). */
   home: number;
   active: boolean;
   place: number | null;
@@ -93,40 +97,26 @@ const DICE_PIPS: Record<number, Array<[number, number]>> = {
   6: [[30, 27], [70, 27], [30, 50], [70, 50], [30, 73], [70, 73]],
 };
 
-/** Gwiazdka pola startowego (pole bezpieczne), środek w (0,0). */
-const SAFE_STAR =
-  "M0,-26 L6.2,-8.5 L24.7,-8 L10,3.2 L15.3,21 L0,10.5 L-15.3,21 L-10,3.2 L-24.7,-8 L-6.2,-8.5 Z";
+/** Kolory graczy w stałej kolejności renderowania (bazy, dom, defs). */
+const ALL_COLORS: ChinczykColor[] = ["red", "blue", "yellow", "green"];
 
-const META_TRIANGLES: Record<ChinczykColor, string> = {
-  red: "600,600 600,900 750,750",
-  blue: "600,900 900,900 750,750",
-  yellow: "900,600 900,900 750,750",
-  green: "600,600 900,600 750,750",
-};
-
-/** Rozkład wielu pionków na jednej komórce (stos/klaster). */
-function clusterOffset(index: number, total: number): ChinczykCell {
-  if (total <= 1) return { col: 0, row: 0 };
-  if (total === 2) return index === 0 ? { col: -17, row: 0 } : { col: 17, row: 0 };
-  if (total === 3) {
-    return index === 0
-      ? { col: -20, row: 10 }
-      : index === 1
-        ? { col: 0, row: -12 }
-        : { col: 20, row: 10 };
-  }
-  if (total === 4) {
-    return index === 0
-      ? { col: -16, row: -16 }
-      : index === 1
-        ? { col: 16, row: -16 }
-        : index === 2
-          ? { col: -16, row: 16 }
-          : { col: 16, row: 16 };
-  }
-  const col = (index % 3) - 1;
-  const row = Math.floor(index / 3) - Math.floor((total - 1) / 6);
-  return { col: col * 22, row: row * 26 };
+/**
+ * Mały rożek (trójkąt) w rogu pola startowego/bramki, w kolorze
+ * właściciela — dekoracyjny znak kierunku ruchu (≤22% pola, bez
+ * gwiazdek bezpieczeństwa wg SPEC 32). Zwraca punkty trójkąta
+ * w lokalnym układzie pola 96×96 albo null dla zwykłych pól toru.
+ */
+function startCornerMark(index: number): string | null {
+  const cur = CHINCZYK_TRACK[index];
+  const next = CHINCZYK_TRACK[(index + 1) % CHINCZYK_TRACK_LENGTH];
+  const dx = Math.sign(next.col - cur.col);
+  const dy = Math.sign(next.row - cur.row);
+  const size = 20;
+  const cx = dx > 0 ? 96 : dx < 0 ? 0 : dy > 0 ? 0 : 96;
+  const cy = dy > 0 ? 96 : dy < 0 ? 0 : dx > 0 ? 0 : 96;
+  const sx = cx > 0 ? -1 : 1;
+  const sy = cy > 0 ? -1 : 1;
+  return `${cx},${cy} ${cx + sx * size},${cy} ${cx},${cy + sy * size}`;
 }
 
 export default function ChinczykTable({
@@ -217,6 +207,18 @@ export default function ChinczykTable({
       ? link.role === "host" && seatToMove === humanSeat
       : humanSeats.includes(seatToMove));
 
+  // Ostatnia wyrzucona wartość z logu — kostka nie ma pola „ostatni rzut”
+  // w stanie, więc czytamy zdarzenie `roll` (format stabilny: „… rzuca N.”).
+  const lastRollValue = useMemo(() => {
+    for (let index = state.log.length - 1; index >= 0; index -= 1) {
+      const event = state.log[index];
+      if (event.kind !== "roll") continue;
+      const match = event.text.match(/rzuca (\d)\.$/);
+      if (match) return Number(match[1]);
+    }
+    return null;
+  }, [state.log]);
+
   useEffect(() => {
     if (link) return;
     setSaved(saveChinczykGame(localState));
@@ -231,8 +233,7 @@ export default function ChinczykTable({
       players: state.seats.map((entry) => ({
         name: entry.name,
         color: entry.color,
-        home: entry.pawns.filter((pawn) => pawn.pos === CHINCZYK_META_POS)
-          .length,
+        home: entry.pawns.filter((pawn) => chinczykIsHomePos(pawn.pos)).length,
         active: entry.active,
         place: entry.place,
         isHuman: link
@@ -501,42 +502,18 @@ export default function ChinczykTable({
   }
 
   // ── Renderowanie planszy ─────────────────────────────────────────────
-  const startCells = (
-    ["red", "blue", "yellow", "green"] as ChinczykColor[]
-  ).map((color) => ({
-    color,
-    cell: CHINCZYK_TRACK[CHINCZYK_START_INDEX[color]],
-  }));
-
-  interface PlacedPawn {
-    seat: number;
-    pawnId: number;
-    color: ChinczykColor;
-    cell: ChinczykCell;
-  }
-  const placed: PlacedPawn[] = [];
-  for (const entry of state.seats) {
-    if (!entry.active) continue;
-    for (const pawn of entry.pawns) {
-      const cell =
-        pawn.pos < 0
-          ? CHINCZYK_BASE_SLOTS[entry.color][pawn.index]
-          : chinczykPawnCell(entry.color, pawn.pos);
-      if (!cell) continue;
-      placed.push({
-        seat: entry.seat,
-        pawnId: pawn.index,
-        color: entry.color,
-        cell,
-      });
+  /** Kolory obecne w partii (bazy nieobecnych bez gniazd, przygaszone). */
+  const presentColors = new Set(
+    state.seats.filter((entry) => entry.active).map((entry) => entry.color),
+  );
+  /** Numery pionków legalnych wg kafelka toru — klik w kafelek = ruch. */
+  const moverColor = state.seats[seatToMove]?.color;
+  const legalCellIndexes = new Set<number>();
+  if (interactive && moverColor) {
+    for (const move of legalMoves) {
+      if (move.to > CHINCZYK_TRACK_LAST) continue;
+      legalCellIndexes.add(chinczykTrackIndex(moverColor, move.to));
     }
-  }
-  const groups = new Map<string, PlacedPawn[]>();
-  for (const pawn of placed) {
-    const key = `${pawn.cell.col},${pawn.cell.row}`;
-    const list = groups.get(key) ?? [];
-    list.push(pawn);
-    groups.set(key, list);
   }
 
   const legalKeys = new Set(
@@ -547,63 +524,48 @@ export default function ChinczykTable({
       ? `${state.lastMove.seat}-${state.lastMove.pawn}`
       : null;
 
+  // Każdy pionek rysowany w swoim punkcie (SPEC 32: brak grupowania).
   const pawnNodes: ReactNode[] = [];
-  const badgeNodes: ReactNode[] = [];
-  for (const [key, list] of groups) {
-    if (list.length >= 2) {
-      const head = list[0];
-      const cx = head.cell.col * 100 + 50 + 34;
-      const cy = head.cell.row * 100 + 50 - 34;
-      badgeNodes.push(
-        <g key={`badge-${key}`} className="chinczyk-count" aria-hidden="true">
-          <circle cx={cx} cy={cy} r={15} className="chinczyk-count-disc" />
-          <text x={cx} y={cy + 5} className="chinczyk-count-text">
-            {list.length}
-          </text>
-        </g>,
-      );
-    }
-    list.forEach((pawn, index) => {
-      const offset = clusterOffset(index, list.length);
-      const x = pawn.cell.col * 100 + 50 + offset.col;
-      const y = pawn.cell.row * 100 + 50 + offset.row;
-      const keyId = `${pawn.seat}-${pawn.pawnId}`;
+  for (const entry of state.seats) {
+    if (!entry.active) continue;
+    for (const pawn of entry.pawns) {
+      const point = chinczykPawnPoint(entry.color, pawn.pos, pawn.index);
+      if (!point) continue;
+      const keyId = `${entry.seat}-${pawn.index}`;
       const isLegal = legalKeys.has(keyId);
-      const isInteractive =
-        interactive && pawn.seat === seatToMove;
+      const isInteractive = interactive && entry.seat === seatToMove;
       const isLast = lastMoveKey === keyId;
-      const pos = state.seats[pawn.seat].pawns[pawn.pawnId]?.pos ?? -1;
-      const label = `Pionek ${pawn.pawnId + 1}, ${chinczykPosLabel(pos)}${
+      const label = `Pionek ${pawn.index + 1}, ${chinczykPosLabel(pawn.pos)}${
         isLegal ? ", możliwy ruch" : ""
       }`;
       pawnNodes.push(
         <g
           key={keyId}
-          className={`chinczyk-pawn is-${pawn.color}${isLegal ? " is-legal" : ""}${
+          className={`chinczyk-pawn is-${entry.color}${isLegal ? " is-legal" : ""}${
             isLast ? " is-last" : ""
           }`}
-          style={{ transform: `translate(${x}px, ${y}px)` }}
+          style={{ transform: `translate(${point.x}px, ${point.y}px)` }}
           role={isInteractive ? "button" : undefined}
           tabIndex={isInteractive ? (isLegal ? 0 : -1) : undefined}
           aria-label={isInteractive ? label : undefined}
           onClick={
             isInteractive
-              ? () => handlePawnActivate(pawn.seat, pawn.pawnId)
+              ? () => handlePawnActivate(entry.seat, pawn.index)
               : undefined
           }
           onKeyDown={
             isInteractive
-              ? (event) => handlePawnKeyDown(event, pawn.seat, pawn.pawnId)
+              ? (event) => handlePawnKeyDown(event, entry.seat, pawn.index)
               : undefined
           }
         >
-          <circle className="chinczyk-pawn-disc" r={30} />
-          <text className="chinczyk-pawn-num" y={11}>
-            {pawn.pawnId + 1}
-          </text>
+          {/* Pole dotyku większe niż dysk (SPEC 32 pkt 4). */}
+          <circle className="chinczyk-pawn-hit" r={44} />
+          <circle className="chinczyk-pawn-disc" r={36} fill={`url(#chinczyk-grad-${entry.color})`} />
+          <circle className="chinczyk-pawn-ring" r={25} />
         </g>,
       );
-    });
+    }
   }
 
   const statusLine = (
@@ -618,8 +580,13 @@ export default function ChinczykTable({
     </span>
   );
 
-  const dicePips =
-    state.dice !== null ? DICE_PIPS[state.dice] ?? [] : [];
+  // Kostka (SPEC 32a pkt19–20): bieżący rzut pełnym kryciem; po rzucie
+  // w cudzej turze ostatnia wartość przygaszona do55%; „?” mały tylko
+  // gdy kostka nigdy nie rzucała.
+  const diceValue =
+    state.dice ?? (lastRollValue !== null && isLocalTurn ? lastRollValue : null);
+  const diceDim = state.dice === null && lastRollValue !== null && !isLocalTurn;
+  const dicePips = diceValue !== null ? DICE_PIPS[diceValue] ?? [] : [];
 
   const opponents = state.seats
     .filter((entry) => entry.seat !== humanSeat)
@@ -670,153 +637,190 @@ export default function ChinczykTable({
                     nudge ? " is-nudge" : ""
                   }`}
                   role="group"
-                  aria-label={`Plansza Chińczyka — ${playerCount} graczy, 52 pola toru`}
+                  aria-label={`Plansza Chińczyka: ${playerCount} graczy, 52 pola toru, 4 miejsca domu`}
                 >
                   <svg
                     className="chinczyk-svg"
                     viewBox="0 0 1500 1500"
                     focusable="false"
                   >
-                    {/* Bazy 6×6 w narożnikach */}
-                    {(["red", "blue", "yellow", "green"] as ChinczykColor[]).map(
-                      (color) => {
-                        const base = CHINCZYK_BASES[color];
-                        return (
-                          <g key={`base-${color}`}>
-                            <rect
-                              className={`chinczyk-base is-${color}`}
-                              x={base.col * 100}
-                              y={base.row * 100}
-                              width={600}
-                              height={600}
-                              rx={34}
-                            />
-                            <rect
-                              className={`chinczyk-base-inner is-${color}`}
-                              x={base.col * 100 + 64}
-                              y={base.row * 100 + 64}
-                              width={472}
-                              height={472}
-                              rx={26}
-                            />
-                          </g>
-                        );
-                      },
-                    )}
+                    {/* Gradienty dysków pionków (kolory z tokenów motywu) */}
+                    <defs>
+                      {ALL_COLORS.map((color) => (
+                        <radialGradient
+                          key={color}
+                          id={`chinczyk-grad-${color}`}
+                          cx="35%"
+                          cy="30%"
+                          r="75%"
+                        >
+                          <stop
+                            offset="0%"
+                            style={{
+                              stopColor: `color-mix(in srgb, var(--on-green) 34%, var(--chinczyk-${color}))`,
+                            }}
+                          />
+                          <stop
+                            offset="52%"
+                            style={{ stopColor: `var(--chinczyk-${color})` }}
+                          />
+                          <stop
+                            offset="100%"
+                            style={{
+                              stopColor: `color-mix(in srgb, var(--chinczyk-${color}) 82%, var(--table-chip-bg))`,
+                            }}
+                          />
+                        </radialGradient>
+                      ))}
+                    </defs>
 
-                    {/* Pola toru */}
-                    {CHINCZYK_TRACK.map((cell, index) => {
-                      const safe = chinczykIsSafeTrackIndex(index);
-                      const owner = (
-                        ["red", "green", "yellow", "blue"] as ChinczykColor[]
-                      ).find(
-                        (color) => CHINCZYK_START_INDEX[color] === index,
-                      );
+                    {/* Bazy narożne (SPEC 32:450×450 z marginesem24);
+                        bazy nieobecnych kolorów przygaszone, bez gniazd */}
+                    {ALL_COLORS.map((color) => {
+                      const base = CHINCZYK_BASES[color];
+                      const present = presentColors.has(color);
+                      const innerOffset =
+                        (CHINCZYK_BASE_SIZE - CHINCZYK_BASE_INNER) / 2;
                       return (
-                        <rect
-                          key={`track-${index}`}
-                          className={`chinczyk-cell${safe && owner ? ` is-start is-${owner}` : ""}`}
-                          x={cell.col * 100 + 6}
-                          y={cell.row * 100 + 6}
-                          width={88}
-                          height={88}
-                          rx={16}
-                        />
+                        <g key={`base-${color}`}>
+                          <rect
+                            className={`chinczyk-base is-${color}${present ? "" : " is-empty"}`}
+                            x={base.x}
+                            y={base.y}
+                            width={CHINCZYK_BASE_SIZE}
+                            height={CHINCZYK_BASE_SIZE}
+                            rx={32}
+                          />
+                          <rect
+                            className={`chinczyk-base-inner is-${color}${present ? "" : " is-empty"}`}
+                            x={base.x + innerOffset}
+                            y={base.y + innerOffset}
+                            width={CHINCZYK_BASE_INNER}
+                            height={CHINCZYK_BASE_INNER}
+                            rx={24}
+                          />
+                          {present &&
+                            CHINCZYK_BASE_SLOTS[color].map((slot, slotIndex) => (
+                              <circle
+                                key={`slot-${slotIndex}`}
+                                className={`chinczyk-base-slot is-${color}`}
+                                cx={slot.x}
+                                cy={slot.y}
+                                r={26}
+                              />
+                            ))}
+                        </g>
                       );
                     })}
 
-                    {/* Pola startowe: gwiazdka oznaczająca ochronę */}
-                    {startCells.map((entry) => (
-                      <path
-                        key={`safe-${entry.color}`}
-                        className={`chinczyk-safe-star is-${entry.color}`}
-                        d={SAFE_STAR}
-                        transform={`translate(${entry.cell.col * 100 + 50} ${
-                          entry.cell.row * 100 + 50
-                        })`}
-                      />
-                    ))}
-
-                    {/* Kolumny domu */}
-                    {(["red", "blue", "yellow", "green"] as ChinczykColor[]).map(
-                      (color) =>
-                        CHINCZYK_HOME_CELLS[color].map((cell, index) => (
+                    {/* Pola toru: płaska szachownica edge-to-edge; pola
+                        startowe i bramki w kolorze właściciela + rożek */}
+                    {CHINCZYK_TRACK.map((cell, index) => {
+                      const light = index % 2 === 0;
+                      const startOwner = ALL_COLORS.find(
+                        (color) => CHINCZYK_START_INDEX[color] === index,
+                      );
+                      const gateOwner = ALL_COLORS.find(
+                        (color) => chinczykGateIndex(color) === index,
+                      );
+                      const owner = startOwner ?? gateOwner;
+                      const legalHere = legalCellIndexes.has(index);
+                      const moveHere = legalHere
+                        ? legalMoves.find(
+                            (move) =>
+                              move.to <= CHINCZYK_TRACK_LAST &&
+                              !!moverColor &&
+                              chinczykTrackIndex(moverColor, move.to) === index,
+                          )
+                        : undefined;
+                      const mark = owner ? startCornerMark(index) : null;
+                      return (
+                        <g key={`track-${index}`}>
                           <rect
-                            key={`home-${color}-${index}`}
-                            className={`chinczyk-home is-${color}`}
-                            x={cell.col * 100 + 6}
-                            y={cell.row * 100 + 6}
-                            width={88}
-                            height={88}
-                            rx={16}
-                          />
-                        )),
-                    )}
-
-                    {/* Bramki wejścia do kolumn domu (pola toru przy krawędzi) */}
-                    {(["red", "blue", "yellow", "green"] as ChinczykColor[]).map(
-                      (color) => {
-                        const gate =
-                          color === "red"
-                            ? { col: 0, row: 7 }
-                            : color === "blue"
-                              ? { col: 7, row: 14 }
-                              : color === "yellow"
-                                ? { col: 14, row: 7 }
-                                : { col: 7, row: 0 };
-                        return (
-                          <rect
-                            key={`gate-${color}`}
-                            className={`chinczyk-gate is-${color}`}
-                            x={gate.col * 100 + 6}
-                            y={gate.row * 100 + 6}
-                            width={88}
-                            height={88}
-                            rx={16}
-                          />
-                        );
-                      },
-                    )}
-
-                    {/* Środek: cztery trójkąty mety */}
-                    {(["red", "blue", "yellow", "green"] as ChinczykColor[]).map(
-                      (color) => (
-                        <polygon
-                          key={`meta-${color}`}
-                          className={`chinczyk-meta is-${color}`}
-                          points={META_TRIANGLES[color]}
-                        />
-                      ),
-                    )}
-                    <circle
-                      className="chinczyk-meta-center"
-                      cx={750}
-                      cy={750}
-                      r={46}
-                    />
-
-                    {/* Ostatni ruch: obwódka pola docelowego */}
-                    {state.lastMove !== null &&
-                      (() => {
-                        const mover = state.seats[state.lastMove.seat];
-                        const cell = chinczykPawnCell(
-                          mover.color,
-                          state.lastMove.to,
-                        );
-                        if (!cell) return null;
-                        return (
-                          <rect
-                            className="chinczyk-last-ring"
+                            className={`chinczyk-cell ${light ? "is-light" : "is-dark"}${
+                              owner ? ` is-start is-${owner}` : ""
+                            }${legalHere ? " is-playable" : ""}`}
                             x={cell.col * 100 + 2}
                             y={cell.row * 100 + 2}
                             width={96}
                             height={96}
-                            rx={18}
+                            rx={3}
+                            onClick={
+                              moveHere && interactive
+                                ? () =>
+                                    dispatchAction({
+                                      type: "MOVE",
+                                      seat: seatToMove,
+                                      pawnId: moveHere.pawnId,
+                                    })
+                                : undefined
+                            }
+                          />
+                          {mark && (
+                            <polygon
+                              className={`chinczyk-corner-mark is-${owner}`}
+                              points={mark}
+                              transform={`translate(${cell.col * 100 + 2} ${
+                                cell.row * 100 + 2
+                              })`}
+                            />
+                          )}
+                        </g>
+                      );
+                    })}
+
+                    {/* 4 osobne miejsca domu na kolor (bez wspólnej mety) */}
+                    {ALL_COLORS.map((color) =>
+                      CHINCZYK_HOME_POINTS[color].map((point, slot) => (
+                        <rect
+                          key={`home-${color}-${slot}`}
+                          className={`chinczyk-home-slot is-${color}`}
+                          x={point.x - 48}
+                          y={point.y - 48}
+                          width={96}
+                          height={96}
+                          rx={3}
+                        />
+                      )),
+                    )}
+
+                    {/* Środek: neutralna ozdoba, bez kolorów graczy */}
+                    <rect
+                      className="chinczyk-center-mark"
+                      x={734}
+                      y={734}
+                      width={32}
+                      height={32}
+                      rx={4}
+                      transform="rotate(45 750 750)"
+                    />
+
+                    {/* Ostatni ruch: obwódka wyrównana do pola (slot domu
+                        też96×96); przy biciu w kolorze --danger */}
+                    {state.lastMove !== null &&
+                      (() => {
+                        const mover = state.seats[state.lastMove.seat];
+                        const point = chinczykPawnPoint(
+                          mover.color,
+                          state.lastMove.to,
+                        );
+                        if (!point) return null;
+                        return (
+                          <rect
+                            className={`chinczyk-last-ring${
+                              state.lastMove.captured.length > 0
+                                ? " is-capture"
+                                : ""
+                            }`}
+                            x={point.x - 45}
+                            y={point.y - 45}
+                            width={90}
+                            height={90}
+                            rx={6}
                           />
                         );
                       })()}
 
-                    {badgeNodes}
                     {pawnNodes}
                   </svg>
                 </div>
@@ -862,13 +866,13 @@ export default function ChinczykTable({
                     {dicePips.map(([cx, cy], index) => (
                       <circle
                         key={index}
-                        className="chinczyk-dice-pip"
+                        className={`chinczyk-dice-pip${diceDim ? " is-dim" : ""}`}
                         cx={cx}
                         cy={cy}
                         r={9}
                       />
                     ))}
-                    {state.dice === null && (
+                    {dicePips.length === 0 && (
                       <text
                         className="chinczyk-dice-idle"
                         x={50}
@@ -959,8 +963,8 @@ export default function ChinczykTable({
           </div>
           <div className="score-list">
             {state.seats.map((entry) => {
-              const home = entry.pawns.filter(
-                (pawn) => pawn.pos === CHINCZYK_META_POS,
+              const home = entry.pawns.filter((pawn) =>
+                chinczykIsHomePos(pawn.pos),
               ).length;
               return (
                 <div
@@ -1028,10 +1032,10 @@ export default function ChinczykTable({
           <span className="eyebrow">JAK GRAĆ</span>
           <h3>Rzuć szóstkę i wprowadź wszystkie pionki do domu.</h3>
           <p>
-            Pionek wychodzi z bazy tylko po 6. Bijesz, lądując na polu toru z
-            pionkiem przeciwnika — poza polami startowymi, które są
-            bezpieczne. Dwa własne pionki na jednym polu tworzą blokadę.
-            Do mety potrzebny jest dokładny rzut.
+            Pionek wychodzi z bazy tylko po 6. Na jednym polu może stać
+            tylko jeden pionek — lądując na pionku przeciwnika, bijesz go do
+            bazy (także na polu startowym). Po pełnym okrążeniu pionek
+            wchodzi do domu tylko dokładnym rzutem na wolne miejsce.
           </p>
         </section>
       </aside>
@@ -1088,8 +1092,8 @@ export default function ChinczykTable({
                   {entry.place !== null
                     ? `${entry.place}. miejsce`
                     : `Dom ${
-                        entry.pawns.filter(
-                          (pawn) => pawn.pos === CHINCZYK_META_POS,
+                        entry.pawns.filter((pawn) =>
+                          chinczykIsHomePos(pawn.pos),
                         ).length
                       }/4`}
                 </span>

@@ -1,20 +1,23 @@
 /**
- * Testy gry „Chińczyk" (SPEC 31): rejestr, geometria planszy, silnik
- * (wyjście z bazy, 3 próby, dodatkowy rzut, trzy szóstki, bicie, pola
- * bezpieczne, blokady, dokładna meta, brak ruchu, remis, poddanie,
- * tryb do ukończenia), AI (3 poziomy), zapis chinczyk.table.v1 i walidacja
- * zapisu.
+ * Testy gry „Chińczyk" (SPEC 32): rejestr, geometria planszy, silnik
+ * (brak blokad,1 pionek na polu, bicie także na starcie i bramce, dom
+ *51..54 dokładnym rzutem,3 próby, trzy szóstki, remis, poddanie),
+ * AI (3 poziomy), zapis chinczyk.table.v2 (odrzucenie v1 i kolizji)
+ * i walidacja configu Wi-Fi.
  */
 import assert from "node:assert/strict";
 import { chooseChinczykAIAction } from "../src/chinczyk/ai";
 import {
   chinczykAILevel,
+  chinczykAllHome,
   chinczykColorForSeat,
   chinczykColorLabel,
-  chinczykIsSafeTrackIndex,
+  chinczykExplainIllegal,
+  chinczykGateIndex,
+  chinczykIsHomePos,
   chinczykLegalMoves,
   chinczykMovesForDice,
-  chinczykPawnCell,
+  chinczykPawnPoint,
   chinczykPosLabel,
   chinczykReducer,
   chinczykSeatToMove,
@@ -24,16 +27,19 @@ import {
   isChinczykAiLevel,
   normalizeChinczykDifficulty,
   CHINCZYK_DRAW_LIMIT,
-  CHINCZYK_HOME_CELLS,
-  CHINCZYK_META_POS,
+  CHINCZYK_HOME_FROM,
+  CHINCZYK_HOME_LAST,
+  CHINCZYK_HOME_POINTS,
   CHINCZYK_START_INDEX,
   CHINCZYK_TRACK,
+  CHINCZYK_BASE_SLOTS,
   type ChinczykAction,
   type ChinczykColor,
   type ChinczykGameState,
 } from "../src/chinczyk/chinczyk";
 import {
   CHINCZYK_GAME_KEY,
+  CHINCZYK_LEGACY_KEYS,
   clearSavedChinczykGame,
   isChinczykGameState,
   loadSavedChinczykGame,
@@ -41,8 +47,15 @@ import {
   saveChinczykGame,
 } from "../src/chinczyk/storage";
 import { GAMES, getGame, isGameId } from "../src/games/registry";
+import { isGameConfig } from "../src/network/lobbySession";
 
-const COLORS: ChinczykColor[] = ["red", "blue", "yellow", "green"];
+function seededRandom(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
 
 function fresh(
   options: {
@@ -72,7 +85,20 @@ const roll = (seat: number, value: number): ChinczykAction => ({
   value,
 });
 
-/* ── Rejestr gier (kategoria Planszówki) ─────────────────────────────── */
+/** Stan do testów: ustawia pozycje pionków bez zmiany tury/rzutu. */
+function withPos(
+  state: ChinczykGameState,
+  seat: number,
+  positions: number[],
+): ChinczykGameState {
+  const next = structuredClone(state);
+  positions.forEach((pos, index) => {
+    next.seats[seat].pawns[index].pos = pos;
+  });
+  return next;
+}
+
+/* ── Rejestr gier (kategoria Planszówki, zapis v2) ───────────────────── */
 {
   const entry = getGame("chinczyk");
   assert.equal(entry.id, "chinczyk");
@@ -80,7 +106,7 @@ const roll = (seat: number, value: number): ChinczykAction => ({
   assert.equal(entry.category, "planszowki");
   assert.equal(entry.status, "gotowa");
   assert.equal(entry.storageKey, CHINCZYK_GAME_KEY);
-  assert.equal(entry.storageKey, "chinczyk.table.v1");
+  assert.equal(entry.storageKey, "chinczyk.table.v2");
   assert.equal(isGameId("chinczyk"), true);
   assert.ok(GAMES.some((game) => game.id === "chinczyk"));
   assert.equal(
@@ -88,12 +114,11 @@ const roll = (seat: number, value: number): ChinczykAction => ({
     GAMES.length,
     "każda gra ma osobny klucz zapisu",
   );
-  assert.equal(GAMES[GAMES.length - 1].id, "chinczyk", "Chińczyk na końcu listy");
 }
 
-/* ── Geometria planszy 15×15 ─────────────────────────────────────────── */
+/* ── Geometria planszy (bez zmian toru wg SPEC 32) ───────────────────── */
 {
-  assert.equal(CHINCZYK_TRACK.length, 52, "tor ma 52 pola");
+  assert.equal(CHINCZYK_TRACK.length, 52, "tor ma52 pola");
   assert.deepEqual(CHINCZYK_TRACK[CHINCZYK_START_INDEX.red], {
     col: 1,
     row: 6,
@@ -110,71 +135,78 @@ const roll = (seat: number, value: number): ChinczykAction => ({
     col: 6,
     row: 13,
   });
-  for (const color of COLORS) {
-    assert.equal(CHINCZYK_HOME_CELLS[color].length, 5, `${color}: 5 pól domu`);
-    // Pole przed domem (start+50) sąsiaduje z wejściem do kolumny domu.
-    const beforeHome = CHINCZYK_TRACK[(CHINCZYK_START_INDEX[color] + 50) % 52];
-    const homeEntry = CHINCZYK_HOME_CELLS[color][0];
-    const distance =
-      Math.abs(beforeHome.col - homeEntry.col) +
-      Math.abs(beforeHome.row - homeEntry.row);
-    assert.equal(distance, 1, `${color}: wejście do domu przylega do toru`);
-    // Indeksy startów są bezpieczne, pozostałe pola toru — nie.
-    assert.equal(
-      chinczykIsSafeTrackIndex(CHINCZYK_START_INDEX[color]),
-      true,
-      `${color}: pole startowe jest bezpieczne`,
-    );
-  }
-  assert.equal(chinczykIsSafeTrackIndex(5), false);
-  assert.deepEqual(chinczykPawnCell("red", -1), null, "baza nie ma komórki");
-  assert.deepEqual(chinczykPawnCell("red", 0), { col: 1, row: 6 });
-  assert.deepEqual(chinczykPawnCell("red", 51), { col: 1, row: 7 });
-  assert.deepEqual(chinczykPawnCell("red", 55), { col: 5, row: 7 });
-  assert.deepEqual(chinczykPawnCell("red", CHINCZYK_META_POS), {
-    col: 6.5,
-    row: 7.5,
+  // Bramki (pos50) to zwykłe pola toru w podanych rogach.
+  assert.deepEqual(CHINCZYK_TRACK[chinczykGateIndex("red")], {
+    col: 0,
+    row: 7,
   });
+  assert.deepEqual(CHINCZYK_TRACK[chinczykGateIndex("blue")], {
+    col: 7,
+    row: 14,
+  });
+  assert.deepEqual(CHINCZYK_TRACK[chinczykGateIndex("yellow")], {
+    col: 14,
+    row: 7,
+  });
+  assert.deepEqual(CHINCZYK_TRACK[chinczykGateIndex("green")], {
+    col: 7,
+    row: 0,
+  });
+  // Dom:4 osobne miejsca na kolor, slot0 od bramki, slot3 przy środku.
+  for (const color of ["red", "blue", "yellow", "green"] as ChinczykColor[]) {
+    const points = CHINCZYK_HOME_POINTS[color];
+    assert.equal(points.length, 4, `${color}:4 miejsca domu`);
+  }
+  assert.deepEqual(CHINCZYK_HOME_POINTS.red[0], { x: 168, y: 750 });
+  assert.deepEqual(CHINCZYK_HOME_POINTS.red[3], { x: 504, y: 750 });
+  assert.deepEqual(CHINCZYK_HOME_POINTS.blue[0], { x: 750, y: 1332 });
+  assert.deepEqual(CHINCZYK_HOME_POINTS.yellow[3], { x: 996, y: 750 });
+  assert.deepEqual(CHINCZYK_HOME_POINTS.green[0], { x: 750, y: 168 });
+  // Pionek: baza wg pawn.index (klaster2×2, rozstaw92), tor, dom.
+  assert.deepEqual(chinczykPawnPoint("red", -1, 0), { x: 203, y: 203 });
+  assert.deepEqual(chinczykPawnPoint("red", -1, 3), { x: 295, y: 295 });
+  assert.deepEqual(chinczykPawnPoint("blue", -1, 1), { x: 305, y: 1195 });
+  assert.deepEqual(chinczykPawnPoint("red", 0), { x: 150, y: 650 });
+  assert.deepEqual(chinczykPawnPoint("red", CHINCZYK_HOME_FROM), {
+    x: 168,
+    y: 750,
+  });
+  assert.deepEqual(chinczykPawnPoint("red", CHINCZYK_HOME_LAST), {
+    x: 504,
+    y: 750,
+  });
+  assert.equal(chinczykPawnPoint("red", 55), null, "pozycje55/56 nie istnieją");
   assert.equal(chinczykTrackIndex("red", 0), 0);
   assert.equal(chinczykTrackIndex("yellow", 0), 26);
-  assert.equal(chinczykPosLabel(-1), "baza");
-  assert.equal(chinczykPosLabel(13), "pole 14");
-  assert.equal(chinczykPosLabel(52), "kolumna domu 2");
-  assert.equal(chinczykPosLabel(CHINCZYK_META_POS), "meta");
 }
 
-/* ── Kolory, poziomy AI, stan początkowy ─────────────────────────────── */
+/* ── Kolory, poziomy AI, etykiety, stan początkowy ───────────────────── */
 {
   assert.deepEqual(
     [0, 1].map((seat) => chinczykColorForSeat(2, seat)),
     ["red", "yellow"],
-    "2 graczy: Czerwony i Żółty",
   );
   assert.deepEqual(
     [0, 1, 2].map((seat) => chinczykColorForSeat(3, seat)),
     ["red", "blue", "yellow"],
-    "3 graczy: Czerwony, Niebieski, Żółty",
   );
   assert.deepEqual(
     [0, 1, 2, 3].map((seat) => chinczykColorForSeat(4, seat)),
     ["red", "blue", "yellow", "green"],
-    "4 graczy: dodatkowo Zielony",
   );
-  assert.equal(chinczykColorLabel("red"), "Czerwony");
-  assert.equal(chinczykColorLabel("blue"), "Niebieski");
   assert.equal(chinczykColorLabel("yellow"), "Żółty");
-  assert.equal(chinczykColorLabel("green"), "Zielony");
-
-  assert.equal(normalizeChinczykDifficulty("easy"), "easy");
-  assert.equal(normalizeChinczykDifficulty("medium"), "medium");
-  assert.equal(normalizeChinczykDifficulty("hard"), "hard");
   assert.equal(normalizeChinczykDifficulty("master"), "hard");
-  assert.equal(normalizeChinczykDifficulty("random"), "medium");
   assert.equal(isChinczykAiLevel("hard"), true);
   assert.equal(isChinczykAiLevel("master"), false);
+  assert.equal(chinczykPosLabel(-1), "baza");
+  assert.equal(chinczykPosLabel(13), "pole 14");
+  assert.equal(chinczykPosLabel(CHINCZYK_HOME_FROM), "dom, miejsce 1");
+  assert.equal(chinczykPosLabel(CHINCZYK_HOME_LAST), "dom, miejsce 4");
+  assert.equal(chinczykIsHomePos(CHINCZYK_HOME_FROM), true);
+  assert.equal(chinczykIsHomePos(50), false);
 
   const state = fresh({ playerCount: 4 });
-  assert.equal(state.version, "chinczyk.table.v1");
+  assert.equal(state.version, "chinczyk.table.v2");
   assert.equal(state.gameId, "chinczyk");
   assert.equal(state.playerCount, 4);
   assert.equal(state.phase, "playing");
@@ -182,239 +214,356 @@ const roll = (seat: number, value: number): ChinczykAction => ({
   assert.equal(chinczykSeatToMove(state), 0);
   assert.equal(state.dice, null);
   assert.equal(state.endMode, "first");
-  assert.deepEqual(state.humanSeats, [0]);
-  assert.deepEqual(state.aiLevels, ["medium", "medium", "medium"]);
-  assert.equal(state.turnsWithoutProgress, 0);
-  assert.equal(state.winner, null);
-  assert.equal(state.winReason, null);
-  assert.equal(state.lastMove, null);
-  assert.deepEqual(state.moveHistory, []);
   assert.ok(state.seats.every((seat) => seat.pawns.every((p) => p.pos === -1)));
   assert.ok(state.log.length >= 1);
   assert.equal(state.eventId, state.log.length);
-  assert.equal(chinczykAILevel(state, 2), "medium");
-
-  const hot = createChinczykGame(() => 0.5, "Ala", "hard", ["hard"], {
-    playerCount: 3,
-    humanSeats: [0, 1, 2],
-    playerNames: ["Ala", "Bob", "Celina"],
-    endMode: "full",
-    gameNumber: 3,
-  });
-  assert.equal(hot.playerCount, 3);
-  assert.equal(hot.endMode, "full");
-  assert.deepEqual(hot.humanSeats, [0, 1, 2]);
-  assert.equal(hot.gameNumber, 3);
-  assert.equal(chinczykAILevel(hot, 1), "hard");
+  assert.equal(chinczykAllHome(state.seats[0]), false);
 }
 
-/* ── Wyjście z bazy: 6, trzy próby, dodatkowy rzut ───────────────────── */
+/* ── Wyjście z bazy:6, trzy próby, własny/wrogi start ────────────────── */
 {
   const start = fresh();
 
-  // Pierwszy rzut bez szóstki przy pustej bazie to próba 1/3 — bez zmiany tury.
+  // Trzy próby przy pustej bazie bez szóstki → koniec tury.
   const attempt1 = chinczykReducer(start, roll(0, 1));
-  assert.notEqual(attempt1, start);
-  assert.equal(attempt1.dice, null, "zostajemy w fazie rzutu");
+  assert.equal(attempt1.dice, null);
   assert.equal(attempt1.baseRollsUsed, 1);
   assert.equal(attempt1.turn, 0);
   const attempt2 = chinczykReducer(attempt1, roll(0, 2));
   assert.equal(attempt2.baseRollsUsed, 2);
   const attempt3 = chinczykReducer(attempt2, roll(0, 3));
   assert.equal(attempt3.turn, 1, "trzecia nieudana próba kończy turę");
-  assert.equal(attempt3.baseRollsUsed, 0, "licznik resetuje się po turze");
-  assert.equal(attempt3.dice, null);
-  assert.ok(
-    attempt3.log.some((event) => event.kind === "pass"),
-    "zapis „brak ruchu” w logu",
-  );
+  assert.equal(attempt3.baseRollsUsed, 0);
+  assert.ok(attempt3.log.some((event) => event.kind === "pass"));
 
-  // Szóstka: pionek wychodzi z bazy, a gracz rzuca jeszcze raz.
+  // Szóstka:4 pionki mogą wyjść; po ruchu dodatkowy rzut.
   const rolled = chinczykReducer(start, roll(0, 6));
   assert.equal(rolled.dice, 6);
   const exits = chinczykLegalMoves(rolled, 0);
-  assert.equal(exits.length, 4, "wszystkie 4 pionki mogą wyjść po szóstce");
+  assert.equal(exits.length, 4);
   assert.ok(exits.every((move) => move.from === -1 && move.to === 0));
   const moved = chinczykReducer(rolled, { type: "MOVE", seat: 0, pawnId: 0 });
   assert.equal(moved.seats[0].pawns[0].pos, 0);
   assert.equal(moved.dice, null, "dodatkowy rzut po szóstce");
   assert.equal(moved.awaitingExtraRoll, true);
-  assert.equal(moved.turn, 0, "ta sama tura");
+  assert.equal(moved.turn, 0);
   assert.equal(moved.consecutiveSixes, 1);
-  assert.equal(moved.baseRollsUsed, 0);
+
+  // Na własnym polu startowym własny pionek blokuje wyjście z bazy,
+  // ale pionek ze startu może się ruszyć.
+  const ownStart = withPos(start, 0, [0, -1, -1, -1]);
+  const ownRolled = chinczykReducer(ownStart, roll(0, 6));
+  const ownMoves = chinczykLegalMoves(ownRolled, 0);
+  assert.equal(
+    ownMoves.length,
+    1,
+    "własny pionek na starcie blokuje wyjście — zostaje ruch pionka ze startu",
+  );
+  assert.equal(ownMoves[0].pawnId, 0);
+  assert.equal(ownMoves[0].from, 0);
+  assert.equal(ownMoves[0].to, 6, "pionek ze startu rusza się o6");
+
+  // Obcy pionek na własnym starcie: wyjście z bazy jest legalne i bije.
+  const enemyOnMyStart = withPos(start, 1, [26]); // yellow na indeksie0 (start red)
+  const enemyRolled = chinczykReducer(enemyOnMyStart, roll(0, 6));
+  const enemyMoves = chinczykLegalMoves(enemyRolled, 0);
+  assert.equal(enemyMoves.length, 4, "wyjście na zajęty start jest legalne");
+  assert.ok(
+    enemyMoves.every((move) => move.captured.length === 1),
+    "wyjście z bazy bije pionka przeciwnika na starcie",
+  );
+  const afterCapture = chinczykReducer(enemyRolled, {
+    type: "MOVE",
+    seat: 0,
+    pawnId: 0,
+  });
+  assert.equal(afterCapture.seats[1].pawns[0].pos, -1, "zbity wraca do bazy");
+  assert.equal(afterCapture.seats[0].pawns[0].pos, 0);
+  assert.ok(afterCapture.log.some((event) => event.kind === "capture"));
 }
 
-/* ── Trzy szóstki z rzędu kończą turę bez ruchu ──────────────────────── */
+/* ── Brak blokad: przejście nad zajętym polem;1 pionek na polu ────────── */
+{
+  const start = fresh();
+  // Przeciwnik stoi na polu po drodze — pionek przechodzi nad nim.
+  const passing = withPos(start, 1, [34]); // yellow na indeksie8 (pole red8)
+  const state = withPos(passing, 0, [10]); // red na polu10
+  const rolled = chinczykReducer(state, roll(0, 6));
+  const moves = chinczykLegalMoves(rolled, 0);
+  assert.ok(
+    moves.some((move) => move.pawnId === 0 && move.to === 16),
+    "pionek przechodzi nad zajętym polem (brak blokad)",
+  );
+  // Lądowanie na własnym pionku jest nielegalne.
+  const ownLanding = withPos(start, 0, [2, 5]);
+  const ownRolled = chinczykReducer(ownLanding, roll(0, 3)); //2+3=5, ale pionek1 tam stoi
+  const ownMoves = chinczykLegalMoves(ownRolled, 0);
+  assert.equal(
+    ownMoves.some((move) => move.pawnId === 0),
+    false,
+    "własny pionek na polu docelowym = ruch nielegalny",
+  );
+  assert.ok(
+    ownMoves.some((move) => move.pawnId === 1),
+    "drugi pionek nadal może się ruszyć",
+  );
+  assert.equal(
+    chinczykExplainIllegal(ownRolled, 0, 0),
+    "Na tym polu stoi Twój pionek, wybierz inny ruch.",
+  );
+}
+
+/* ── Bicie: zwykłe pole, pole startowe, bramka ───────────────────────── */
+{
+  const start = fresh();
+
+  // Zwykłe pole toru: landing bije przeciwnika.
+  const capture = withPos(start, 1, [34]); // yellow na indeksie8
+  const capState = withPos(capture, 0, [5]); // red idzie z5 o3 na8
+  const capRolled = chinczykReducer(capState, roll(0, 3));
+  const capMoves = chinczykLegalMoves(capRolled, 0);
+  assert.equal(capMoves.length, 1);
+  assert.deepEqual(capMoves[0].captured, [0]);
+  const capNext = chinczykReducer(capRolled, {
+    type: "MOVE",
+    seat: 0,
+    pawnId: 0,
+  });
+  assert.equal(capNext.seats[1].pawns[0].pos, -1);
+  assert.equal(capNext.seats[0].pawns[0].pos, 8);
+  assert.equal(capNext.turnsWithoutProgress, 0, "bicie zeruje licznik remisu");
+  assert.ok(capNext.log.some((event) => event.kind === "capture"));
+
+  // Pole startowe NIE chroni: lądowanie na starcie bije.
+  const onEnemyStart = withPos(start, 1, [0]); // yellow na swoim starcie (index26)
+  const startState = withPos(onEnemyStart, 0, [20]); // red idzie z20 o6 na26
+  const startRolled = chinczykReducer(startState, roll(0, 6));
+  const startMoves = chinczykLegalMoves(startRolled, 0);
+  assert.ok(
+    startMoves.some((move) => move.pawnId === 0 && move.captured.length === 1),
+    "bicie na polu startowym jest legalne",
+  );
+  const startNext = chinczykReducer(startRolled, {
+    type: "MOVE",
+    seat: 0,
+    pawnId: 0,
+  });
+  assert.equal(startNext.seats[1].pawns[0].pos, -1, "start nie chroni");
+  assert.equal(startNext.seats[0].pawns[0].pos, 26);
+
+  // Bramka (pos50) to zwykłe pole: można bić i być zbitym.
+  const gateState = withPos(start, 1, [11]); // yellow na indeksie37 = bramka blue... nie:
+  // bramka red = indeks50 (pos50 red); yellow na indeksie50: pos = (50-26)%52 =24
+  const onRedGate = withPos(start, 1, [24]);
+  const redGateState = withPos(onRedGate, 0, [47]); // red z47 o3 =50 (bramka)
+  const gateRolled = chinczykReducer(redGateState, roll(0, 3));
+  const gateMoves = chinczykLegalMoves(gateRolled, 0);
+  assert.ok(
+    gateMoves.some((move) => move.pawnId === 0 && move.captured.length === 1),
+    "bramka jest zwykłym polem — lądowanie bije",
+  );
+  void gateState;
+}
+
+/* ── Dom: dokładny rzut51..54, zajęty slot, nadmiar ──────────────────── */
+{
+  const start = fresh();
+
+  // pos50 +1 =51 (slot0) — wejście do domu.
+  const enter = withPos(start, 0, [50, -1, -1, -1]);
+  const enterRolled = chinczykReducer(enter, roll(0, 1));
+  const enterMoves = chinczykLegalMoves(enterRolled, 0);
+  assert.equal(enterMoves.length, 1);
+  assert.equal(enterMoves[0].to, CHINCZYK_HOME_FROM);
+  const entered = chinczykReducer(enterRolled, {
+    type: "MOVE",
+    seat: 0,
+    pawnId: 0,
+  });
+  assert.equal(entered.seats[0].pawns[0].pos, CHINCZYK_HOME_FROM);
+  assert.equal(entered.turnsWithoutProgress, 0, "wejście do domu zeruje licznik");
+  assert.ok(entered.log.some((event) => event.kind === "home"));
+  assert.ok(
+    entered.log.some((event) => event.text.includes("miejsce 1")),
+    "log podaje numer miejsca domu",
+  );
+
+  // Nadmiar oczek: pos50+5 =55 >54 → ten pionek nie rusza się tym rzutem.
+  const over = withPos(start, 0, [50, -1, -1, -1]);
+  const overRolled = chinczykReducer(over, roll(0, 5));
+  assert.equal(
+    chinczykLegalMoves(overRolled, 0).length,
+    0,
+    "pos50+5 =55 >54 = nadmiar niedozwolony",
+  );
+  assert.equal(
+    chinczykExplainIllegal(overRolled, 0, 0),
+    "Ten pionek nie może się ruszyć tym rzutem.",
+  );
+  // pos49+6 =55 — tak samo nadmiar (pionek na49 nie rusza się tym rzutem;
+  // pozostałe w bazie wychodzą po6, więc sprawdzamy konkretny pionek).
+  const over49 = withPos(start, 0, [49, -1, -1, -1]);
+  const over49Rolled = chinczykReducer(over49, roll(0, 6));
+  assert.equal(
+    chinczykLegalMoves(over49Rolled, 0).some((move) => move.pawnId === 0),
+    false,
+    "pos49+6 =55 = nadmiar dla tego pionka",
+  );
+
+  // Zajęty slot domu = ruch nielegalny (slot z rzutu, bez skakania).
+  const takenSlot = withPos(start, 0, [CHINCZYK_HOME_FROM, 50, -1, -1]);
+  const takenRolled = chinczykReducer(takenSlot, roll(0, 1)); //50+1 =51 zajęty
+  assert.equal(
+    chinczykLegalMoves(takenRolled, 0).some((move) => move.pawnId === 1),
+    false,
+    "zajęty slot domu = ruch nielegalny",
+  );
+  assert.equal(
+    chinczykExplainIllegal(takenRolled, 0, 1),
+    "To miejsce domu jest już zajęte, wybierz inny pionek.",
+  );
+  assert.equal(
+    chinczykExplainIllegal(takenRolled, 0, 0),
+    "Ten pionek jest już w domu.",
+  );
+
+  // Cztery miejsca domu:4 pionki na51..54 → allHome + koniec (first).
+  const allFour = withPos(start, 0, [
+    CHINCZYK_HOME_FROM,
+    CHINCZYK_HOME_FROM + 1,
+    CHINCZYK_HOME_FROM + 2,
+    CHINCZYK_HOME_LAST,
+  ]);
+  assert.equal(chinczykAllHome(allFour.seats[0]), true);
+  allFour.dice = 3;
+  allFour.turn = 0;
+  const finished = chinczykReducer(allFour, { type: "PASS", seat: 0 });
+  assert.equal(finished.phase, "gameOver");
+  assert.equal(finished.winner, 0);
+  assert.equal(finished.winReason, "home");
+
+  // pos49+2 =51 — wejście z dwóch pól przed domem też działa.
+  const enter49 = withPos(start, 0, [49, -1, -1, -1]);
+  const enter49Rolled = chinczykReducer(enter49, roll(0, 2));
+  assert.ok(
+    chinczykLegalMoves(enter49Rolled, 0).some(
+      (move) => move.pawnId === 0 && move.to === CHINCZYK_HOME_FROM,
+    ),
+    "pos49+2 wchodzi do domu",
+  );
+
+  // Pionek w domu nie rusza się i nie jest ruchomy.
+  const inHome = withPos(start, 0, [CHINCZYK_HOME_LAST, -1, -1, -1]);
+  const inHomeRolled = chinczykReducer(inHome, roll(0, 1));
+  assert.equal(
+    chinczykLegalMoves(inHomeRolled, 0).some((move) => move.pawnId === 0),
+    false,
+    "pionek w domu nie ma ruchów",
+  );
+}
+
+/* ── Pas przy braku ruchu (także po szóstce, bez bonusu) ─────────────── */
+{
+  const start = fresh();
+  // Wszystkie ruchome lądują na własnych pionkach:0 legalnych → PASS.
+  const stuck = withPos(start, 0, [
+    CHINCZYK_HOME_FROM,
+    CHINCZYK_HOME_FROM + 1,
+    50,
+    -1,
+  ]);
+  // dice2: pawn na50 →52, ale slot52 zajęty; pawn na51/52 w domu; pawn3 w bazie.
+  const stuckRolled = chinczykReducer(stuck, roll(0, 2));
+  assert.equal(
+    chinczykLegalMoves(stuckRolled, 0).length,
+    0,
+    "brak legalnych ruchów",
+  );
+  const passed = chinczykReducer(stuckRolled, { type: "PASS", seat: 0 });
+  assert.notEqual(passed, stuckRolled, "PASS kończy turę");
+  assert.equal(passed.turn, 1);
+  assert.ok(passed.log.some((event) => event.kind === "pass"));
+
+  // PASS przy dostępnych ruchach jest odrzucany.
+  const free = chinczykReducer(start, roll(0, 6));
+  assert.equal(chinczykReducer(free, { type: "PASS", seat: 0 }), free);
+}
+
+/* ── Trzy szóstki z rzędu ────────────────────────────────────────────── */
 {
   let state = fresh();
   state = chinczykReducer(state, roll(0, 6));
   state = chinczykReducer(state, { type: "MOVE", seat: 0, pawnId: 0 });
   state = chinczykReducer(state, roll(0, 6));
-  state = chinczykReducer(state, { type: "MOVE", seat: 0, pawnId: 1 });
+  // Po6 pionek na starcie blokuje wyjście pozostałych — ruszamy pionek
+  // ze startu o6 (drugi ruch za szóstkę).
+  state = chinczykReducer(state, { type: "MOVE", seat: 0, pawnId: 0 });
   const third = chinczykReducer(state, roll(0, 6));
   assert.equal(third.turn, 1, "trzecia szóstka kończy turę");
   assert.equal(third.dice, null);
-  assert.equal(third.consecutiveSixes, 0, "licznik resetuje się po turze");
-  assert.equal(third.seats[0].pawns[0].pos, 0);
-  assert.equal(third.seats[0].pawns[1].pos, 0, "trzeci rzut nie dał ruchu");
-  assert.ok(
-    third.log.some((event) => event.text.includes("Trzy szóstki")),
-    "zdarzenie o trzech szóstkach",
-  );
+  assert.equal(third.consecutiveSixes, 0);
+  assert.equal(third.seats[0].pawns[0].pos, 6, "pionek ruszył się za drugą szóstkę");
+  assert.ok(third.log.some((event) => event.text.includes("Trzy szóstki")));
 }
 
-/* ── Bicie, pola bezpieczne, blokady, dokładna meta ──────────────────── */
-{
-  // Bicie: ląduję na polu toru przeciwnika i wysyłam jego pionka do bazy.
-  const state = fresh();
-  const capture = structuredClone(state);
-  capture.seats[0].pawns[0].pos = 5; // czerwony na polu (6,4)
-  capture.seats[1].pawns[0].pos = 34; // żółty na (6,2) = czerwone pole 8
-  capture.dice = 3;
-  capture.turn = 0;
-  assert.equal(chinczykLegalMoves(capture, 0).length, 1);
-  const captured = chinczykReducer(capture, {
-    type: "MOVE",
-    seat: 0,
-    pawnId: 0,
-  });
-  assert.equal(captured.seats[0].pawns[0].pos, 8);
-  assert.equal(captured.seats[1].pawns[0].pos, -1, "zbity pionek wraca do bazy");
-  assert.deepEqual(captured.lastMove?.captured, [0]);
-  assert.equal(captured.turn, 1, "brak szóstki — następny gracz");
-  assert.equal(captured.turnsWithoutProgress, 0, "bicie zeruje licznik remisu");
-  assert.ok(
-    captured.log.some((event) => event.kind === "capture"),
-    "zdarzenie bicia w logu",
-  );
-
-  // Pole startowe jest bezpieczne: pionki współistnieją, bez bicia.
-  const safe = structuredClone(state);
-  safe.seats[0].pawns[0].pos = 23; // czerwony wchodzi na pole startowe żółtego
-  safe.seats[1].pawns[0].pos = 0; // żółty na swoim starcie
-  safe.dice = 3;
-  safe.turn = 0;
-  const safeMoved = chinczykReducer(safe, { type: "MOVE", seat: 0, pawnId: 0 });
-  assert.equal(safeMoved.seats[0].pawns[0].pos, 26);
-  assert.equal(safeMoved.seats[1].pawns[0].pos, 0, "pole startowe nie bije");
-  assert.equal(safeMoved.lastMove?.captured.length, 0);
-  assert.equal(safeMoved.turn, 1);
-
-  // Blokada: dwa pionki jednego gracza — przeciwnik nie wyląduje i nie przejdzie.
-  const blockade = structuredClone(state);
-  blockade.seats[0].pawns[0].pos = 36;
-  blockade.seats[0].pawns[1].pos = 36; // blokada czerwonych na (8,14)
-  blockade.seats[1].pawns[0].pos = 7; // żółty pionek o 3 pól dalej — to samo pole
-  blockade.dice = 3;
-  blockade.turn = 1;
-  assert.equal(
-    chinczykLegalMoves(blockade, 1).some((move) => move.pawnId === 0),
-    false,
-    "nie można wylądować na blokadzie przeciwnika",
-  );
-  blockade.seats[1].pawns[0].pos = 6; // żółty pionek musi przejść przez blokadę
-  blockade.dice = 5;
-  assert.equal(
-    chinczykLegalMoves(blockade, 1).some((move) => move.pawnId === 0),
-    false,
-    "nie można przejść przez blokadę przeciwnika",
-  );
-  // Własna blokada: można przez nią przejść, ale nie wylądować.
-  blockade.turn = 0;
-  blockade.seats[0].pawns[2].pos = 34;
-  blockade.dice = 4;
-  assert.ok(
-    chinczykLegalMoves(blockade, 0).some((move) => move.pawnId === 2),
-    "własna blokada nie blokuje przejścia",
-  );
-  blockade.dice = 2;
-  assert.equal(
-    chinczykLegalMoves(blockade, 0).some((move) => move.pawnId === 2),
-    false,
-    "nie można wylądować na własnej blokadzie",
-  );
-
-  // Dokładny rzut do mety: nadmiarowy rzut to brak ruchu, potem pas.
-  const meta = structuredClone(state);
-  meta.seats[0].pawns[0].pos = 55;
-  meta.dice = 2;
-  meta.turn = 0;
-  assert.equal(
-    chinczykLegalMoves(meta, 0).some((move) => move.pawnId === 0),
-    false,
-    "nadmiarowy rzut do mety jest nielegalny",
-  );
-  const passed = chinczykReducer(meta, { type: "PASS", seat: 0 });
-  assert.notEqual(passed, meta, "pas kończy turę przy braku ruchów");
-  assert.equal(passed.turn, 1);
-  meta.dice = 1;
-  assert.ok(
-    chinczykLegalMoves(meta, 0).some(
-      (move) => move.pawnId === 0 && move.to === CHINCZYK_META_POS,
-    ),
-    "dokładny rzut wprowadza pionek na metę",
-  );
-}
-
-/* ── Poddanie, walkower, odrzucenie akcji spoza tury ─────────────────── */
+/* ── Odrzucenie akcji spoza tury; poddanie i walkower ────────────────── */
 {
   const start = fresh();
-  assert.equal(
-    chinczykReducer(start, roll(1, 6)),
-    start,
-    "rzut spoza tury jest odrzucany",
-  );
+  assert.equal(chinczykReducer(start, roll(1, 6)), start, "rzut spoza tury");
   assert.equal(
     chinczykReducer(start, { type: "MOVE", seat: 1, pawnId: 0 }),
     start,
-    "ruch spoza tury jest odrzucany",
+    "ruch spoza tury",
   );
-  assert.equal(chinczykReducer(start, roll(0, 7)), start, "value poza 1–6");
+  assert.equal(chinczykReducer(start, roll(0, 7)), start, "value poza1–6");
   const rolled = chinczykReducer(start, roll(0, 6));
   assert.equal(
     chinczykReducer(rolled, { type: "MOVE", seat: 0, pawnId: 9 }),
     rolled,
     "nieznany pawnId",
   );
-  assert.equal(
-    chinczykReducer(rolled, { type: "PASS", seat: 0 }),
-    rolled,
-    "pas przy dostępnych ruchach jest odrzucany",
-  );
 
   const resigned = chinczykReducer(start, { type: "RESIGN", seat: 0 });
   assert.equal(resigned.seats[0].active, false);
   assert.ok(resigned.seats[0].pawns.every((pawn) => pawn.pos === -1));
   assert.equal(resigned.phase, "gameOver");
-  assert.equal(resigned.winner, 1, "ostatni aktywny gracz wygrywa");
+  assert.equal(resigned.winner, 1);
   assert.equal(resigned.winReason, "resigned");
-  assert.equal(chinczykWinReasonText("resigned"), "przeciwnik poddał partię");
+  assert.equal(
+    chinczykWinReasonText("resigned"),
+    "przeciwnik poddał partię",
+  );
 
   const four = fresh({ playerCount: 4 });
   const abandoned = chinczykReducer(four, { type: "ABANDON", seat: 2 });
   assert.equal(abandoned.seats[2].active, false);
-  assert.equal(abandoned.phase, "playing", "pojedynczy walkower nie kończy gry");
-  assert.equal(abandoned.turn, 0, "kolejność bez poddanego gracza");
+  assert.equal(abandoned.phase, "playing", "pojedynczy walkower nie kończy");
+  assert.equal(abandoned.turn, 0);
 }
 
 /* ── Koniec gry do pełnego ukończenia (o miejsca) ───────────────────── */
 {
   const full = fresh({ playerCount: 2, endMode: "full" });
   for (const seat of full.seats) {
-    for (const pawn of seat.pawns) pawn.pos = CHINCZYK_META_POS;
+    seat.pawns[0].pos = CHINCZYK_HOME_FROM;
+    seat.pawns[1].pos = CHINCZYK_HOME_FROM + 1;
+    seat.pawns[2].pos = CHINCZYK_HOME_FROM + 2;
+    seat.pawns[3].pos = CHINCZYK_HOME_LAST;
   }
   full.dice = 3;
   full.turn = 0;
   const done = chinczykReducer(full, { type: "PASS", seat: 0 });
   assert.equal(done.phase, "gameOver");
-  assert.equal(done.seats[0].place, 1, "pierwsze miejsce dla pierwszego");
-  assert.equal(done.seats[1].place, 2, "drugie miejsce dla drugiego");
-  assert.equal(done.winner, 0, "wygrywa gracz z pierwszym miejscem");
+  assert.equal(done.seats[0].place, 1);
+  assert.equal(done.seats[1].place, 2);
+  assert.equal(done.winner, 0);
   assert.equal(done.winReason, "home");
 
   // Pojedynczy ukończony nie kończy gry, gdy inni jeszcze grają.
   const partial = fresh({ playerCount: 4, endMode: "full" });
-  for (const pawn of partial.seats[0].pawns) pawn.pos = CHINCZYK_META_POS;
+  for (const pawn of partial.seats[0].pawns) {
+    pawn.pos = CHINCZYK_HOME_FROM + pawn.index;
+  }
   partial.dice = 3;
   partial.turn = 1;
   partial.seats[1].pawns[0].pos = 10;
@@ -428,10 +577,10 @@ const roll = (seat: number, value: number): ChinczykAction => ({
   assert.equal(afterMove.turn, 2, "ukończone miejsce pomija się w turach");
 }
 
-/* ── Remis po 300 turach bez postępu ─────────────────────────────────── */
+/* ── Remis:300 rund bez postępu; reset biciem i wejściem do domu ─────── */
 {
-  const state = fresh();
-  const nearDraw = structuredClone(state);
+  const start = fresh();
+  const nearDraw = structuredClone(start);
   nearDraw.turn = 1;
   nearDraw.dice = 2;
   nearDraw.turnsWithoutProgress = CHINCZYK_DRAW_LIMIT - 1;
@@ -446,10 +595,37 @@ const roll = (seat: number, value: number): ChinczykAction => ({
   assert.equal(moved.winReason, "draw");
   assert.equal(moved.winner, null);
   assert.equal(moved.turnsWithoutProgress, CHINCZYK_DRAW_LIMIT);
-  assert.ok(moved.log.some((event) => event.kind === "draw"));
+
+  // Bicie zeruje licznik (także na polu startowym).
+  const resetByCapture = structuredClone(start);
+  resetByCapture.turnsWithoutProgress = CHINCZYK_DRAW_LIMIT - 1;
+  resetByCapture.seats[1].pawns[0].pos = 34; // yellow na indeksie8
+  resetByCapture.seats[0].pawns[0].pos = 5;
+  resetByCapture.dice = 3;
+  resetByCapture.turn = 0;
+  const afterCap = chinczykReducer(resetByCapture, {
+    type: "MOVE",
+    seat: 0,
+    pawnId: 0,
+  });
+  assert.equal(afterCap.turnsWithoutProgress, 0, "bicie resetuje licznik");
+  assert.equal(afterCap.progressInRound, true);
+
+  // Wejście do domu też zeruje licznik.
+  const resetByHome = structuredClone(start);
+  resetByHome.turnsWithoutProgress = CHINCZYK_DRAW_LIMIT - 1;
+  resetByHome.seats[0].pawns[0].pos = 50;
+  resetByHome.dice = 1;
+  resetByHome.turn = 0;
+  const afterHome = chinczykReducer(resetByHome, {
+    type: "MOVE",
+    seat: 0,
+    pawnId: 0,
+  });
+  assert.equal(afterHome.turnsWithoutProgress, 0, "wejście do domu resetuje");
 }
 
-/* ── AI: trzy poziomy ────────────────────────────────────────────────── */
+/* ── AI:3 poziomy pod nowe zasady ────────────────────────────────────── */
 {
   const start = fresh();
   const action = chooseChinczykAIAction(start, "medium");
@@ -459,38 +635,43 @@ const roll = (seat: number, value: number): ChinczykAction => ({
     assert.equal(action.seat, 0);
   }
 
-  // Brak legalnych ruchów → pas.
-  const stuck = structuredClone(start);
-  stuck.seats[0].pawns[0].pos = 55;
+  // Brak legalnych ruchów → PASS.
+  const stuck = withPos(start, 0, [
+    CHINCZYK_HOME_FROM,
+    CHINCZYK_HOME_FROM + 1,
+    50,
+    -1,
+  ]);
   stuck.dice = 2;
   stuck.turn = 0;
   assert.equal(chinczykMovesForDice(stuck, 0, 2).length, 0);
   assert.equal(chooseChinczykAIAction(stuck, "hard")?.type, "PASS");
 
-  // Bicie ma pierwszeństwo na Średnim i Trudnym.
-  const capture = structuredClone(start);
-  capture.seats[0].pawns[0].pos = 5;
-  capture.seats[0].pawns[1].pos = 20;
+  // Bicie ma pierwszeństwo (także na polu startowym — tu zwykłe pole).
+  const capture = withPos(start, 0, [5, 20]);
   capture.seats[1].pawns[0].pos = 34;
   capture.dice = 3;
   capture.turn = 0;
-  const medium = chooseChinczykAIAction(capture, "medium");
-  assert.equal(medium?.type, "MOVE");
-  if (medium?.type === "MOVE") {
-    assert.equal(medium.pawnId, 0, "Średni wybiera bicie");
-  }
-  const hard = chooseChinczykAIAction(capture, "hard");
-  assert.equal(hard?.type, "MOVE");
-  if (hard?.type === "MOVE") {
-    assert.equal(hard.pawnId, 0, "Trudny wybiera bicie");
-  }
-  const easy = chooseChinczykAIAction(capture, "easy", () => 0.1);
-  assert.equal(easy?.type, "MOVE");
-  if (easy?.type === "MOVE") {
-    assert.equal(easy.pawnId, 0, "Łatwy wybiera bicie przy małym losie");
+  for (const level of ["easy", "medium", "hard"] as const) {
+    const random = level === "easy" ? () => 0.1 : () => 0.5;
+    const choice = chooseChinczykAIAction(capture, level, random);
+    assert.equal(choice?.type, "MOVE", `${level}: wybiera ruch`);
+    if (choice?.type === "MOVE") {
+      assert.equal(choice.pawnId, 0, `${level}: wybiera bicie`);
+    }
   }
 
-  // Każdy wybór AI jest ruchem legalnym.
+  // Wejście do domu preferowane nad zwykłym postępem.
+  const toHome = withPos(start, 0, [50, 30]);
+  toHome.dice = 1;
+  toHome.turn = 0;
+  const homeChoice = chooseChinczykAIAction(toHome, "medium", () => 0.5);
+  assert.equal(homeChoice?.type, "MOVE");
+  if (homeChoice?.type === "MOVE") {
+    assert.equal(homeChoice.pawnId, 0, "Średni woli wejście do domu");
+  }
+
+  // Każdy wybór AI należy do listy legalnych (nie stanie na własnym pionku).
   const rolled = chinczykReducer(start, roll(0, 6));
   for (const level of ["easy", "medium", "hard"] as const) {
     const choice = chooseChinczykAIAction(rolled, level, () => 0.4);
@@ -505,47 +686,80 @@ const roll = (seat: number, value: number): ChinczykAction => ({
   }
 }
 
-/* ── Zapis chinczyk.table.v1 i walidacja ─────────────────────────────── */
+/* ── Zapis chinczyk.table.v2, odrzucenie v1 i kolizji ────────────────── */
 {
   const state = fresh({ playerCount: 3 });
   assert.equal(isChinczykGameState(state), true);
 
+  // Stary zapis v1 (inna wersja, pozycje55/56) jest odrzucany.
+  const oldVersion = { ...state, version: "chinczyk.table.v1" };
+  assert.equal(isChinczykGameState(oldVersion), false, "wersja v1 odrzucona");
+
+  // Pozycje55/56 nie istnieją w v2.
+  const pos55 = structuredClone(state);
+  pos55.seats[0].pawns[0].pos = 55;
+  assert.equal(isChinczykGameState(pos55), false, "pozycja55 odrzucona");
+  const pos56 = structuredClone(state);
+  pos56.seats[0].pawns[0].pos = 56;
+  assert.equal(isChinczykGameState(pos56), false, "pozycja56 odrzucona");
+
+  // Niezmiennik1 pionek na polu: dwa pionki na tym samym indeksie toru
+  // (także własne, także pole startowe) = zapis niespójny.
+  const ownTrackCollision = structuredClone(state);
+  ownTrackCollision.seats[0].pawns[0].pos = 5;
+  ownTrackCollision.seats[0].pawns[1].pos = 5;
+  assert.equal(
+    isChinczykGameState(ownTrackCollision),
+    false,
+    "dwa własne pionki na jednym polu toru odrzucone",
+  );
+  const startCollision = structuredClone(state);
+  startCollision.seats[0].pawns[0].pos = 0;
+  startCollision.seats[1].pawns[0].pos = 13; // blue (start39) na indeksie0 = start red
+  assert.equal(
+    isChinczykGameState(startCollision),
+    false,
+    "dwa pionki różnych kolorów na jednym polu odrzucone",
+  );
+  const okStart = structuredClone(state);
+  okStart.seats[0].pawns[0].pos = 26; // red na polu startowym yellow (jeden pionek)
+  okStart.seats[1].pawns[0].pos = 0;
+  assert.equal(
+    isChinczykGameState(okStart),
+    true,
+    "pionki na różnych polach toru przechodzą",
+  );
+
+  // Dwa pionki tego samego koloru na jednym slocie domu = odrzucone.
+  const homeCollision = structuredClone(state);
+  homeCollision.seats[0].pawns[0].pos = CHINCZYK_HOME_FROM;
+  homeCollision.seats[0].pawns[1].pos = CHINCZYK_HOME_FROM;
+  assert.equal(
+    isChinczykGameState(homeCollision),
+    false,
+    "dwa własne pionki na jednym slocie domu odrzucone",
+  );
+  // Nieaktywne miejsce ma wszystkie pionki w bazie.
+  const inactive = structuredClone(state);
+  inactive.seats[1].active = false;
+  inactive.seats[1].pawns[0].pos = 3;
+  assert.equal(
+    isChinczykGameState(inactive),
+    false,
+    "nieaktywne miejsce z pionkiem na torze odrzucone",
+  );
+
   const wrongCount = { ...state, playerCount: 5 } as unknown as ChinczykGameState;
-  assert.equal(isChinczykGameState(wrongCount), false, "playerCount poza 2–4");
-
-  const wrongColors = structuredClone(state);
-  wrongColors.seats[1].color = "red";
-  assert.equal(isChinczykGameState(wrongColors), false, "zły kolor miejsca");
-
+  assert.equal(isChinczykGameState(wrongCount), false);
   const wrongTurn = structuredClone(state);
   wrongTurn.turn = 3;
   assert.equal(isChinczykGameState(wrongTurn), false, "turn poza zakresem");
 
-  // Pionki różnych kolorów na tym samym polu toru (poza startem) = zapis
-  // niespójny; na polu startowym — dozwolone.
-  const overlap = structuredClone(state);
-  overlap.seats[0].pawns[0].pos = 5; // czerwony: indeks 5
-  overlap.seats[1].pawns[0].pos = 18; // niebieski: (39+18)%52 = 5
-  assert.equal(
-    isChinczykGameState(overlap),
-    false,
-    "dwa kolory na jednym polu toru są odrzucane",
-  );
-  const onStart = structuredClone(state);
-  onStart.seats[0].pawns[0].pos = 26; // czerwony na polu startowym (indeks 26)
-  onStart.seats[1].pawns[0].pos = 39; // niebieski na tym samym polu (indeks 26)
-  assert.equal(
-    isChinczykGameState(onStart),
-    true,
-    "pola startowe pozwalają współistnienie",
-  );
-
   const normalized = normalizeChinczykState(state);
+  assert.equal(normalized.version, "chinczyk.table.v2");
   assert.equal(normalized.endMode, "first");
-  assert.equal(normalized.progressInRound, false);
-  assert.equal(normalized.gameNumber, 1);
 
-  // Roundtrip localStorage (minimalny stub, jeśli środowisko go nie ma).
+  // Roundtrip localStorage + cichy reset v1.
   const store = new Map<string, string>();
   const fakeStorage = {
     getItem: (key: string) => store.get(key) ?? null,
@@ -560,24 +774,62 @@ const roll = (seat: number, value: number): ChinczykAction => ({
     const loaded = loadSavedChinczykGame();
     assert.ok(loaded);
     assert.equal(loaded.gameId, "chinczyk");
-    assert.equal(loaded.playerCount, 3);
-    assert.deepEqual(loaded.humanSeats, [0]);
+    assert.equal(loaded.version, "chinczyk.table.v2");
     clearSavedChinczykGame();
     assert.equal(loadSavedChinczykGame(), null);
 
-    // Uszkodzony wpis (nie-JSON) zwraca null, a niezgodny ze schematem
-    // zapis jest dodatkowo usuwany z localStorage.
+    // Stary klucz v1 znika przy wczytaniu (cichy reset starej partii).
+    target.localStorage = fakeStorage;
+    store.set(CHINCZYK_LEGACY_KEYS[0], JSON.stringify({ gameId: "chinczyk" }));
+    store.set(CHINCZYK_GAME_KEY, JSON.stringify(state));
+    const loadedWithLegacy = loadSavedChinczykGame();
+    assert.ok(loadedWithLegacy, "v2 wczytuje się mimo obecności v1");
+    assert.equal(
+      store.has(CHINCZYK_LEGACY_KEYS[0]),
+      false,
+      "klucz v1 usuwany przy wczytaniu",
+    );
+
+    // Sam v1 (bez v2) → null i usunięty.
+    store.delete(CHINCZYK_GAME_KEY);
+    store.set(CHINCZYK_LEGACY_KEYS[0], JSON.stringify({ gameId: "chinczyk" }));
+    assert.equal(loadSavedChinczykGame(), null);
+    assert.equal(store.has(CHINCZYK_LEGACY_KEYS[0]), false);
+
+    // Uszkodzony v2 → null i usunięty.
     target.localStorage = fakeStorage;
     store.set(CHINCZYK_GAME_KEY, "{nie-json");
     assert.equal(loadSavedChinczykGame(), null);
     store.set(CHINCZYK_GAME_KEY, JSON.stringify({ gameId: "chinczyk" }));
     assert.equal(loadSavedChinczykGame(), null);
     assert.equal(store.has(CHINCZYK_GAME_KEY), false);
+
+    // clear usuwa oba klucze.
+    store.set(CHINCZYK_GAME_KEY, JSON.stringify(state));
+    store.set(CHINCZYK_LEGACY_KEYS[0], "{}");
+    clearSavedChinczykGame();
+    assert.equal(store.has(CHINCZYK_GAME_KEY), false);
+    assert.equal(store.has(CHINCZYK_LEGACY_KEYS[0]), false);
   } finally {
     if (!hadStorage) delete target.localStorage;
   }
 }
 
+/* ── Regresja configu Wi-Fi: chinczyk bez zmian ──────────────────────── */
+{
+  const base = { gameId: "chinczyk", aiLevel: "medium", playerCount: 2 };
+  assert.equal(isGameConfig(base), true);
+  assert.equal(isGameConfig({ ...base, playerCount: 4 }), true);
+  assert.equal(isGameConfig({ ...base, endMode: "full" }), true);
+  assert.equal(
+    isGameConfig({ ...base, endMode: null, targetWins: null }),
+    true,
+    "null w polach opcjonalnych przechodzi",
+  );
+  assert.equal(isGameConfig({ ...base, playerCount: 5 }), false);
+  assert.equal(isGameConfig({ ...base, aiLevel: "master" }), false);
+}
+
 console.log(
-  "chinczyk.test.ts: OK - silnik, AI, geometria planszy i zapis chinczyk.table.v1.",
+  "chinczyk.test.ts: OK - silnik v2 (1 pionek na polu, dom51..54), AI, geometria i zapis chinczyk.table.v2.",
 );

@@ -1,23 +1,25 @@
 /**
- * AI gry „Chińczyk" (SPEC 31): trzy poziomy.
+ * AI gry „Chińczyk" (SPEC 32): trzy poziomy.
  * - easy   — losowy ruch z przewagą bicia i wyjścia z bazy,
- * - medium — heurystyka: bicie > wejście do domu/metę > wyjście z bazy >
+ * - medium — heurystyka: bicie > wejście do domu > wyjście z bazy >
  *            ucieczka z zagrożonego pola > najdalszy postęp, z karą za
  *            nadstawianie pod bicie,
  * - hard   — medium + ocena najlepszej odpowiedzi przeciwnika (symulacja
- *            bicia po moim ruchu) i premia za własną blokadę.
+ *            bicia po moim ruchu).
  *
  * AI wybiera wyłącznie spośród `chinczykMovesForDice`, więc nie wykona
- * ruchu nielegalnego. W turze `awaitRoll` AI rzuca kością (wartość losowa).
+ * ruchu nielegalnego (nie stanie na własnym pionku, nie przekroczy domu).
+ * W turze `awaitRoll` AI rzuca kością (wartość losowa).
  */
 import type { AIDifficulty } from "../game";
 import {
-  chinczykIsSafeTrackIndex,
   chinczykMovesForDice,
   chinczykReducer,
   chinczykSeatToMove,
   chinczykTrackIndex,
-  CHINCZYK_META_POS,
+  CHINCZYK_HOME_FROM,
+  CHINCZYK_HOME_LAST,
+  CHINCZYK_TRACK_LAST,
   type ChinczykAction,
   type ChinczykGameState,
   type ChinczykLegalMove,
@@ -31,21 +33,24 @@ function randomPick<T>(items: T[], random: () => number): T {
   return items[index];
 }
 
-/** Czy pionek gracza na polu toru może zostać zbity przez przeciwnika. */
+/**
+ * Czy pionek gracza na polu toru (0..50 — każde pole, także start i
+ * bramka) może zostać zbity przez któregoś z przeciwników. Dom (51..54)
+ * i baza są bezpieczne.
+ */
 function canBeCaptured(
   state: ChinczykGameState,
   seat: number,
   pos: number,
 ): boolean {
-  if (pos < 0 || pos > 50) return false;
+  if (pos < 0 || pos > CHINCZYK_TRACK_LAST) return false;
   const color = state.seats[seat].color;
   const index = chinczykTrackIndex(color, pos);
-  if (chinczykIsSafeTrackIndex(index)) return false;
   for (const opponent of state.seats) {
     if (opponent.seat === seat || !opponent.active) continue;
     for (let dice = 1; dice <= 6; dice += 1) {
       for (const move of chinczykMovesForDice(state, opponent.seat, dice)) {
-        if (move.captured.length === 0 || move.to > 50) continue;
+        if (move.captured.length === 0 || move.to > CHINCZYK_TRACK_LAST) continue;
         if (chinczykTrackIndex(opponent.color, move.to) === index) return true;
       }
     }
@@ -53,25 +58,28 @@ function canBeCaptured(
   return false;
 }
 
-/** Wartość pionków przeciwnika zbitych tym ruchem. */
+/**
+ * Wartość pionka przeciwnika zbitego tym ruchem: pole ma najwyżej
+ * jednego lokatora, więc wartość to `160 + pos * 5` (start = 160,
+ * bliżej domu drożej).
+ */
 function capturedValue(
   state: ChinczykGameState,
   seat: number,
   move: ChinczykLegalMove,
 ): number {
-  if (move.captured.length === 0 || move.to > 50) return 0;
+  if (move.captured.length === 0 || move.to > CHINCZYK_TRACK_LAST) return 0;
   const color = state.seats[seat].color;
   const index = chinczykTrackIndex(color, move.to);
-  let value = 0;
   for (const opponent of state.seats) {
     if (opponent.seat === seat) continue;
     for (const pawn of opponent.pawns) {
-      if (pawn.pos < 0 || pawn.pos > 50) continue;
+      if (pawn.pos < 0 || pawn.pos > CHINCZYK_TRACK_LAST) continue;
       if (chinczykTrackIndex(opponent.color, pawn.pos) !== index) continue;
-      value += 150 + pawn.pos * 5;
+      return 160 + pawn.pos * 5;
     }
   }
-  return value;
+  return 0;
 }
 
 /** Największa wartość bicia, jaką przeciwnik może uzyskać w danej pozycji. */
@@ -100,14 +108,15 @@ function baseScore(
   random: () => number,
 ): number {
   let score = capturedValue(state, seat, move);
-  if (move.to === CHINCZYK_META_POS) score += 720;
-  else if (move.to >= 51) score += 380 + (move.to - 51) * 24;
-  if (move.from === -1) score += 300;
-  if (canBeCaptured(state, seat, move.from)) score += 240; // ucieczka
-  score += move.to * 3; // najdalszy postęp
-  if (move.to >= 0 && move.to <= 50 && canBeCaptured(state, seat, move.to)) {
-    score -= 360; // nie nadstawiaj pod bicie
+  // Wejście do domu (dokładny rzut 51..54): im dalej w dom, tym lepiej.
+  if (move.to >= CHINCZYK_HOME_FROM && move.to <= CHINCZYK_HOME_LAST) {
+    score += 620 + (move.to - CHINCZYK_HOME_FROM) * 30;
+  } else if (move.to <= CHINCZYK_TRACK_LAST) {
+    score += move.to * 3; // postęp na torze
+    if (canBeCaptured(state, seat, move.to)) score -= 360; // nie nadstawiaj
   }
+  if (move.from === -1) score += 300; // wyjście z bazy
+  if (canBeCaptured(state, seat, move.from)) score += 240; // ucieczka
   score += random() * 6;
   return score;
 }
@@ -159,18 +168,6 @@ export function chooseChinczykAIAction(
     });
     if (next === state || next.phase === "gameOver") continue;
     entry.value -= worstOpponentCapture(next, seat) * 0.9;
-    // Premia za własną blokadę (dwa pionki na jednym polu toru).
-    if (entry.move.to >= 0 && entry.move.to <= 50) {
-      const color = state.seats[seat].color;
-      const index = chinczykTrackIndex(color, entry.move.to);
-      const own = next.seats[seat].pawns.filter(
-        (pawn) =>
-          pawn.pos >= 0 &&
-          pawn.pos <= 50 &&
-          chinczykTrackIndex(color, pawn.pos) === index,
-      );
-      if (own.length >= 2) entry.value += 90;
-    }
   }
   scored.sort((a, b) => b.value - a.value);
   return { type: "MOVE", seat, pawnId: scored[0].move.pawnId };

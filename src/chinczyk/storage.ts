@@ -1,7 +1,9 @@
 /**
- * Zapis gry „Chińczyk" — osobny klucz `chinczyk.table.v1`, nigdy nie dotyka
- * zapisów innych gier (SPEC 31). Uszkodzony lub nieznany wpis jest usuwany
- * przy wczytaniu, żeby nowa partia startowała czysto.
+ * Zapis gry „Chińczyk" — osobny klucz `chinczyk.table.v2` (SPEC 32),
+ * nigdy nie dotyka zapisów innych gier. Stary klucz `chinczyk.table.v1`
+ * jest cicho usuwany przy wczytaniu i czyszczeniu (bez migracji — stare
+ * pozycje51..56 mają inne znaczenie). Uszkodzony lub nieznany wpis v2
+ * jest usuwany, żeby nowa partia startowała czysto.
  */
 import { NAMES, type Difficulty } from "../game";
 import {
@@ -10,14 +12,15 @@ import {
 } from "../games/humanSeats";
 import {
   chinczykColorForSeat,
-  chinczykIsSafeTrackIndex,
   chinczykTrackIndex,
   createChinczykGame,
   isChinczykAiLevel,
   normalizeChinczykEndMode,
   normalizeChinczykPlayerCount,
-  CHINCZYK_META_POS,
+  CHINCZYK_HOME_LAST,
+  CHINCZYK_HOME_FROM,
   CHINCZYK_PAWNS,
+  CHINCZYK_TRACK_LAST,
   type ChinczykColor,
   type ChinczykEndMode,
   type ChinczykEvent,
@@ -29,7 +32,9 @@ import {
   type ChinczykWinReason,
 } from "./chinczyk";
 
-export const CHINCZYK_GAME_KEY = "chinczyk.table.v1";
+export const CHINCZYK_GAME_KEY = "chinczyk.table.v2";
+/** Stary klucz (SPEC 31) — usuwany bez migracji. */
+export const CHINCZYK_LEGACY_KEYS = ["chinczyk.table.v1"];
 
 const PHASES: ChinczykPhase[] = ["playing", "gameOver"];
 const WIN_REASONS: ChinczykWinReason[] = [
@@ -44,7 +49,6 @@ const EVENT_KINDS: ChinczykEventKind[] = [
   "roll",
   "move",
   "capture",
-  "block",
   "home",
   "pass",
   "win",
@@ -82,10 +86,12 @@ function isMoveRecord(
   if (!isRecord(value)) return false;
   if (!isIntInRange(value.seat, 0, playerCount - 1)) return false;
   if (!isIntInRange(value.pawn, 0, CHINCZYK_PAWNS - 1)) return false;
-  if (!isIntInRange(value.from, -1, CHINCZYK_META_POS)) return false;
-  if (!isIntInRange(value.to, 0, CHINCZYK_META_POS)) return false;
+  // Historia może zawierać pozycje z bieżącej wersji (luźniejszy zakres).
+  if (!isIntInRange(value.from, -1, CHINCZYK_HOME_LAST)) return false;
+  if (!isIntInRange(value.to, 0, CHINCZYK_HOME_LAST)) return false;
   return (
     Array.isArray(value.captured) &&
+    value.captured.length <= CHINCZYK_PAWNS &&
     value.captured.every((entry) =>
       isIntInRange(entry, 0, CHINCZYK_PAWNS - 1),
     )
@@ -93,13 +99,14 @@ function isMoveRecord(
 }
 
 /**
- * Walidacja zapisu Chińczyka (chinczyk.table.v1). Poza zakresami sprawdza
- * spójność kolorów ze `playerCount` i to, żeby pionki różnych kolorów nie
- * stały na tym samym polu toru (dozwolone tylko na polach startowych).
+ * Walidacja zapisu Chińczyka (chinczyk.table.v2). Poza zakresami sprawdza
+ * niezmiennik „1 pionek na polu": żaden indeks toru (także pola startowe
+ * i bramki) ani slot domu nie może mieć dwóch pionków. Stary zapis v1
+ * (inna wersja, pozycje 55/56) jest odrzucany.
  */
 export function isChinczykGameState(value: unknown): value is ChinczykGameState {
   if (!isRecord(value)) return false;
-  if (value.version !== "chinczyk.table.v1") return false;
+  if (value.version !== "chinczyk.table.v2") return false;
   if (value.gameId !== "chinczyk") return false;
   if (value.playerCount !== 2 && value.playerCount !== 3 && value.playerCount !== 4) {
     return false;
@@ -112,6 +119,9 @@ export function isChinczykGameState(value: unknown): value is ChinczykGameState 
     return false;
   }
   const seenPlaces = new Set<number>();
+  /** Zajęte pola: indeks toru (także start/bramka) albo slot domu koloru. */
+  const occupiedTrack = new Set<number>();
+  const occupiedHome = new Set<string>();
   for (let index = 0; index < value.seats.length; index += 1) {
     const seat: unknown = value.seats[index];
     if (!isRecord(seat)) return false;
@@ -129,11 +139,30 @@ export function isChinczykGameState(value: unknown): value is ChinczykGameState 
     if (!Array.isArray(seat.pawns) || seat.pawns.length !== CHINCZYK_PAWNS) {
       return false;
     }
+    const color = seat.color as ChinczykColor;
     for (let pawnIndex = 0; pawnIndex < CHINCZYK_PAWNS; pawnIndex += 1) {
       const pawn: unknown = seat.pawns[pawnIndex];
       if (!isRecord(pawn)) return false;
       if (pawn.index !== pawnIndex) return false;
-      if (!isIntInRange(pawn.pos, -1, CHINCZYK_META_POS)) return false;
+      if (!isIntInRange(pawn.pos, -1, CHINCZYK_HOME_LAST)) return false;
+      const pos = pawn.pos as number;
+      if (pos === -1) continue;
+      if (seat.active === false) continue; // nieaktywne miejsce: wszystkie -1 (niżej)
+      if (pos <= CHINCZYK_TRACK_LAST) {
+        const trackIndex = chinczykTrackIndex(color, pos);
+        if (occupiedTrack.has(trackIndex)) return false;
+        occupiedTrack.add(trackIndex);
+      } else {
+        const slotKey = `${color}:${pos - CHINCZYK_HOME_FROM}`;
+        if (occupiedHome.has(slotKey)) return false;
+        occupiedHome.add(slotKey);
+      }
+    }
+    // Nieaktywne miejsce: wszystkie pionki w bazie (-1).
+    if (seat.active === false) {
+      for (const pawn of seat.pawns as Array<{ pos: unknown }>) {
+        if (pawn.pos !== -1) return false;
+      }
     }
   }
   if (!isIntInRange(value.turn, 0, playerCount - 1)) return false;
@@ -195,21 +224,6 @@ export function isChinczykGameState(value: unknown): value is ChinczykGameState 
   if (typeof value.updatedAt !== "number" || !Number.isFinite(value.updatedAt)) {
     return false;
   }
-  // Pionki różnych kolorów nie mogą stać na tym samym polu toru — poza
-  // polami startowymi (tam kolory współistnieją bez bicia).
-  const trackColors = new Map<number, Set<ChinczykColor>>();
-  for (const seat of value.seats as ChinczykSeatState[]) {
-    for (const pawn of seat.pawns) {
-      if (pawn.pos < 0 || pawn.pos > 50) continue;
-      const index = chinczykTrackIndex(seat.color, pawn.pos);
-      const colors = trackColors.get(index) ?? new Set<ChinczykColor>();
-      colors.add(seat.color);
-      trackColors.set(index, colors);
-    }
-  }
-  for (const [index, colors] of trackColors) {
-    if (colors.size > 1 && !chinczykIsSafeTrackIndex(index)) return false;
-  }
   return true;
 }
 
@@ -220,6 +234,7 @@ export function normalizeChinczykState(
   const playerCount = normalizeChinczykPlayerCount(saved.playerCount);
   const state: ChinczykGameState = {
     ...saved,
+    version: "chinczyk.table.v2",
     playerCount,
     endMode: normalizeChinczykEndMode(saved.endMode),
     seats: saved.seats.slice(0, playerCount).map((entry, index) => ({
@@ -235,7 +250,7 @@ export function normalizeChinczykState(
           : null,
       pawns: [0, 1, 2, 3].map((pawnIndex) => ({
         index: pawnIndex,
-        pos: isIntInRange(entry.pawns[pawnIndex]?.pos, -1, CHINCZYK_META_POS)
+        pos: isIntInRange(entry.pawns[pawnIndex]?.pos, -1, CHINCZYK_HOME_LAST)
           ? entry.pawns[pawnIndex].pos
           : -1,
       })) as ChinczykSeatState["pawns"],
@@ -276,7 +291,10 @@ export function normalizeChinczykState(
     const runnable = (index: number): boolean => {
       const entry = state.seats[index];
       if (!entry || !entry.active) return false;
-      return !entry.pawns.every((pawn) => pawn.pos === CHINCZYK_META_POS);
+      return !entry.pawns.every(
+        (pawn) =>
+          pawn.pos >= CHINCZYK_HOME_FROM && pawn.pos <= CHINCZYK_HOME_LAST,
+      );
     };
     if (!runnable(state.turn)) {
       for (let step = 1; step <= playerCount; step += 1) {
@@ -294,6 +312,11 @@ export function normalizeChinczykState(
 /** Zapisana partia Chińczyka albo null (brak / uszkodzony zapis). */
 export function loadSavedChinczykGame(): ChinczykGameState | null {
   try {
+    // Cichy reset starej partii v1 (SPEC 32): stare pozycje mają inne
+    // znaczenie, więc klucz znika bez komunikatu.
+    for (const legacy of CHINCZYK_LEGACY_KEYS) {
+      localStorage.removeItem(legacy);
+    }
     const raw = localStorage.getItem(CHINCZYK_GAME_KEY);
     if (raw) {
       const saved: unknown = JSON.parse(raw);
@@ -328,9 +351,13 @@ export function saveChinczykGame(state: ChinczykGameState): boolean {
   }
 }
 
+/** Czyści zapis v2 i usuwa stary klucz v1. */
 export function clearSavedChinczykGame(): void {
   try {
     localStorage.removeItem(CHINCZYK_GAME_KEY);
+    for (const legacy of CHINCZYK_LEGACY_KEYS) {
+      localStorage.removeItem(legacy);
+    }
   } catch {
     /* storage unavailable — nothing to clear */
   }

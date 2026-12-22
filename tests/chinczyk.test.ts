@@ -157,22 +157,23 @@ function withPos(
     const points = CHINCZYK_HOME_POINTS[color];
     assert.equal(points.length, 4, `${color}:4 miejsca domu`);
   }
-  assert.deepEqual(CHINCZYK_HOME_POINTS.red[0], { x: 168, y: 750 });
-  assert.deepEqual(CHINCZYK_HOME_POINTS.red[3], { x: 504, y: 750 });
-  assert.deepEqual(CHINCZYK_HOME_POINTS.blue[0], { x: 750, y: 1332 });
-  assert.deepEqual(CHINCZYK_HOME_POINTS.yellow[3], { x: 996, y: 750 });
-  assert.deepEqual(CHINCZYK_HOME_POINTS.green[0], { x: 750, y: 168 });
+  // SPEC 32b B: środki slotów na siatce toru (col*100+50), lustro 750.
+  assert.deepEqual(CHINCZYK_HOME_POINTS.red[0], { x: 150, y: 750 });
+  assert.deepEqual(CHINCZYK_HOME_POINTS.red[3], { x: 450, y: 750 });
+  assert.deepEqual(CHINCZYK_HOME_POINTS.blue[0], { x: 750, y: 1350 });
+  assert.deepEqual(CHINCZYK_HOME_POINTS.yellow[3], { x: 1050, y: 750 });
+  assert.deepEqual(CHINCZYK_HOME_POINTS.green[0], { x: 750, y: 150 });
   // Pionek: baza wg pawn.index (klaster2×2, rozstaw92), tor, dom.
   assert.deepEqual(chinczykPawnPoint("red", -1, 0), { x: 203, y: 203 });
   assert.deepEqual(chinczykPawnPoint("red", -1, 3), { x: 295, y: 295 });
   assert.deepEqual(chinczykPawnPoint("blue", -1, 1), { x: 305, y: 1195 });
   assert.deepEqual(chinczykPawnPoint("red", 0), { x: 150, y: 650 });
   assert.deepEqual(chinczykPawnPoint("red", CHINCZYK_HOME_FROM), {
-    x: 168,
+    x: 150,
     y: 750,
   });
   assert.deepEqual(chinczykPawnPoint("red", CHINCZYK_HOME_LAST), {
-    x: 504,
+    x: 450,
     y: 750,
   });
   assert.equal(chinczykPawnPoint("red", 55), null, "pozycje55/56 nie istnieją");

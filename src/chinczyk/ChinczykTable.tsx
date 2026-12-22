@@ -219,6 +219,13 @@ export default function ChinczykTable({
     return null;
   }, [state.log]);
 
+  // Licznik rzutów (SPEC 32b C): rośnie przy każdym zdarzeniu `roll`, więc
+  // animacja kostki odpala się także przy6→6 i nie odpala po ruchu pionka.
+  const rollSeq = useMemo(
+    () => state.log.filter((event) => event.kind === "roll").length,
+    [state.log],
+  );
+
   useEffect(() => {
     if (link) return;
     setSaved(saveChinczykGame(localState));
@@ -769,6 +776,44 @@ export default function ChinczykTable({
                       );
                     })}
 
+                    {/* Narożniki pętli (SPEC 32b A): 4 neutralne kamienie w
+                        komórkach (6,6),(8,6),(6,8),(8,8) + romb-echo środka;
+                        niegrywalne (pointer-events: none, aria-hidden). */}
+                    {(
+                      [
+                        [6, 6],
+                        [8, 6],
+                        [6, 8],
+                        [8, 8],
+                      ] as const
+                    ).map(([col, row]) => {
+                      const x = col * 100 + 2;
+                      const y = row * 100 + 2;
+                      const cx = x + 48;
+                      const cy = y + 48;
+                      return (
+                        <g key={`corner-${col}-${row}`} aria-hidden="true">
+                          <rect
+                            className="chinczyk-corner-tile"
+                            x={x}
+                            y={y}
+                            width={96}
+                            height={96}
+                            rx={3}
+                          />
+                          <rect
+                            className="chinczyk-corner-gem"
+                            x={cx - 16}
+                            y={cy - 16}
+                            width={32}
+                            height={32}
+                            rx={4}
+                            transform={`rotate(45 ${cx} ${cy})`}
+                          />
+                        </g>
+                      );
+                    })}
+
                     {/* 4 osobne miejsca domu na kolor (bez wspólnej mety) */}
                     {ALL_COLORS.map((color) =>
                       CHINCZYK_HOME_POINTS[color].map((point, slot) => (
@@ -855,33 +900,42 @@ export default function ChinczykTable({
                     aria-hidden="true"
                     focusable="false"
                   >
-                    <rect
-                      className="chinczyk-dice-face"
-                      x={4}
-                      y={4}
-                      width={92}
-                      height={92}
-                      rx={20}
-                    />
-                    {dicePips.map(([cx, cy], index) => (
-                      <circle
-                        key={index}
-                        className={`chinczyk-dice-pip${diceDim ? " is-dim" : ""}`}
-                        cx={cx}
-                        cy={cy}
-                        r={9}
+                    {/* SPEC 32b C: remont grupy przy każdym rzucie (klucz z
+                        licznika `roll`) uruchamia animację kostki. */}
+                    <g
+                      key={`${rollSeq}-${diceValue ?? "idle"}`}
+                      className={`chinczyk-dice-plate${
+                        dicePips.length > 0 ? " is-rolled" : ""
+                      }`}
+                    >
+                      <rect
+                        className="chinczyk-dice-face"
+                        x={4}
+                        y={4}
+                        width={92}
+                        height={92}
+                        rx={20}
                       />
-                    ))}
-                    {dicePips.length === 0 && (
-                      <text
-                        className="chinczyk-dice-idle"
-                        x={50}
-                        y={66}
-                        textAnchor="middle"
-                      >
-                        ?
-                      </text>
-                    )}
+                      {dicePips.map(([cx, cy], index) => (
+                        <circle
+                          key={index}
+                          className={`chinczyk-dice-pip${diceDim ? " is-dim" : ""}`}
+                          cx={cx}
+                          cy={cy}
+                          r={9}
+                        />
+                      ))}
+                      {dicePips.length === 0 && (
+                        <text
+                          className="chinczyk-dice-idle"
+                          x={50}
+                          y={66}
+                          textAnchor="middle"
+                        >
+                          ?
+                        </text>
+                      )}
+                    </g>
                   </svg>
                   <span className="chinczyk-dice-hint">
                     {state.dice === null

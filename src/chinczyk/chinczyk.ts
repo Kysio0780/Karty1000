@@ -271,33 +271,35 @@ export const CHINCZYK_BASE_SLOTS: Record<ChinczykColor, ChinczykPoint[]> = {
 };
 
 /**
- * Miejsca domu (środki pól 96×96): slot 0 od bramki, slot 3 najbliżej
- * środka planszy. Rozstaw 112, pierwsze miejsce 168 od krawędzi planszy.
+ * Miejsca domu (środki pól 96×96) na siatce toru: środek slotu =
+ * col/row × 100 + 50 (SPEC 32b B), więc prostokąty slotów leżą dokładnie
+ * na granicach kafli toru. Slot 0 od bramki, slot 3 najbliżej środka
+ * planszy. Rozstaw 100 — bez szwów między domem a rzędem kafli.
  */
 export const CHINCZYK_HOME_POINTS: Record<ChinczykColor, ChinczykPoint[]> = {
   red: [
-    { x: 168, y: 750 },
-    { x: 280, y: 750 },
-    { x: 392, y: 750 },
-    { x: 504, y: 750 },
+    { x: 150, y: 750 },
+    { x: 250, y: 750 },
+    { x: 350, y: 750 },
+    { x: 450, y: 750 },
   ],
   blue: [
-    { x: 750, y: 1332 },
-    { x: 750, y: 1220 },
-    { x: 750, y: 1108 },
-    { x: 750, y: 996 },
+    { x: 750, y: 1350 },
+    { x: 750, y: 1250 },
+    { x: 750, y: 1150 },
+    { x: 750, y: 1050 },
   ],
   yellow: [
-    { x: 1332, y: 750 },
-    { x: 1220, y: 750 },
-    { x: 1108, y: 750 },
-    { x: 996, y: 750 },
+    { x: 1350, y: 750 },
+    { x: 1250, y: 750 },
+    { x: 1150, y: 750 },
+    { x: 1050, y: 750 },
   ],
   green: [
-    { x: 750, y: 168 },
-    { x: 750, y: 280 },
-    { x: 750, y: 392 },
-    { x: 750, y: 504 },
+    { x: 750, y: 150 },
+    { x: 750, y: 250 },
+    { x: 750, y: 350 },
+    { x: 750, y: 450 },
   ],
 };
 

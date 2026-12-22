@@ -679,7 +679,66 @@ export default function ChinczykTable({
                           />
                         </radialGradient>
                       ))}
+                      {/* SPEC 33 pkt 2: patterny PNG kafelków toru (userSpace
+                          OnUse 96×96 = rect pola; tile PNG przycięte do bbox
+                          kamienia 376×376, full-bleed). is-dark = neutralny
+                          kafelek + czarny overlay opacity .22. */}
+                      {(["neutral", "red", "yellow", "green", "blue"] as const).map(
+                        (tone) => (
+                          <pattern
+                            key={`pat-${tone}`}
+                            id={`chinczyk-pat-${tone}`}
+                            patternUnits="userSpaceOnUse"
+                            width={96}
+                            height={96}
+                          >
+                            <image
+                              href={`${import.meta.env.BASE_URL}chinczyk/tile-${tone}.png`}
+                              x={0}
+                              y={0}
+                              width={96}
+                              height={96}
+                              preserveAspectRatio="none"
+                            />
+                          </pattern>
+                        ),
+                      )}
+                      <pattern
+                        id="chinczyk-pat-dark"
+                        patternUnits="userSpaceOnUse"
+                        width={96}
+                        height={96}
+                      >
+                        <image
+                          href={`${import.meta.env.BASE_URL}chinczyk/tile-neutral.png`}
+                          x={0}
+                          y={0}
+                          width={96}
+                          height={96}
+                          preserveAspectRatio="none"
+                        />
+                        <rect
+                          x={0}
+                          y={0}
+                          width={96}
+                          height={96}
+                          fill="#000000"
+                          opacity={0.22}
+                        />
+                      </pattern>
                     </defs>
+
+                    {/* SPEC 33 pkt 1: środek planszy — ornament krzyża z
+                        rozetą (PNG 1500×1500, pod polami toru/baz/pionków). */}
+                    <image
+                      className="chinczyk-center-cross"
+                      href={`${import.meta.env.BASE_URL}chinczyk/center-cross.png`}
+                      x={0}
+                      y={0}
+                      width={1500}
+                      height={1500}
+                      preserveAspectRatio="none"
+                    />
 
                     {/* Bazy narożne (SPEC 32:450×450 z marginesem24);
                         bazy nieobecnych kolorów przygaszone, bez gniazd */}
@@ -829,17 +888,6 @@ export default function ChinczykTable({
                       )),
                     )}
 
-                    {/* Środek: neutralna ozdoba, bez kolorów graczy */}
-                    <rect
-                      className="chinczyk-center-mark"
-                      x={734}
-                      y={734}
-                      width={32}
-                      height={32}
-                      rx={4}
-                      transform="rotate(45 750 750)"
-                    />
-
                     {/* Ostatni ruch: obwódka wyrównana do pola (slot domu
                         też96×96); przy biciu w kolorze --danger */}
                     {state.lastMove !== null &&
@@ -880,7 +928,7 @@ export default function ChinczykTable({
                   type="button"
                   className={`chinczyk-dice${canRoll ? " is-ready" : ""}${
                     state.awaitingExtraRoll ? " is-bonus" : ""
-                  }`}
+                  }${moverColor ? ` is-thrower-${moverColor}` : ""}`}
                   onClick={handleRoll}
                   disabled={!canRoll}
                   aria-label={

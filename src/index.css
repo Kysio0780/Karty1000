@@ -9966,6 +9966,8 @@ button.ttt-cell:focus-visible {
   --chinczyk-blue: #4f9cf0;
   --chinczyk-yellow: #f2c14e;
   --chinczyk-green: #5fbf6a;
+  /* SPEC 33 pkt 4: światło stołu gradientem CSS (bez table-bg.png/svg). */
+  background: radial-gradient(120% 120% at 50% 40%, #38705c, #0d261e);
 }
 
 /* ── Plakietki kolorów ────────────────────────────────────────────────── */
@@ -10119,10 +10121,10 @@ button.ttt-cell:focus-visible {
   stroke-width: 3;
 }
 .chinczyk-cell.is-light {
-  fill: color-mix(in srgb, var(--on-green) 86%, var(--table-gold));
+  fill: url(#chinczyk-pat-neutral);
 }
 .chinczyk-cell.is-dark {
-  fill: color-mix(in srgb, var(--table-gold) 52%, var(--table-chip-bg));
+  fill: url(#chinczyk-pat-dark);
 }
 .chinczyk-cell.is-playable {
   cursor: pointer;
@@ -10132,19 +10134,19 @@ button.ttt-cell:focus-visible {
 }
 /* Pola startowe i bramki: kolor właściciela (bez gwiazdek). */
 .chinczyk-cell.is-start.is-red {
-  fill: color-mix(in srgb, var(--chinczyk-red) 45%, var(--on-green));
+  fill: url(#chinczyk-pat-red);
   stroke: var(--chinczyk-red);
 }
 .chinczyk-cell.is-start.is-blue {
-  fill: color-mix(in srgb, var(--chinczyk-blue) 45%, var(--on-green));
+  fill: url(#chinczyk-pat-blue);
   stroke: var(--chinczyk-blue);
 }
 .chinczyk-cell.is-start.is-yellow {
-  fill: color-mix(in srgb, var(--chinczyk-yellow) 45%, var(--on-green));
+  fill: url(#chinczyk-pat-yellow);
   stroke: var(--chinczyk-yellow);
 }
 .chinczyk-cell.is-start.is-green {
-  fill: color-mix(in srgb, var(--chinczyk-green) 45%, var(--on-green));
+  fill: url(#chinczyk-pat-green);
   stroke: var(--chinczyk-green);
 }
 /* Mały rożek w rogu pola startowego/bramki (kierunek ruchu, dekoracja). */
@@ -10199,12 +10201,8 @@ button.ttt-cell:focus-visible {
   fill: color-mix(in srgb, var(--chinczyk-green) 22%, var(--table-chip-bg));
   stroke: var(--chinczyk-green);
 }
-/* Środek: neutralna ozdoba, zero kolorów graczy (32a pkt 10). */
-.chinczyk-center-mark {
-  fill: none;
-  stroke: var(--table-gold);
-  stroke-width: 3;
-  opacity: 0.7;
+/* Środek planszy (SPEC 33 pkt 1): ornament PNG pod polami — dekoracja. */
+.chinczyk-center-cross {
   pointer-events: none;
 }
 /* Ostatni ruch: obwódka wyrównana do pola; przy biciu w --danger. */
@@ -10289,11 +10287,28 @@ button.ttt-cell:focus-visible {
   padding: 4px 8px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--table-chip-bg);
+  background-color: var(--table-chip-bg);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
   color: var(--on-green, #f6efdc);
   cursor: default;
   appearance: none;
   -webkit-tap-highlight-color: transparent;
+}
+/* SPEC 33 pkt 3: podkładka w kolorze gracza rzucającego (PNG 480×480,
+   istniejąca twarz SVG kostki i animacja rzutu zostają na wierzchu). */
+.chinczyk-dice.is-thrower-red {
+  background-image: url("/chinczyk/pad-red.png");
+}
+.chinczyk-dice.is-thrower-yellow {
+  background-image: url("/chinczyk/pad-yellow.png");
+}
+.chinczyk-dice.is-thrower-green {
+  background-image: url("/chinczyk/pad-green.png");
+}
+.chinczyk-dice.is-thrower-blue {
+  background-image: url("/chinczyk/pad-blue.png");
 }
 .chinczyk-dice:disabled {
   opacity: 0.78;
@@ -10303,7 +10318,9 @@ button.ttt-cell:focus-visible {
   border-color: color-mix(in srgb, var(--focus, #f7e2a0) 60%, transparent);
 }
 .chinczyk-dice.is-ready:hover {
-  background: color-mix(in srgb, var(--focus, #f7e2a0) 14%, transparent);
+  /* Rozjaśnienie na podkładce (box-shadow zamiast tła, by nie zasłonić PNG). */
+  box-shadow: inset 0 0 0 999px
+    color-mix(in srgb, var(--focus, #f7e2a0) 14%, transparent);
 }
 .chinczyk-dice:focus-visible {
   outline: 2px solid var(--focus, #f7e2a0);

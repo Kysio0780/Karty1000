@@ -5,15 +5,14 @@ import {
   CARD_BACK_THEMES,
   DEFAULT_CARD_BACK_PATTERN_ID,
   DEFAULT_CARD_BACK_THEME_ID,
+  DEFAULT_MOTYW,
   DEFAULT_TABLE_THEME_ID,
-  DEFAULT_UI_THEME,
-  TABLE_THEMES,
+  MOTYWY,
   checkPairContrast,
   getCardBackTheme,
+  getMotyw,
   getTableGradient,
   getTableStops,
-  normalizeUiTheme,
-  type UiTheme,
 } from "../themes";
 import type { Settings } from "../storage";
 
@@ -21,8 +20,9 @@ const CONTRAST_MESSAGE =
   "Ten kolor za słabo odróżnia się od rewersu (stołu). Wybierz inny.";
 
 /**
- * Wygląd (SPEC 11/12/13): motyw interfejsu, stół, rewers i wzór. Edytowany tylko
- * w menu głównym, zapisywany globalnie w `tysiac.settings.v1`.
+ * Wygląd (SPEC 11/12/13/34): motyw (tło, panele, przyciski, stół), kolor
+ * i wzór rewersu. Edytowany w menu głównym, zapisywany globalnie w
+ * `tysiac.settings.v1`. Karty i plansze gier zostają bez zmian.
  */
 export default function AppearancePicker({
   settings,
@@ -31,35 +31,29 @@ export default function AppearancePicker({
   settings: Settings;
   onSettings: (settings: Settings) => void;
 }) {
-  const [error, setError] = useState<{
-    group: "table" | "back";
-    text: string;
-  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const backColor = getCardBackTheme(settings.cardBackTheme).back;
+  const activeMotyw = getMotyw(settings.motyw);
   const tableStops = getTableStops(settings);
-  // Tło opcji rewersu = gradient aktualnie wybranego stołu (SPEC 13),
-  // tekst w kolorze czytelnym na ciemnym stole.
+  // Tło opcji rewersu = gradient aktualnie wybranego motywu (SPEC 34),
+  // tekst w kolorze czytelnym na stole motywu.
   const tableGradient = getTableGradient(settings);
 
-  function chooseTheme(theme: UiTheme) {
-    onSettings({ ...settings, uiTheme: normalizeUiTheme(theme) });
-  }
-
-  function chooseTablePreset(id: string) {
-    const stops = getTableStops({ tableTheme: id });
-    if (!checkPairContrast(stops, backColor)) {
-      setError({ group: "table", text: CONTRAST_MESSAGE });
-      return;
-    }
+  function chooseMotyw(id: string) {
+    const motif = getMotyw(id);
     setError(null);
-    onSettings({ ...settings, tableTheme: id });
+    onSettings({ ...settings, motyw: motif.id, uiTheme: motif.uiTheme });
   }
 
   function chooseBackPreset(id: string) {
     const back = getCardBackTheme(id).back;
-    if (!checkPairContrast(tableStops, back)) {
-      setError({ group: "back", text: CONTRAST_MESSAGE });
+    // W motywach ciemnych pilnujemy kontrastu rewers↔stół ≥ 3:1 (SPEC 09).
+    // Jasny krem ma jasny stół, a rewersy kart zostają bez zmian (SPEC 34).
+    if (
+      activeMotyw.uiTheme === "dark" &&
+      !checkPairContrast(tableStops, back)
+    ) {
+      setError(CONTRAST_MESSAGE);
       return;
     }
     setError(null);
@@ -69,70 +63,39 @@ export default function AppearancePicker({
   return (
     <div className="appearance-picker">
       <div className="appearance-field">
-        <span className="config-label" id="appearance-theme-label">
+        <span className="config-label" id="appearance-motyw-label">
           Motyw
         </span>
         <div
-          className="appearance-options"
+          className="appearance-theme-grid"
           role="group"
-          aria-labelledby="appearance-theme-label"
+          aria-labelledby="appearance-motyw-label"
         >
-          {(
-            [
-              ["light", "Jasny"],
-              ["dark", "Ciemny"],
-            ] as const
-          ).map(([id, label]) => {
-            const active = settings.uiTheme === id;
+          {MOTYWY.map((motyw) => {
+            const active = activeMotyw.id === motyw.id;
             return (
               <button
-                key={id}
+                key={motyw.id}
                 type="button"
-                className={`appearance-option appearance-theme-option ${active ? "is-active" : ""}`}
+                className={`appearance-theme-card ${active ? "is-active" : ""}`}
                 aria-pressed={active}
-                onClick={() => chooseTheme(id)}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="appearance-field">
-        <span className="config-label" id="appearance-table-label">
-          Kolor stołu
-        </span>
-        <div
-          className="appearance-options"
-          role="group"
-          aria-labelledby="appearance-table-label"
-        >
-          {TABLE_THEMES.map((theme) => {
-            const active = settings.tableTheme === theme.id;
-            return (
-              <button
-                key={theme.id}
-                type="button"
-                className={`appearance-option ${active ? "is-active" : ""}`}
-                aria-pressed={active}
-                onClick={() => chooseTablePreset(theme.id)}
+                onClick={() => chooseMotyw(motyw.id)}
               >
                 <span
-                  className="appearance-dot"
-                  style={{ background: theme.gradient }}
+                  className="appearance-theme-thumb"
+                  style={{ background: motyw.gradient }}
                   aria-hidden="true"
-                />
-                <span className="appearance-label">{theme.label}</span>
+                >
+                  <span
+                    className="appearance-theme-accent"
+                    style={{ background: motyw.accent }}
+                  />
+                </span>
+                <span className="appearance-label">{motyw.label}</span>
               </button>
             );
           })}
         </div>
-        {error?.group === "table" && (
-          <p className="appearance-error" role="alert">
-            {error.text}
-          </p>
-        )}
       </div>
 
       <div className="appearance-field">
@@ -165,9 +128,9 @@ export default function AppearancePicker({
             );
           })}
         </div>
-        {error?.group === "back" && (
+        {error && (
           <p className="appearance-error" role="alert">
-            {error.text}
+            {error}
           </p>
         )}
       </div>
@@ -209,15 +172,17 @@ export default function AppearancePicker({
       <button
         type="button"
         className="button button-outline appearance-reset"
-        onClick={() =>
+        onClick={() => {
+          setError(null);
           onSettings({
             ...settings,
-            uiTheme: DEFAULT_UI_THEME,
+            motyw: DEFAULT_MOTYW,
+            uiTheme: getMotyw(DEFAULT_MOTYW).uiTheme,
             tableTheme: DEFAULT_TABLE_THEME_ID,
             cardBackTheme: DEFAULT_CARD_BACK_THEME_ID,
             cardBackPattern: DEFAULT_CARD_BACK_PATTERN_ID,
-          })
-        }
+          });
+        }}
       >
         Przywróć domyślne
       </button>

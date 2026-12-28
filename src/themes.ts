@@ -31,6 +31,78 @@ export interface CardBackTheme {
 
 export type UiTheme = "light" | "dark";
 
+/**
+ * Motywy interfejsu (SPEC 34): kolor tła strony, paneli, przycisków i stołu.
+ * Karty, plansze i pola gier zostają bez zmian — motyw zmienia tylko tokeny UI.
+ */
+export type MotywId = "zielony" | "granat" | "bordo" | "jasny";
+
+export interface MotywDef {
+  id: MotywId;
+  label: string;
+  /** Motyw decyduje o `data-theme`: ciemne → "dark", jasny krem → "light". */
+  uiTheme: UiTheme;
+  /** Gradient stołu (--table-gradient). */
+  gradient: string;
+  /** Trzy odcienie gradientu — do walidacji kontrastu rewersu (SPEC 12). */
+  stops: [string, string, string];
+  /** Kolor akcentu (przyciski, obramowania, aktywny kafelek podglądu). */
+  accent: string;
+}
+
+export const MOTYWY: MotywDef[] = [
+  {
+    id: "zielony",
+    label: "Zielono-złoty",
+    uiTheme: "dark",
+    gradient:
+      "radial-gradient(ellipse at 50% 45%, #1a5540 0, #14402f 55%, #08241a 100%)",
+    stops: ["#1a5540", "#14402f", "#08241a"],
+    accent: "#dcbc6f",
+  },
+  {
+    id: "granat",
+    label: "Granat srebrny",
+    uiTheme: "dark",
+    gradient:
+      "radial-gradient(ellipse at 50% 45%, #1e4581 0, #16305e 55%, #081631 100%)",
+    stops: ["#1e4581", "#16305e", "#081631"],
+    accent: "#9fc4e8",
+  },
+  {
+    id: "bordo",
+    label: "Bordo bursztyn",
+    uiTheme: "dark",
+    gradient:
+      "radial-gradient(ellipse at 50% 45%, #5e2132 0, #4a1626 55%, #220812 100%)",
+    stops: ["#5e2132", "#4a1626", "#220812"],
+    accent: "#e8a65c",
+  },
+  {
+    id: "jasny",
+    label: "Jasny krem",
+    uiTheme: "light",
+    gradient:
+      "radial-gradient(ellipse at 50% 45%, #fdf7e7 0, #f7efdb 55%, #e9dcbb 100%)",
+    stops: ["#fdf7e7", "#f7efdb", "#e9dcbb"],
+    accent: "#b98c33",
+  },
+];
+
+export const DEFAULT_MOTYW: MotywId = "zielony";
+
+export function isMotywId(value: unknown): value is MotywId {
+  return typeof value === "string" && MOTYWY.some((m) => m.id === value);
+}
+
+export function normalizeMotyw(value: unknown): MotywId {
+  return isMotywId(value) ? value : DEFAULT_MOTYW;
+}
+
+export function getMotyw(id: unknown): MotywDef {
+  return MOTYWY.find((m) => m.id === id) ?? MOTYWY[0];
+}
+
 export const DEFAULT_TABLE_THEME_ID = "green";
 export const DEFAULT_CARD_BACK_THEME_ID = "green";
 export const DEFAULT_UI_THEME: UiTheme = "light";
@@ -138,14 +210,16 @@ function hexToRgb(hex: string): [number, number, number] {
   ];
 }
 
-export function getTableGradient(settings: { tableTheme: string }): string {
-  return getTableTheme(settings.tableTheme).gradient;
+export function getTableGradient(settings: {
+  motyw?: string;
+}): string {
+  return getMotyw(settings.motyw).gradient;
 }
 
 export function getTableStops(settings: {
-  tableTheme: string;
+  motyw?: string;
 }): [string, string, string] {
-  return getTableTheme(settings.tableTheme).stops;
+  return getMotyw(settings.motyw).stops;
 }
 
 export function relativeLuminance(hex: string): number {

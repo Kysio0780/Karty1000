@@ -213,7 +213,7 @@ import {
   type Stats,
 } from "./storage";
 import { Avatar, getAvatarForPlayer } from "./utils/avatars";
-import { CardBackStyleContext, getTableGradient } from "./themes";
+import { CardBackStyleContext, getMotyw } from "./themes";
 
 function BidStepper({
   value,
@@ -288,14 +288,18 @@ export default function App() {
   );
   const [playerName, setPlayerName] = useState(readPlayerName);
   const [settings, setSettings] = useState<Settings>(readSettings);
-  // Personalizacja wyglądu (SPEC 09, 12): motyw interfejsu, stół (CSS var) i rewers.
+  // Personalizacja wyglądu (SPEC 09, 12, 34): motyw (tło, panele, akcenty,
+  // gradient stołu) i rewers. Motyw decyduje o `data-theme` (krem → light,
+  // pozostałe → dark), żeby reguły ciemnego UI działały spójnie.
   useEffect(() => {
+    const motyw = getMotyw(settings.motyw);
     document.documentElement.style.setProperty(
       "--table-gradient",
-      getTableGradient(settings),
+      motyw.gradient,
     );
-    document.documentElement.dataset.theme = settings.uiTheme;
-  }, [settings.tableTheme, settings.uiTheme]);
+    document.documentElement.dataset.motyw = motyw.id;
+    document.documentElement.dataset.theme = motyw.uiTheme;
+  }, [settings.motyw]);
   // Rewers: kolor + wzór w jednym kontekście (SPEC 11/12).
   const cardBackStyle = useMemo(
     () => ({

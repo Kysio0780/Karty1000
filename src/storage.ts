@@ -16,6 +16,7 @@ import { sanitizeName } from "./utils/names";
 import {
   DEFAULT_CARD_BACK_PATTERN_ID,
   DEFAULT_CARD_BACK_THEME_ID,
+  DEFAULT_MOTYW,
   DEFAULT_TABLE_THEME_ID,
   DEFAULT_UI_THEME,
   LEGACY_CARD_BACK_THEME_IDS,
@@ -23,7 +24,9 @@ import {
   isCardBackPatternId,
   isCardBackThemeId,
   isTableThemeId,
+  normalizeMotyw,
   normalizeUiTheme,
+  type MotywId,
   type UiTheme,
 } from "./themes";
 
@@ -45,6 +48,8 @@ export interface Settings {
   cardBackTheme: string;
   /** Wzór rewersu (SPEC 11): romb, pasy, krata, kola, szewron. */
   cardBackPattern: string;
+  /** Wybrany motyw (SPEC 34): zielony, granat, bordo, jasny. */
+  motyw: MotywId;
   /** Motyw interfejsu (SPEC 12): jasny albo ciemny. */
   uiTheme: UiTheme;
 }
@@ -80,6 +85,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tableTheme: DEFAULT_TABLE_THEME_ID,
   cardBackTheme: DEFAULT_CARD_BACK_THEME_ID,
   cardBackPattern: DEFAULT_CARD_BACK_PATTERN_ID,
+  motyw: DEFAULT_MOTYW,
   uiTheme: DEFAULT_UI_THEME,
 };
 export const DEFAULT_STATS: Stats = {
@@ -177,6 +183,7 @@ export function readSettings(): Settings {
     cardBackPattern: isCardBackPatternId(stored.cardBackPattern)
       ? stored.cardBackPattern
       : DEFAULT_SETTINGS.cardBackPattern,
+    motyw: normalizeMotyw(stored.motyw),
     uiTheme: normalizeUiTheme(stored.uiTheme),
   };
 }

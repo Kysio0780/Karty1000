@@ -354,6 +354,19 @@ html[data-motyw="jasny"] {
   --table-chip-bg: #efe4c9;
   --table-btn-text: #2f3b33;
 }
+/* SPEC 34 (fix po UI d3a9f76): w jasnym kremie czarne pionki Warcabów muszą
+   zostać ciemne — stały ciemny gradient niezależny od --table-chip-bg. */
+html[data-motyw="jasny"] .warcaby-piece.is-black .warcaby-piece-disc {
+  background: radial-gradient(
+    circle at 34% 28%,
+    #6c6740 0%,
+    #14241c 56%,
+    #38443b 100%
+  );
+}
+html[data-motyw="jasny"] .warcaby-color-chip.is-black .warcaby-mini-piece {
+  background: #14241c;
+}
 [data-theme="dark"] {
   color: #e6ecdc;
   background: #0f1914;

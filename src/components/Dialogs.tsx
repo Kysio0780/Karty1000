@@ -204,6 +204,10 @@ export default function Dialogs({
   setMpHumanCount?: (count: number) => void;
 }) {
   const [rulesTab, setRulesTab] = useState<"game" | "points">("game");
+  const rulesSummary = t(
+    (GAMES.find((entry) => entry.id === currentGameId) ?? GAMES[0])
+      .rulesSummary as MessageKey,
+  );
   // Wybór gry: kafelek czeka na potwierdzenie porzucenia rozdania.
   const [pendingGame, setPendingGame] = useState<GameId | null>(null);
   // „Ręczne połączenie (zaawansowane)" — fallback na kody SDP.
@@ -473,7 +477,7 @@ export default function Dialogs({
     return (
       <Modal
         title={t("Pan: kto ostatni, ten zbiera litery.")}
-        subtitle={t("Pozbądź się kart szybciej niż rywale. Kto zostanie z kartami, dostaje literę.")}
+        subtitle={rulesSummary}
         onClose={onClose}
         wide
       >
@@ -484,7 +488,7 @@ export default function Dialogs({
     return (
       <Modal
         title={t("Kierki: unikaj kierów i damy pik.")}
-        subtitle={t("Cztery osoby, 52 karty i 26 punktów w każdym rozdaniu. Kto zbierze najmniej, ten wygrywa.")}
+        subtitle={rulesSummary}
         onClose={onClose}
         wide
       >
@@ -495,7 +499,7 @@ export default function Dialogs({
     return (
       <Modal
         title={t("Memory: szukaj pary.")}
-        subtitle={t("Odkryj dwie karty tej samej rangi i koloru.")}
+        subtitle={rulesSummary}
         onClose={onClose}
         wide
       >
@@ -506,7 +510,7 @@ export default function Dialogs({
     return (
       <Modal
         title={t("Connect: ułóż cztery w linii.")}
-        subtitle={t("Wrzucaj żetony do kolumn planszy 7×6. Kto pierwszy ułoży cztery w linii, wygrywa.")}
+        subtitle={rulesSummary}
         onClose={onClose}
         wide
       >
@@ -517,7 +521,7 @@ export default function Dialogs({
     return (
       <Modal
         title={t("Statki: zatop całą flotę.")}
-        subtitle={t("Plansza 10×10, flota 17 pól i jeden strzał na turę. Wygrywa ten, kto pierwszy zatopi wszystkie statki.")}
+        subtitle={rulesSummary}
         onClose={onClose}
         wide
       >
@@ -528,7 +532,7 @@ export default function Dialogs({
     return (
       <Modal
         title={t("Kółko i Krzyżyk: trzy w linii.")}
-        subtitle={t("Plansza 3×3, dwa znaki i seria do pięciu wygranych rund. Ustaw trzy swoje znaki w rzędzie, kolumnie albo po przekątnej.")}
+        subtitle={rulesSummary}
         onClose={onClose}
         wide
       >
@@ -539,7 +543,7 @@ export default function Dialogs({
     return (
       <Modal
         title={t("Warcaby: bicie obowiązkowe i lotne damki.")}
-        subtitle={t("Klasyczne warcaby na planszy 8×8. Zbij wszystkie bierki przeciwnika albo zablokuj mu ruchy.")}
+        subtitle={rulesSummary}
         onClose={onClose}
         wide
       >
@@ -550,7 +554,7 @@ export default function Dialogs({
     return (
       <Modal
         title={t("Wilki i owca: 4 Wilki kontra 1 Owca.")}
-        subtitle={t("Ciemne pola szachownicy 8×8. Owca ucieka za linię Wilków, Wilki zamykają jej drogę.")}
+        subtitle={rulesSummary}
         onClose={onClose}
         wide
       >
@@ -561,7 +565,7 @@ export default function Dialogs({
     return (
       <Modal
         title={t("Kropki: otocz kropki przeciwnika pętlą.")}
-        subtitle={t("Siatka skrzyżowań 20×20 (albo 15×15). Stawiaj kropki na zmianę i zamykaj własne w zamknięte pętle wokół kropek przeciwnika.")}
+        subtitle={rulesSummary}
         onClose={onClose}
         wide
       >
@@ -572,7 +576,7 @@ export default function Dialogs({
     return (
       <Modal
         title={t("Chińczyk: pierwszy z pionkami w domu wygrywa.")}
-        subtitle={t("Tor 52 pola, 4 pionki i jedna kostka. Wyjście z bazy po szóstce, bicie na torze i cztery osobne miejsca domu.")}
+        subtitle={rulesSummary}
         onClose={onClose}
         wide
       >
@@ -582,8 +586,8 @@ export default function Dialogs({
   if (kind === "rules")
     return (
       <Modal
-        title={t("Dobrze znać zasady.")}
-        subtitle={t("Trzech graczy, 24 karty i jeden cel: tysiąc punktów.")}
+        title={t("Tysiąc: pierwszy do 1000 punktów.")}
+        subtitle={rulesSummary}
         onClose={onClose}
         wide
       >

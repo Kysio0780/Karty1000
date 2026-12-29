@@ -4777,6 +4777,12 @@ body {
   padding: 12px 0 4px;
   border-bottom: 1px solid var(--line-soft);
 }
+.info-summary {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-body);
+}
 .info-section-head {
   display: flex;
   align-items: center;
@@ -5011,6 +5017,12 @@ body {
   font-weight: 400;
   line-height: 1.15;
   color: var(--green);
+}
+.config-rules-summary {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-label);
 }
 .config-head .icon-button {
   width: 44px;

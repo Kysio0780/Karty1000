@@ -34,6 +34,8 @@ interface InfoSheetProps {
   triggerRef: RefObject<HTMLButtonElement | null>;
   players: InfoPlayer[];
   events: InfoEvent[];
+  /** Krótki opis zasad bieżącej gry (już przetłumaczony). */
+  summary?: string;
   onRules: () => void;
   onSettings: () => void;
   onNewGame: () => void;
@@ -46,6 +48,7 @@ export function InfoSheet({
   triggerRef,
   players,
   events,
+  summary,
   onRules,
   onSettings,
   onNewGame,
@@ -136,6 +139,11 @@ export function InfoSheet({
         </div>
 
         <div className="info-body">
+          {summary && (
+            <section className="info-section" aria-label={t("Zasady gry")}>
+              <p className="info-summary">{summary}</p>
+            </section>
+          )}
           <section className="info-section" aria-label={t("Wyniki")}>
             <div className="info-section-head">
               <Trophy size={16} />

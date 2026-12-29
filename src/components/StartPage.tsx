@@ -1746,6 +1746,9 @@ export default function StartPage({
                                   <div>
                                     <span className="config-eyebrow">{t("Konfiguracja")}</span>
                                     <h2>{activeGame.name}</h2>
+                                    <p className="config-rules-summary">
+                                      {t(activeGame.rulesSummary as MessageKey)}
+                                    </p>
                                   </div>
                                   <button
                                     type="button"

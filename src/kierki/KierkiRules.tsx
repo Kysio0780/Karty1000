@@ -71,7 +71,7 @@ export function KierkiRulesBody({ onClose }: { onClose: () => void }) {
             <div>
               <h3>{t("Kiery i dama pik")}</h3>
               <p>
-                 {t("Nie można wyjść w kiery, dopóki nikt nie zrzucił żadnego kieru (chyba że masz w ręce same kiery). Nie wolno rozpocząć lewy królem kier. W pierwszej lewie nie wolno zagrać karty punktowanej, jeśli masz inną legalną kartę. Damę pik musisz zrzucić przy pierwszej okazji, gdy nie weźmiesz za nią lewy (np. gdy lewę otworzył as pik).")} </p>
+                 {t("Nie można wyjść w kiery, dopóki nikt nie zrzucił żadnego kieru (chyba że masz w ręce same kiery). Nie wolno rozpocząć lewy królem kier, chyba że K♥ jest jedyną legalną kartą. W pierwszej lewie nie wolno zagrać karty punktowanej, jeśli masz inną legalną kartę. Damę pik musisz zrzucić przy pierwszej okazji, gdy nie weźmiesz za nią lewy (np. gdy lewę otworzył as pik).")} </p>
             </div>
           </section>
           <section>

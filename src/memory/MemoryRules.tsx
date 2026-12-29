@@ -9,24 +9,21 @@ import {
 import { t } from "../i18n";
 
 
-const RANKS_TEXT = MEMORY_RANKS.map((rank) =>
-  rank === "J"
-    ? "walety"
-    : rank === "Q"
-      ? "damy"
-      : rank === "K"
-        ? t("króle")
-        : rank === "A"
-          ? "asy"
-          : rank,
-).join(", ");
-
 /**
  * Zasady gry Memory (SPEC 19, sekcja 5). Liczby bierzemy ze stałych silnika
  * `src/memory/memory.ts`, żeby instrukcja nie rozjechała się z kodem.
  */
 export function MemoryRulesBody({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<"game" | "solo">("game");
+  const rankNames: Record<string, string> = {
+    "9": t("dziewiątki"),
+    "10": t("dziesiątki"),
+    J: t("walety"),
+    Q: t("damy"),
+    K: t("króle"),
+    A: t("asy"),
+  };
+  const ranksText = MEMORY_RANKS.map((rank) => rankNames[rank] ?? rank).join(", ");
 
   return (
     <>
@@ -52,7 +49,7 @@ export function MemoryRulesBody({ onClose }: { onClose: () => void }) {
             <div>
               <h3>{t("Cel gry")}</h3>
               <p>
-                 {t("Na stole leży")} {MEMORY_CARD_COUNT}  {t("zakrytych kart:")} {RANKS_TEXT}  {t("w czterech kolorach. Parę tworzą dwie karty tej samej rangi i tego samego koloru: czerwone (kiery i karo) albo czarne (piki i trefle). Do zebrania jest")} {MEMORY_PAIR_COUNT}  {t("par, a każda znaleziona para to punkt dla gracza, który ją odkrył.")} </p>
+                 {t("Na stole leży")} {MEMORY_CARD_COUNT}  {t("zakrytych kart:")} {ranksText}  {t("w czterech kolorach. Parę tworzą dwie karty tej samej rangi i tego samego koloru: czerwone (kiery i karo) albo czarne (piki i trefle). Do zebrania jest")} {MEMORY_PAIR_COUNT}  {t("par, a każda znaleziona para to punkt dla gracza, który ją odkrył.")} </p>
             </div>
           </section>
           <section>

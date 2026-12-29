@@ -10,22 +10,8 @@ import {
 import { t } from "../i18n";
 
 
-/** Symbole figur w kolejności od najwyższej — zgodne z tekstem zasad. */
-const PAN_RANK_LABELS: Record<string, string> = {
-  A: t("As"),
-  K: t("Król"),
-  Q: t("Dama"),
-  J: t("Walet"),
-  "10": "10",
-  "9": "9",
-};
-
 const DECK_SIZE = createDeck().length;
 const cardsFor = (players: number) => Math.floor(DECK_SIZE / players);
-const RANK_ORDER_TEXT = [...PAN_RANK_ORDER]
-  .reverse()
-  .map((rank: Rank) => PAN_RANK_LABELS[rank] ?? RANK_NAMES[rank])
-  .join(", ");
 const LETTERS_TEXT = PAN_LETTERS.join(", ");
 const LETTERS_SET = PAN_LETTERS.join("-");
 const PLAYER_COUNTS = Array.from(
@@ -43,6 +29,19 @@ const LAST_COUNT = PLAYER_COUNTS[PLAYER_COUNTS.length - 1];
  */
 export function PanRulesBody({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<"game" | "order">("game");
+  /** Symbole figur w kolejności od najwyższej — zgodne z tekstem zasad. */
+  const panRankLabels: Record<string, string> = {
+    A: t("As"),
+    K: t("Król"),
+    Q: t("Dama"),
+    J: t("Walet"),
+    "10": "10",
+    "9": "9",
+  };
+  const rankOrderText = [...PAN_RANK_ORDER]
+    .reverse()
+    .map((rank: Rank) => panRankLabels[rank] ?? RANK_NAMES[rank])
+    .join(", ");
 
   return (
     <>
@@ -118,7 +117,7 @@ export function PanRulesBody({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="points-guide">
           <h3>{t("Siła kart, od najwyższej")}</h3>
-          <p className="muted-text">{RANK_ORDER_TEXT}</p>
+          <p className="muted-text">{rankOrderText}</p>
           <p>
              {t("W Panie nie ma punktów ani meldunków. Liczy się tylko to, kto zostaje z kartami.")} </p>
           <h3>{t("Litery")}</h3>

@@ -4575,6 +4575,7 @@ export default function App() {
                     open={infoOpen}
                     onClose={() => setInfoOpen(false)}
                     triggerRef={infoTriggerRef}
+                    summary={t(activeGame.rulesSummary as MessageKey)}
                     players={
                       currentGame === "pan" && panSnapshot
                         ? panSnapshot.players.map((player) => ({

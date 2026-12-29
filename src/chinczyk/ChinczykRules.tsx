@@ -29,7 +29,7 @@ export function ChinczykRulesBody({ onClose }: { onClose: () => void }) {
             <div>
               <h3>{t("Plansza i cel")}</h3>
               <p>
-                 {t("Plansza 15×15: krzyż z 52 polami toru, cztery bazy w narożnikach i cztery osobne miejsca domu na kolor. Każdy gracz ma 4 pionki w swoim kolorze. Czerwony zaczyna, potem kolej na Niebieskiego, Żółtego i Zielonego (kolejność bez kolorów, których nie ma w partii). Wygrywa ten, kto pierwszy wprowadzi wszystkie 4 pionki do domu.")} </p>
+                 {t("Plansza 15×15: krzyż z 52 polami toru, cztery bazy w narożnikach i cztery osobne miejsca domu na kolor. Każdy gracz ma 4 pionki w swoim kolorze. Czerwony zaczyna, potem kolej na Zielonego, Żółtego i Niebieskiego (kolejność bez kolorów, których nie ma w partii). Wygrywa ten, kto pierwszy wprowadzi wszystkie 4 pionki do domu.")} </p>
             </div>
           </section>
           <section>

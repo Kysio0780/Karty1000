@@ -47,6 +47,8 @@ import LobbyStatusButton from "./LobbyStatusButton";
 import OnlinePanel, { type OnlineJoinRequest } from "./OnlinePanel";
 import GameModeMenu from "./GameModeMenu";
 import { useWifiAvailable } from "../network/useWifiAvailable";
+import { t, type MessageKey } from "../i18n";
+
 
 /** Kategorie osiągalne gestem swipe: tylko te, które mają co najmniej jedną
     grę (SPEC 28: „Planszówki" mają Warcaby, więc gest obejmuje wszystkie
@@ -148,7 +150,7 @@ export function savePreferredPlayMode(id: GameId, mode: PlayMode): void {
   }
 }
 
-const DIFFICULTY_LABELS: Record<Difficulty, string> = {
+const DIFFICULTY_LABELS: Record<Difficulty, MessageKey> = {
   easy: "Łatwy",
   medium: "Średni",
   hard: "Trudny",
@@ -157,7 +159,7 @@ const DIFFICULTY_LABELS: Record<Difficulty, string> = {
 };
 
 function aiLevelLabel(level: Difficulty): string {
-  return DIFFICULTY_LABELS[level] ?? String(level);
+  return t(DIFFICULTY_LABELS[level] ?? (String(level) as MessageKey));
 }
 
 /** Strona startowa: wybór gry z listy. Brak przycisków Kontynuuj/Nowa gra.
@@ -625,7 +627,7 @@ export default function StartPage({
         const seats: GameSeatConfig[] = Array.from(
           { length: count },
           (_, index) => ({
-            name: `Gracz ${index + 1}`,
+            name: t("Gracz {number}", { number: index + 1 }),
             mode: "human" as const,
             difficulty: current.seats[index]?.difficulty ?? baseDiff,
           }),
@@ -635,7 +637,7 @@ export default function StartPage({
       // Komputer i Wi-Fi: miejsce 1 należy do gracza, pozostałe to AI
       // (w saloniku prawdziwych gości podstawia skład gospodarza).
       const humanName =
-        current.seats[0]?.name?.trim() || name?.trim() || "Gracz";
+        current.seats[0]?.name?.trim() || name?.trim() || t("Gracz");
       const fixedCount =
         id === "kierki" ? 4 : id === "tysiac" ? 3 : id === "memory" || id === "pan" || id === "chinczyk" ? null : 2;
       const minCount = id === "pan" || id === "chinczyk" ? 2 : id === "memory" ? 1 : fixedCount ?? 2;
@@ -712,7 +714,7 @@ export default function StartPage({
                       )
                     : level;
         const seats: GameSeatConfig[] = [
-          { name: name || "Gracz", mode: "human", difficulty: seatLevel },
+          { name: name || t("Gracz"), mode: "human", difficulty: seatLevel },
         ];
         while (seats.length < count) {
           seats.push({
@@ -826,7 +828,7 @@ export default function StartPage({
     while (seats.length < count) {
       seats.push({
         name: hotSeatDraft
-          ? `Gracz ${seats.length + 1}`
+          ? t("Gracz {number}", { number: seats.length + 1 })
           : `AI ${seats.length + 1}`,
         mode: hotSeatDraft ? "human" : "ai",
         difficulty: current.seats[0]?.difficulty ?? difficulty,
@@ -999,53 +1001,58 @@ export default function StartPage({
     };
     if (effectiveMode === "komputer") {
       if (gameId === "memory" && seatsCount === 1) {
-        zagrajaList.push("Ty (solo)");
+        zagrajaList.push(t("Ty (solo)"));
       } else {
-        zagrajaList.push("Ty");
+        zagrajaList.push(t("Ty"));
         for (let index = 1; index < seatsCount; index += 1) {
           zagrajaList.push(aiLabel(index));
         }
       }
     } else if (effectiveMode === "hotseat") {
-      for (const seat of seats) zagrajaList.push(seat.name.trim() || "Gracz");
+      for (const seat of seats) zagrajaList.push(seat.name.trim() || t("Gracz"));
     } else if (lobbyHost) {
-      zagrajaList.push("Ty");
+      zagrajaList.push(t("Ty"));
       for (let index = 1; index < seatsCount; index += 1) {
         const guest = lobbySnapshot?.players.find(
           (player) => player.role === "guest" && player.seat === index,
         );
-        zagrajaList.push(guest ? `${guest.name} (gość)` : aiLabel(index));
+        zagrajaList.push(
+          guest
+            ? t("{name} (gość)", { name: guest.name })
+            : aiLabel(index),
+        );
       }
     }
   }
   const zagraja = !config
     ? ""
     : effectiveMode === "salonik" && !lobbyHost
-      ? "Ty + goście z saloniku (wolne miejsca zajmie AI)"
+      ? t("Ty + goście z saloniku (wolne miejsca zajmie AI)")
       : zagrajaList.join(" + ");
 
   const lastGameName = getGame(lastGameId).name;
   const confirmAbandon = roundInProgress && !confirmed;
   const categoryLabel =
     GAME_CATEGORIES.find((entry) => entry.id === category)?.name ?? "Karty";
+  const categoryLabelText = t(categoryLabel as MessageKey);
   const brandWord =
     category === "karty"
-      ? "karty"
+      ? t("karty")
       : category === "planszowki"
-        ? "planszówki"
-        : "inne";
+        ? t("planszówki")
+        : t("inne");
   const filteredGames = GAMES.filter((entry) => entry.category === category);
   const emptyEyebrow =
     category === "planszowki"
-      ? "KATEGORIA PLANSZÓWKI"
+      ? t("KATEGORIA PLANSZÓWKI")
       : category === "inne"
-        ? "KATEGORIA INNE"
-        : "KATEGORIA KARTY";
+        ? t("KATEGORIA INNE")
+        : t("KATEGORIA KARTY");
 
   return (
     <main
       className={`start-page${onlineOpen ? " is-online-open" : ""}`}
-      aria-label="Strona startowa"
+      aria-label={t("Strona startowa")}
       onPointerDown={handleStartPointerDown}
       onPointerMove={handleStartPointerMove}
       onPointerUp={handleStartPointerEnd}
@@ -1060,11 +1067,36 @@ export default function StartPage({
         alwaysClickable
         expanded={onlineOpen}
       />
+      <div
+        className="start-lang-toggle"
+        role="group"
+        aria-label={t("Język interfejsu")}
+        title={t("Zmień język")}
+      >
+        <button
+          type="button"
+          className={`start-lang-option${settings.language === "pl" ? " is-active" : ""}`}
+          aria-pressed={settings.language === "pl"}
+          aria-label="Polski"
+          onClick={() => onSettings({ ...settings, language: "pl" })}
+        >
+          PL
+        </button>
+        <button
+          type="button"
+          className={`start-lang-option${settings.language === "en" ? " is-active" : ""}`}
+          aria-pressed={settings.language === "en"}
+          aria-label="English"
+          onClick={() => onSettings({ ...settings, language: "en" })}
+        >
+          EN
+        </button>
+      </div>
       <button
         type="button"
         className="start-settings-button"
-        aria-label="Ustawienia wyglądu"
-        title="Wygląd stołu i kart"
+        aria-label={t("Ustawienia wyglądu")}
+        title={t("Wygląd stołu i kart")}
         onClick={onOpenAppearance}
       >
         <Settings2 size={20} />
@@ -1097,7 +1129,9 @@ export default function StartPage({
               className="start-brand is-category-trigger"
               aria-haspopup="menu"
               aria-expanded={categoryOpen}
-              aria-label={`Kategoria gier: ${categoryLabel}. Zmień kategorię`}
+              aria-label={t("Kategoria gier: {category}. Zmień kategorię", {
+                category: categoryLabelText,
+              })}
               onClick={() => setCategoryOpen((open) => !open)}
             >
               {category === "karty" ? (
@@ -1177,7 +1211,7 @@ export default function StartPage({
               <div
                 className="start-category-menu"
                 role="menu"
-                aria-label="Kategoria gier"
+                aria-label={t("Kategoria gier")}
               >
                 {GAME_CATEGORIES.map((entry) => {
                   const active = entry.id === category;
@@ -1194,39 +1228,36 @@ export default function StartPage({
                       <span className="start-category-mark" aria-hidden="true">
                         {active ? "✓" : ""}
                       </span>
-                      <span>{entry.name}</span>
+                      <span>{t(entry.name as MessageKey)}</span>
                     </button>
                   );
                 })}
               </div>
             )}
           </div>
-          <span className="start-eyebrow">DOBRZE ROZEGRANY CZAS</span>
-          <h1>Wybierz grę</h1>
+          <span className="start-eyebrow">{t("DOBRZE ROZEGRANY CZAS")}</span>
+          <h1>{t("Wybierz grę")}</h1>
         </header>
         )}
 
         {confirmAbandon ? (
           <section className="start-confirm" role="alert">
-            <h2>Trwa nierozstrzygnięte rozdanie.</h2>
+            <h2>{t("Trwa nierozstrzygnięte rozdanie.")}</h2>
             <p>
-              Nowa partia porzuci bieżący stolik gry {lastGameName} i wyzeruje
-              jego zapis. Statystyki zostaną zachowane.
-            </p>
+               {t("Nowa partia porzuci bieżący stolik gry")} {lastGameName}  {t("i wyzeruje jego zapis. Statystyki zostaną zachowane.")} </p>
             <div className="modal-actions">
               <button
                 type="button"
                 className="button button-outline"
                 onClick={onStay}
               >
-                Zostaję przy stole
-              </button>
+                 {t("Zostaję przy stole")} </button>
               <button
                 type="button"
                 className="button button-green"
                 onClick={() => setConfirmed(true)}
               >
-                Porzuć rozdanie <RotateCcw size={16} />
+                 {t("Porzuć rozdanie")} <RotateCcw size={16} />
               </button>
             </div>
           </section>
@@ -1238,26 +1269,26 @@ export default function StartPage({
               </p>
             )}
 
-            <section className="start-games" id="start-games" aria-label="Lista gier">
+            <section className="start-games" id="start-games" aria-label={t("Lista gier")}>
               {lobbyMatch && lobbyMatch.selfInMatch && (
                 <section
                   ref={countdownRef}
                   className={`lobby-countdown${lobbyMatch.selfReady ? " is-ready" : ""}`}
                   aria-live="polite"
-                  aria-label="Poczekalnia meczu"
+                  aria-label={t("Poczekalnia meczu")}
                 >
                   <span className="lobby-countdown-eyebrow">
-                    Poczekalnia meczu · {lobbyGameLabel(lobbyMatch.gameId)}
+                     {t("Poczekalnia meczu ·")} {lobbyGameLabel(lobbyMatch.gameId)}
                   </span>
                   <strong className="lobby-countdown-time">
                     {lobbySecondsLeft > 0
                       ? `${lobbySecondsLeft} s`
-                      : "Startujemy…"}
+                      : t("Startujemy…")}
                   </strong>
                   <p className="lobby-countdown-hint">
                     {lobbyMatch.selfReady
-                      ? "Jesteś gotowy. Gra wystartuje od razu, gdy wszyscy przypisani gracze klikną „Gotowy”."
-                      : "Kliknij „Gotowy” w ciągu 30 s. Kto nie zdąży, jego miejsce w grze zajmie AI, a on zostanie w saloniku jako obserwator."}
+                      ? t("Jesteś gotowy. Gra wystartuje od razu, gdy wszyscy przypisani gracze klikną „Gotowy”.")
+                      : t("Kliknij „Gotowy” w ciągu 30 s. Kto nie zdąży, jego miejsce w grze zajmie AI, a on zostanie w saloniku jako obserwator.")}
                   </p>
                   <ul className="lobby-countdown-seats">
                     {lobbyMatch.seats.map((seat) => (
@@ -1266,11 +1297,11 @@ export default function StartPage({
                         className={seat.ready ? "is-ready" : "is-waiting"}
                       >
                         <span>
-                          Miejsce {seat.seat + 1}: <strong>{seat.name}</strong>
-                          {seat.seat === 0 ? " (gospodarz)" : " (gość)"}
+                           {t("Miejsce")} {seat.seat + 1}: <strong>{seat.name}</strong>
+                          {seat.seat === 0 ? t(" (gospodarz)") : t(" (gość)")}
                         </span>
                         <small>
-                          {seat.ready ? "✓ Gotowy" : "Czeka na „Gotowy”…"}
+                          {seat.ready ? t("✓ Gotowy") : t("Czeka na „Gotowy”…")}
                         </small>
                       </li>
                     ))}
@@ -1282,7 +1313,7 @@ export default function StartPage({
                       disabled={lobbyMatch.selfReady}
                       onClick={() => multi?.onReady()}
                     >
-                      {lobbyMatch.selfReady ? "Gotowy ✓" : "Gotowy"}
+                      {lobbyMatch.selfReady ? t("Gotowy ✓") : t("Gotowy")}
                     </button>
                     {lobbyHost && (
                       <button
@@ -1290,24 +1321,18 @@ export default function StartPage({
                         className="button button-outline"
                         onClick={() => multi?.onCancelCountdown()}
                       >
-                        Wróć do wyboru gry
-                      </button>
+                         {t("Wróć do wyboru gry")} </button>
                     )}
                   </div>
                 </section>
               )}
               {lobbySpectating && (
                 <p className="start-games-hint" role="note">
-                  Gra w toku — jesteś w saloniku jako obserwator. Host może wybrać
-                  Cię do składu kolejnej rundy.
-                </p>
+                   {t("Gra w toku — jesteś w saloniku jako obserwator. Host może wybrać Cię do składu kolejnej rundy.")} </p>
               )}
               {lobbyMatch && !lobbyMatch.selfInMatch && (
                 <p className="start-games-hint" role="note">
-                  Trwa odliczanie do startu partii (
-                  {lobbyGameLabel(lobbyMatch.gameId)}). Nie bierzesz w niej
-                  udziału — czekasz w saloniku.
-                </p>
+                   {t("Trwa odliczanie do startu partii (")} {lobbyGameLabel(lobbyMatch.gameId)}{t("). Nie bierzesz w niej udziału — czekasz w saloniku.")} </p>
               )}
               {guestInLobby ? (
                 <div
@@ -1315,7 +1340,7 @@ export default function StartPage({
                   role="status"
                   aria-live="polite"
                 >
-                  <strong>Gry wybiera Gospodarz</strong>
+                  <strong>{t("Gry wybiera Gospodarz")}</strong>
                 </div>
               ) : filteredGames.length > 0 ? (
                 <div className="game-select-grid">
@@ -1330,8 +1355,8 @@ export default function StartPage({
                         disabled={soon || switchBlocked || guestInLobby || !!lobbyMatch}
                         aria-label={
                           soon
-                            ? `${entry.name} — wkrótce`
-                            : `Nowa partia: ${entry.name}`
+                            ? t("{name} — wkrótce", { name: entry.name })
+                            : t("Nowa partia: {name}", { name: entry.name })
                         }
                         onClick={() => openConfig(entry.id)}
                       >
@@ -1688,10 +1713,10 @@ export default function StartPage({
                           <span
                             className={`game-tile-status ${soon ? "is-soon" : "is-ready"}`}
                           >
-                            {soon ? "wkrótce" : active ? "ostatnia gra" : "gotowa"}
+                            {soon ? t("wkrótce") : active ? t("ostatnia gra") : t("gotowa")}
                           </span>
                         </span>
-                        <p>{entry.tagline}</p>
+                        <p>{t(entry.tagline as MessageKey)}</p>
                       </button>
                     );
                   })}
@@ -1699,8 +1724,8 @@ export default function StartPage({
               ) : (
                 <div className="start-empty">
                   <span className="start-empty-eyebrow">{emptyEyebrow}</span>
-                  <strong className="start-empty-title">Brak gier</strong>
-                  <p>Wkrótce tutaj zagrasz.</p>
+                  <strong className="start-empty-title">{t("Brak gier")}</strong>
+                  <p>{t("Wkrótce tutaj zagrasz.")}</p>
                 </div>
               )}
                             {activeGame && config && !guestInLobby && !lobbyMatch && (
@@ -1713,17 +1738,19 @@ export default function StartPage({
                                                             <section
                                                               className="game-config-panel"
                                                               role="group"
-                                                              aria-label={`Konfiguracja ${activeGame.name}`}
+                                                              aria-label={t("Konfiguracja {name}", {
+                                                                name: activeGame.name,
+                                                              })}
                                                             >
                                 <div className="config-head">
                                   <div>
-                                    <span className="config-eyebrow">Konfiguracja</span>
+                                    <span className="config-eyebrow">{t("Konfiguracja")}</span>
                                     <h2>{activeGame.name}</h2>
                                   </div>
                                   <button
                                     type="button"
                                     className="icon-button"
-                                    aria-label="Zamknij konfigurację"
+                                    aria-label={t("Zamknij konfigurację")}
                                     onClick={closeConfig}
                                   >
                                     <X size={18} />
@@ -1741,7 +1768,7 @@ export default function StartPage({
                                     activeGame.id === "memory" &&
                                     config.playerCount === 1 &&
                                     effectiveMode === "komputer"
-                                      ? "Grasz sam przeciw AI. Solo: grasz sam, bez AI."
+                                      ? t("Grasz sam przeciw AI. Solo: grasz sam, bez AI.")
                                       : undefined
                                   }
                                 />
@@ -1749,21 +1776,19 @@ export default function StartPage({
                                 {showOptions && (
                                   <section
                                     className="config-options-block"
-                                    aria-label="Opcje"
+                                    aria-label={t("Opcje")}
                                   >
                                     <span className="config-label config-block-label">
-                                      Opcje
-                                    </span>
+                                       {t("Opcje")} </span>
 
                                     {countChoices && (
                                       <div className="config-field">
                                         <span className="config-label">
-                                          Liczba graczy
-                                        </span>
+                                           {t("Liczba graczy")} </span>
                                         <div
                                           className="config-options"
                                           role="group"
-                                          aria-label="Liczba graczy"
+                                          aria-label={t("Liczba graczy")}
                                         >
                                           {countChoices.map((count) => {
                                             const active =
@@ -1786,10 +1811,7 @@ export default function StartPage({
                                         {activeGame.id === "memory" &&
                                           effectiveMode === "hotseat" && (
                                             <p className="config-note">
-                                              Memory (Lokalnie): od 2 do 4
-                                              graczy na jednym urządzeniu, bez
-                                              AI.
-                                            </p>
+                                               {t("Memory (Lokalnie): od 2 do 4 graczy na jednym urządzeniu, bez AI.")} </p>
                                           )}
                                       </div>
                                     )}
@@ -1801,31 +1823,29 @@ export default function StartPage({
                                             02
                                           </span>
                                           <span className="config-seat-name kolko-seat-name">
-                                            <strong>Przeciwnik</strong>
+                                            <strong>{t("Przeciwnik")}</strong>
                                             <small>
                                               {config.seats[1]?.name ||
-                                                "AI 2"}
+                                                t("AI 2")}
                                             </small>
                                           </span>
                                           <div
                                             className="config-seat-modes"
                                             role="group"
-                                            aria-label="Miejsce 2: człowiek lub AI"
+                                            aria-label={t("Miejsce 2: człowiek lub AI")}
                                           >
                                             <button
                                               type="button"
                                               className="config-mode"
                                               disabled
                                             >
-                                              Człowiek
-                                            </button>
+                                               {t("Człowiek")} </button>
                                             <button
                                               type="button"
                                               className="config-mode is-active"
                                               disabled
                                             >
-                                              AI
-                                            </button>
+                                               {t("AI")} </button>
                                           </div>
                                           <select
                                             className="config-difficulty"
@@ -1840,17 +1860,14 @@ export default function StartPage({
                                                   .value as Difficulty,
                                               })
                                             }
-                                            aria-label="Poziom AI przeciwnika"
+                                            aria-label={t("Poziom AI przeciwnika")}
                                           >
                                             <option value="easy">
-                                              Łatwy
-                                            </option>
+                                               {t("Łatwy")} </option>
                                             <option value="medium">
-                                              Średni
-                                            </option>
+                                               {t("Średni")} </option>
                                             <option value="master">
-                                              Mistrz
-                                            </option>
+                                               {t("Mistrz")} </option>
                                           </select>
                                         </div>
                                       </div>
@@ -1863,31 +1880,29 @@ export default function StartPage({
                                             02
                                           </span>
                                           <span className="config-seat-name kolko-seat-name">
-                                            <strong>Przeciwnik / AI</strong>
+                                            <strong>{t("Przeciwnik / AI")}</strong>
                                             <small>
                                               {config.seats[1]?.name ||
-                                                "AI 2"}
+                                                t("AI 2")}
                                             </small>
                                           </span>
                                           <div
                                             className="config-seat-modes"
                                             role="group"
-                                            aria-label="Miejsce 2: człowiek lub AI"
+                                            aria-label={t("Miejsce 2: człowiek lub AI")}
                                           >
                                             <button
                                               type="button"
                                               className="config-mode"
                                               disabled
                                             >
-                                              Człowiek
-                                            </button>
+                                               {t("Człowiek")} </button>
                                             <button
                                               type="button"
                                               className="config-mode is-active"
                                               disabled
                                             >
-                                              AI
-                                            </button>
+                                               {t("AI")} </button>
                                           </div>
                                           <select
                                             className="config-difficulty"
@@ -1902,20 +1917,16 @@ export default function StartPage({
                                                   .value as Difficulty,
                                               })
                                             }
-                                            aria-label="Poziom AI przeciwnika"
+                                            aria-label={t("Poziom AI przeciwnika")}
                                           >
                                             <option value="easy">
-                                              Łatwy
-                                            </option>
+                                               {t("Łatwy")} </option>
                                             <option value="medium">
-                                              Średni
-                                            </option>
+                                               {t("Średni")} </option>
                                             <option value="hard">
-                                              Trudny
-                                            </option>
+                                               {t("Trudny")} </option>
                                             <option value="master">
-                                              Mistrz
-                                            </option>
+                                               {t("Mistrz")} </option>
                                           </select>
                                         </div>
                                       </div>
@@ -1928,24 +1939,23 @@ export default function StartPage({
                                             02
                                           </span>
                                           <span className="config-seat-name kolko-seat-name">
-                                            <strong>Przeciwnik / AI</strong>
+                                            <strong>{t("Przeciwnik / AI")}</strong>
                                             <small>
                                               {config.seats[1]?.name ||
-                                                "AI 2"}
+                                                t("AI 2")}
                                             </small>
                                           </span>
                                           <div
                                             className="config-seat-modes"
                                             role="group"
-                                            aria-label="Miejsce 2: AI"
+                                            aria-label={t("Miejsce 2: AI")}
                                           >
                                             <button
                                               type="button"
                                               className="config-mode is-active"
                                               disabled
                                             >
-                                              AI
-                                            </button>
+                                               {t("AI")} </button>
                                           </div>
                                           <select
                                             className="config-difficulty"
@@ -1960,20 +1970,16 @@ export default function StartPage({
                                                   .value as Difficulty,
                                               })
                                             }
-                                            aria-label="Poziom AI przeciwnika"
+                                            aria-label={t("Poziom AI przeciwnika")}
                                           >
                                             <option value="easy">
-                                              Łatwy
-                                            </option>
+                                               {t("Łatwy")} </option>
                                             <option value="medium">
-                                              Średni
-                                            </option>
+                                               {t("Średni")} </option>
                                             <option value="hard">
-                                              Trudny
-                                            </option>
+                                               {t("Trudny")} </option>
                                             <option value="master">
-                                              Mistrz
-                                            </option>
+                                               {t("Mistrz")} </option>
                                           </select>
                                         </div>
                                       </div>
@@ -1986,24 +1992,23 @@ export default function StartPage({
                                             02
                                           </span>
                                           <span className="config-seat-name kolko-seat-name">
-                                            <strong>Przeciwnik / AI</strong>
+                                            <strong>{t("Przeciwnik / AI")}</strong>
                                             <small>
                                               {config.seats[1]?.name ||
-                                                "AI 2"}
+                                                t("AI 2")}
                                             </small>
                                           </span>
                                           <div
                                             className="config-seat-modes"
                                             role="group"
-                                            aria-label="Miejsce 2: AI"
+                                            aria-label={t("Miejsce 2: AI")}
                                           >
                                             <button
                                               type="button"
                                               className="config-mode is-active"
                                               disabled
                                             >
-                                              AI
-                                            </button>
+                                               {t("AI")} </button>
                                           </div>
                                           <select
                                             className="config-difficulty"
@@ -2018,14 +2023,12 @@ export default function StartPage({
                                                   .value as Difficulty,
                                               })
                                             }
-                                            aria-label="Poziom AI przeciwnika"
+                                            aria-label={t("Poziom AI przeciwnika")}
                                           >
                                             <option value="easy">
-                                              Łatwy
-                                            </option>
+                                               {t("Łatwy")} </option>
                                             <option value="medium">
-                                              Średni
-                                            </option>
+                                               {t("Średni")} </option>
                                           </select>
                                         </div>
                                       </div>
@@ -2035,10 +2038,9 @@ export default function StartPage({
                                       <div className="config-seats">
                                         <div className="config-seat">
                                           <span className="config-seat-index">
-                                            AI
-                                          </span>
+                                             {t("AI")} </span>
                                           <span className="config-seat-name kolko-seat-name">
-                                            <strong>Pozostali gracze</strong>
+                                            <strong>{t("Pozostali gracze")}</strong>
                                             <small>
                                               {config.seats
                                                 .slice(1)
@@ -2082,17 +2084,14 @@ export default function StartPage({
                                                 );
                                               }
                                             }}
-                                            aria-label="Poziom AI"
+                                            aria-label={t("Poziom AI")}
                                           >
                                             <option value="easy">
-                                              Łatwy
-                                            </option>
+                                               {t("Łatwy")} </option>
                                             <option value="medium">
-                                              Średni
-                                            </option>
+                                               {t("Średni")} </option>
                                             <option value="hard">
-                                              Trudny
-                                            </option>
+                                               {t("Trudny")} </option>
                                           </select>
                                         </div>
                                       </div>
@@ -2101,24 +2100,23 @@ export default function StartPage({
                                     {showChinczykEnd && (
                                       <div className="config-field">
                                         <span className="config-label">
-                                          Koniec gry
-                                        </span>
+                                           {t("Koniec gry")} </span>
                                         <div
                                           className="config-options"
                                           role="group"
-                                          aria-label="Koniec gry Chińczyk"
+                                          aria-label={t("Koniec gry Chińczyk")}
                                         >
                                           {(
                                             [
                                               {
                                                 id: "first",
                                                 label:
-                                                  "Po wygranej pierwszego",
+                                                  t("Po wygranej pierwszego"),
                                               },
                                               {
                                                 id: "full",
                                                 label:
-                                                  "Do pełnego ukończenia",
+                                                  t("Do pełnego ukończenia"),
                                               },
                                             ] as const
                                           ).map((choice) => {
@@ -2156,37 +2154,32 @@ export default function StartPage({
                                           })}
                                         </div>
                                         <p className="config-note">
-                                          „Po wygranej pierwszego” partia
-                                          kończy się w chwili wygranej. „Do
-                                          pełnego ukończenia” gracze grają o
-                                          kolejne miejsca.
-                                        </p>
+                                           {t("„Po wygranej pierwszego” partia kończy się w chwili wygranej. „Do pełnego ukończenia” gracze grają o kolejne miejsca.")} </p>
                                       </div>
                                     )}
 
                                     {showWilkiRole && (
                                       <div className="config-field">
                                         <span className="config-label">
-                                          Zagraj jako
-                                        </span>
+                                           {t("Zagraj jako")} </span>
                                         <div
                                           className="config-options"
                                           role="group"
-                                          aria-label="Twoja rola w grze Wilki i owca"
+                                          aria-label={t("Twoja rola w grze Wilki i owca")}
                                         >
                                           {(
                                             [
                                               {
                                                 id: "O",
-                                                label: "Owca",
+                                                label: t("Owca"),
                                               },
                                               {
                                                 id: "W",
-                                                label: "Wilki",
+                                                label: t("Wilki"),
                                               },
                                               {
                                                 id: "random",
-                                                label: "Losowo",
+                                                label: t("Losowo"),
                                               },
                                             ] as const
                                           ).map((choice) => {
@@ -2224,12 +2217,7 @@ export default function StartPage({
                                           })}
                                         </div>
                                         <p className="config-note">
-                                          Owca zawsze zaczyna i chodzi po skosie
-                                          w każdą stronę. Wilki idą tylko w
-                                          dół. Gość w Wi-Fi dostaje drugą rolę,
-                                          a „Losowo” rozstrzyga się na starcie
-                                          każdej partii.
-                                        </p>
+                                           {t("Owca zawsze zaczyna i chodzi po skosie w każdą stronę. Wilki idą tylko w dół. Gość w Wi-Fi dostaje drugą rolę, a „Losowo” rozstrzyga się na starcie każdej partii.")} </p>
                                       </div>
                                     )}
 
@@ -2260,9 +2248,11 @@ export default function StartPage({
                                               </span>
                                               <label className="config-seat-name">
                                                 <span className="sr-only">
-                                                  Miejsce {index + 1}
+                                                   {t("Miejsce")} {index + 1}
                                                   {seatGuest
-                                                    ? `: ${seatGuest.name} (gość)`
+                                                    ? t(": {name} (gość)", {
+                                                        name: seatGuest.name,
+                                                      })
                                                     : lobbyHost && index > 0
                                                       ? `: AI ${index + 1}`
                                                       : ""}
@@ -2271,7 +2261,9 @@ export default function StartPage({
                                                   type="text"
                                                   value={
                                                     seatGuest
-                                                      ? `${seatGuest.name} (gość)`
+                                                      ? t("{name} (gość)", {
+                                                          name: seatGuest.name,
+                                                        })
                                                       : seat.name
                                                   }
                                                   maxLength={24}
@@ -2287,7 +2279,10 @@ export default function StartPage({
                                               <div
                                                 className="config-seat-modes"
                                                 role="group"
-                                                aria-label={`Miejsce ${index + 1}: człowiek lub AI`}
+                                                aria-label={t(
+                                                  "Miejsce {number}: człowiek lub AI",
+                                                  { number: index + 1 },
+                                                )}
                                               >
                                                 <button
                                                   type="button"
@@ -2301,8 +2296,7 @@ export default function StartPage({
                                                     index > 0 || lobbyHost
                                                   }
                                                 >
-                                                  Człowiek
-                                                </button>
+                                                   {t("Człowiek")} </button>
                                                 <button
                                                   type="button"
                                                   className={`config-mode ${!humanSeat ? "is-active" : ""}`}
@@ -2315,8 +2309,7 @@ export default function StartPage({
                                                     index === 0 || lobbyHost
                                                   }
                                                 >
-                                                  AI
-                                                </button>
+                                                   {t("AI")} </button>
                                               </div>
                                               {!humanSeat && (
                                                 <select
@@ -2328,22 +2321,21 @@ export default function StartPage({
                                                         .value as Difficulty,
                                                     })
                                                   }
-                                                  aria-label={`Poziom AI miejsca ${index + 1}`}
+                                                  aria-label={t(
+                                                    "Poziom AI miejsca {number}",
+                                                    { number: index + 1 },
+                                                  )}
                                                 >
                                                   <option value="easy">
-                                                    Łatwy
-                                                  </option>
+                                                     {t("Łatwy")} </option>
                                                   <option value="medium">
-                                                    Średni
-                                                  </option>
+                                                     {t("Średni")} </option>
                                                   {activeGame.id !== "kolko" && (
                                                     <option value="hard">
-                                                      Trudny
-                                                    </option>
+                                                       {t("Trudny")} </option>
                                                   )}
                                                   <option value="master">
-                                                    Mistrz
-                                                  </option>
+                                                     {t("Mistrz")} </option>
                                                 </select>
                                               )}
                                             </div>
@@ -2355,12 +2347,11 @@ export default function StartPage({
                                     {showBoardSize && (
                                       <div className="config-field">
                                         <span className="config-label">
-                                          Rozmiar planszy
-                                        </span>
+                                           {t("Rozmiar planszy")} </span>
                                         <div
                                           className="config-options"
                                           role="group"
-                                          aria-label="Rozmiar planszy Kropek"
+                                          aria-label={t("Rozmiar planszy Kropek")}
                                         >
                                           {(
                                             [15, 20] as KropkiBoardSize[]
@@ -2398,22 +2389,18 @@ export default function StartPage({
                                           })}
                                         </div>
                                         <p className="config-note">
-                                          Domyślnie 20×20 skrzyżowań. 15×15
-                                          daje większe kratki na mniejszych
-                                          ekranach.
-                                        </p>
+                                           {t("Domyślnie 20×20 skrzyżowań. 15×15 daje większe kratki na mniejszych ekranach.")} </p>
                                       </div>
                                     )}
 
                                     {showLinkDistance && (
                                       <div className="config-field">
                                         <span className="config-label">
-                                          Łączenie kropek
-                                        </span>
+                                           {t("Łączenie kropek")} </span>
                                         <div
                                           className="config-options"
                                           role="group"
-                                          aria-label="Zasięg łączenia kropek"
+                                          aria-label={t("Zasięg łączenia kropek")}
                                         >
                                           {(
                                             [1, 2] as KropkiLinkDistance[]
@@ -2454,22 +2441,18 @@ export default function StartPage({
                                           })}
                                         </div>
                                         <p className="config-note">
-                                          Domyślnie 1 kratka (pion, poziom,
-                                          ukos). „2 kratki” pozwala łączyć
-                                          kropki oddalone o dwie kratki.
-                                        </p>
+                                           {t("Domyślnie 1 kratka (pion, poziom, ukos). „2 kratki” pozwala łączyć kropki oddalone o dwie kratki.")} </p>
                                       </div>
                                     )}
 
                                     {showSeries && (
                                       <div className="config-field">
                                         <span className="config-label">
-                                          Seria do wygranych
-                                        </span>
+                                           {t("Seria do wygranych")} </span>
                                         <div
                                           className="config-options"
                                           role="group"
-                                          aria-label="Seria do wygranych"
+                                          aria-label={t("Seria do wygranych")}
                                         >
                                           {KOLKO_TARGETS.map((target) => {
                                             const active =
@@ -2505,17 +2488,14 @@ export default function StartPage({
                                           })}
                                         </div>
                                         <p className="config-note">
-                                          Kolejna runda: zaczynający i znaki
-                                          się zamieniają. Remis nie daje punktu.
-                                        </p>
+                                           {t("Kolejna runda: zaczynający i znaki się zamieniają. Remis nie daje punktu.")} </p>
                                       </div>
                                     )}
 
                                     {showFleet && (
                                       <div className="config-field">
                                         <span className="config-label">
-                                          Wariant floty
-                                        </span>
+                                           {t("Wariant floty")} </span>
                                         <select
                                           className="config-difficulty"
                                           value={
@@ -2532,7 +2512,7 @@ export default function StartPage({
                                                 : current,
                                             )
                                           }
-                                          aria-label="Wariant floty Statków"
+                                          aria-label={t("Wariant floty Statków")}
                                         >
                                           {STATKI_FLEET_VARIANTS.map(
                                             (variant) => (
@@ -2546,12 +2526,7 @@ export default function StartPage({
                                           )}
                                         </select>
                                         <p className="config-note">
-                                          Domyślnie klasyczna: 5 statków
-                                          5/4/3/3/2 (17 pól). Kształty: 10
-                                          statków 4/3/3/2/2/2/1/1/1/1 (20 pól),
-                                          każdy zbudowany z pól stykających się
-                                          bokami.
-                                        </p>
+                                           {t("Domyślnie klasyczna: 5 statków 5/4/3/3/2 (17 pól). Kształty: 10 statków 4/3/3/2/2/2/1/1/1/1 (20 pól), każdy zbudowany z pól stykających się bokami.")} </p>
                                       </div>
                                     )}
 
@@ -2559,18 +2534,14 @@ export default function StartPage({
                                       <div
                                         className="config-lineup"
                                         role="group"
-                                        aria-label="Wybierz skład gry"
+                                        aria-label={t("Wybierz skład gry")}
                                       >
                                         <span className="config-label">
-                                          Wybierz skład gry — kto z gości zagra
-                                          (miejsca 2–
-                                          {Math.max(1, lobbyGuestSlots + 1)})
+                                           {t("Wybierz skład gry — kto z gości zagra (miejsca 2–")} {Math.max(1, lobbyGuestSlots + 1)})
                                         </span>
                                         {lobbyGuests.length === 0 ? (
                                           <p className="config-note">
-                                            Brak gości w saloniku — brakujące
-                                            miejsca zajmie AI.
-                                          </p>
+                                             {t("Brak gości w saloniku — brakujące miejsca zajmie AI.")} </p>
                                         ) : (
                                           <ul className="config-lineup-list">
                                             {lobbyGuests.map((guest) => {
@@ -2606,8 +2577,11 @@ export default function StartPage({
                                                     </strong>
                                                     <small>
                                                       {checked
-                                                        ? `(gość) Miejsce ${guest.seat + 1} — gra`
-                                                        : "(gość) W saloniku (obserwator)"}
+                                                        ? t(
+                                                            "(gość) Miejsce {number} — gra",
+                                                            { number: guest.seat + 1 },
+                                                          )
+                                                        : t("(gość) W saloniku (obserwator)")}
                                                     </small>
                                                   </button>
                                                 </li>
@@ -2616,26 +2590,22 @@ export default function StartPage({
                                           </ul>
                                         )}
                                         <p className="config-note">
-                                          Niewybrani goście zostają w saloniku
-                                          jako obserwatorzy i zagrają w
-                                          kolejnej rundzie.
-                                        </p>
+                                           {t("Niewybrani goście zostają w saloniku jako obserwatorzy i zagrają w kolejnej rundzie.")} </p>
                                       </div>
                                     )}
 
                                     {showMemorySoloNote && (
                                       <p className="config-note">
-                                        Tryb solo: grasz sam, bez AI.
-                                      </p>
+                                         {t("Tryb solo: grasz sam, bez AI.")} </p>
                                     )}
 
                                     {showChinczykEnd && (
                                       <p className="config-note">
                                         {effectiveMode === "komputer"
-                                          ? "Wygrywa pierwszy gracz, który wprowadzi wszystkie 4 pionki do domu."
+                                          ? t("Wygrywa pierwszy gracz, który wprowadzi wszystkie 4 pionki do domu.")
                                           : effectiveMode === "hotseat"
-                                            ? "Gra na jednym urządzeniu, gracze na zmianę."
-                                            : "Gość, który opuści grę w trakcie partii, oddaje walkowerem — jego pionki znikają, a gra toczy się dalej między pozostałymi."}
+                                            ? t("Gra na jednym urządzeniu, gracze na zmianę.")
+                                            : t("Gość, który opuści grę w trakcie partii, oddaje walkowerem — jego pionki znikają, a gra toczy się dalej między pozostałymi.")}
                                       </p>
                                     )}
                                   </section>
@@ -2643,7 +2613,7 @@ export default function StartPage({
 
                                 <div className="config-footer">
                                   <p className="config-summary">
-                                    Zagrają: <strong>{zagraja}</strong>
+                                     {t("Zagrają:")} <strong>{zagraja}</strong>
                                   </p>
                                   <button
                                     type="button"
@@ -2655,17 +2625,14 @@ export default function StartPage({
                                       }
                                     }}
                                   >
-                                    Rozpocznij grę
-                                  </button>
+                                     {t("Rozpocznij grę")} </button>
                                 </div>
                               </section>
                                                             </>
                                                           )}
                                                           {switchBlocked && (
                 <p className="settings-note" role="status">
-                  Trwa sesja gry przez WiFi — wybór gry wróci po zakończeniu
-                  połączenia.
-                </p>
+                   {t("Trwa sesja gry przez WiFi — wybór gry wróci po zakończeniu połączenia.")} </p>
               )}
             </section>
 

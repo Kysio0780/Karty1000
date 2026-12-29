@@ -13,6 +13,7 @@ import {
   type GameId,
 } from "./games/registry";
 import { sanitizeName } from "./utils/names";
+import { normalizeLanguage, type Language } from "./i18n/language";
 import {
   DEFAULT_CARD_BACK_PATTERN_ID,
   DEFAULT_CARD_BACK_THEME_ID,
@@ -52,6 +53,8 @@ export interface Settings {
   motyw: MotywId;
   /** Motyw interfejsu (SPEC 12): jasny albo ciemny. */
   uiTheme: UiTheme;
+  /** Język interfejsu (PL/EN); brak pola w starym zapisie = polski. */
+  language: Language;
 }
 
 export const DIFFICULTIES: Difficulty[] = [
@@ -87,6 +90,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cardBackPattern: DEFAULT_CARD_BACK_PATTERN_ID,
   motyw: DEFAULT_MOTYW,
   uiTheme: DEFAULT_UI_THEME,
+  language: "pl",
 };
 export const DEFAULT_STATS: Stats = {
   games: 0,
@@ -185,6 +189,7 @@ export function readSettings(): Settings {
       : DEFAULT_SETTINGS.cardBackPattern,
     motyw: normalizeMotyw(stored.motyw),
     uiTheme: normalizeUiTheme(stored.uiTheme),
+    language: normalizeLanguage(stored.language),
   };
 }
 

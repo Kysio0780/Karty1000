@@ -26,6 +26,8 @@ import {
   type ConnectGameState,
 } from "./connect";
 import { loadConnectGame, saveConnectGame } from "./storage";
+import { t, tr } from "../i18n";
+
 
 const speedDelay = { slow: 1300, normal: 800, fast: 380 };
 const DROP_MS = 380;
@@ -337,33 +339,33 @@ export default function ConnectTable({
       />
       {gameOver
         ? state.draw
-          ? "Remis"
-          : `Wygrana: ${state.playerNames[state.winner ?? 0]}`
+          ? t("Remis")
+          : t("Wygrana: {name}", { name: state.playerNames[state.winner ?? 0] })
         : activeSeatIsHuman && online
           ? hotSeat
-            ? `Twój ruch: ${state.playerNames[state.turn]}`
-            : "Twój ruch"
-          : `Ruch: ${state.playerNames[state.turn]}`}
+            ? t("Twój ruch: {name}", { name: state.playerNames[state.turn] })
+            : t("Twój ruch")
+          : t("Ruch: {name}", { name: state.playerNames[state.turn] })}
     </span>
   );
 
   const humanStatus = gameOver
-    ? "Koniec gry"
+    ? t("Koniec gry")
     : localTurn
-      ? "Twój ruch"
-      : `Ruch: ${state.playerNames[state.turn]}`;
+      ? t("Twój ruch")
+      : t("Ruch: {name}", { name: state.playerNames[state.turn] });
 
   const resultTitle = gameOver
     ? state.winner !== null
-      ? `Wygrana: ${state.playerNames[state.winner]}`
-      : "Remis"
+      ? t("Wygrana: {name}", { name: state.playerNames[state.winner] })
+      : t("Remis")
     : "";
   const resultSubtitle = gameOver
     ? state.winner !== null
-      ? `Cztery żetony w linii — kolor ${connectColorLabel(
-          connectColorForSeat(state.winner),
-        )}.`
-      : "Plansza pełna — nikt nie ułożył czterech żetonów w linii."
+      ? t("Cztery żetony w linii — kolor {color}.", {
+          color: tr(connectColorLabel(connectColorForSeat(state.winner))),
+        })
+      : t("Plansza pełna — nikt nie ułożył czterech żetonów w linii.")
     : "";
   const rowOrder =
     state.winner !== null ? [state.winner, 1 - state.winner] : [0, 1];
@@ -396,12 +398,12 @@ export default function ConnectTable({
 
   return (
     <div className="game-layout">
-      <section className="play-column" aria-label="Stół do gry w Connect">
+      <section className="play-column" aria-label={t("Stół do gry w Connect")}>
         <div className="section-heading">
           <h2>
-            Twój stolik<span className="table-mode">Connect</span>
+             {t("Twój stolik")}<span className="table-mode">{t("Connect")}</span>
           </h2>
-          <span className="round-number">Gra 01</span>
+          <span className="round-number">{t("Gra 01")}</span>
         </div>
 
         <TableLayout
@@ -429,7 +431,7 @@ export default function ConnectTable({
                     aria-hidden="true"
                   />
                   <span className="connect-chip-label">
-                    {connectColorLabel(opponentColor)}
+                    {tr(connectColorLabel(opponentColor))}
                   </span>
                 </span>
               ),
@@ -440,7 +442,7 @@ export default function ConnectTable({
             },
           ]}
           status={statusLine}
-          bottomLeftLabel="PLANSZA 7 × 6"
+          bottomLeftLabel={t("PLANSZA 7 × 6")}
           tableClassName="connect-table"
           center={
             <div
@@ -449,7 +451,7 @@ export default function ConnectTable({
                 liveWin ? " is-win-live" : ""
               }${shakeCol !== null ? " is-shaking" : ""}`}
               role="grid"
-              aria-label="Plansza Connect — 7 kolumn na 6 wierszy"
+              aria-label={t("Plansza Connect — 7 kolumn na 6 wierszy")}
               style={
                 {
                   "--connect-turn-color":
@@ -535,8 +537,8 @@ export default function ConnectTable({
                     data-col={col}
                     aria-label={
                       colFull
-                        ? `Kolumna ${col + 1}: pełna`
-                        : `Kolumna ${col + 1}: wrzuć żeton`
+                        ? t("Kolumna {col}: pełna", { col: col + 1 })
+                        : t("Kolumna {col}: wrzuć żeton", { col: col + 1 })
                     }
                     aria-disabled={colFull ? "true" : undefined}
                     onClick={() => handleColumnClick(col)}
@@ -615,7 +617,7 @@ export default function ConnectTable({
                   aria-hidden="true"
                 />
                 <span className="connect-chip-label">
-                  {connectColorLabel(humanColor)}
+                  {tr(connectColorLabel(humanColor))}
                 </span>
               </span>
               <span className="human-status">{humanStatus}</span>
@@ -629,25 +631,25 @@ export default function ConnectTable({
             <Check size={13} />
             {link
               ? link.connected
-                ? "Gra przez Wi-Fi — partia nie zapisuje się lokalnie"
-                : "Łączenie przez Wi-Fi…"
+                ? t("Gra przez Wi-Fi — partia nie zapisuje się lokalnie")
+                : t("Łączenie przez Wi-Fi…")
               : saved
-                ? "Twoja partia zapisuje się automatycznie"
-                : "Zapis niedostępny w tej przeglądarce"}
+                ? t("Twoja partia zapisuje się automatycznie")
+                : t("Zapis niedostępny w tej przeglądarce")}
           </span>
-          <span>Connect: cztery żetony w linii wygrywają.</span>
+          <span>{t("Connect: cztery żetony w linii wygrywają.")}</span>
         </footer>
       </section>
 
-      <aside className="game-aside" aria-label="Przebieg partii Connect">
+      <aside className="game-aside" aria-label={t("Przebieg partii Connect")}>
         <section className="score-section">
           <div className="aside-heading">
-            <h2>Przy stoliku</h2>
+            <h2>{t("Przy stoliku")}</h2>
             <UsersRound size={16} />
           </div>
           <div className="score-caption">
-            <span>GRACZ</span>
-            <span>ŻETONY</span>
+            <span>{t("GRACZ")}</span>
+            <span>{t("ŻETONY")}</span>
           </div>
           <div className="score-list">
             {state.playerNames.map((name, seat) => {
@@ -663,14 +665,14 @@ export default function ConnectTable({
                   <div className="score-name">
                     <strong>
                       {name}
-                      {!hotSeat && seat === humanSeat && <span> to Ty</span>}
+                      {!hotSeat && seat === humanSeat && <span>  {t("to Ty")}</span>}
                     </strong>
                     <span className="connect-result-color">
                       <span
                         className={`connect-chip-dot connect-chip-${color}`}
                         aria-hidden="true"
                       />
-                      {connectColorLabel(color)}
+                      {tr(connectColorLabel(color))}
                     </span>
                   </div>
                   <strong className="score-value">
@@ -682,14 +684,13 @@ export default function ConnectTable({
           </div>
           <div className="score-goal">
             <span>
-              Cztery żetony w linii kończą partię. Pełna plansza to remis.
-            </span>
+               {t("Cztery żetony w linii kończą partię. Pełna plansza to remis.")} </span>
           </div>
         </section>
 
         <section className="activity-section activity-open">
           <div className="aside-heading">
-            <h2>Przebieg partii</h2>
+            <h2>{t("Przebieg partii")}</h2>
           </div>
           <div className="activity-list" aria-live="polite">
             {recentEvents.map((event, index) => (
@@ -702,21 +703,17 @@ export default function ConnectTable({
                 key={event.id}
               >
                 <span className="activity-bullet" />
-                <p>{event.text}</p>
+                <p>{tr(event.text)}</p>
               </div>
             ))}
           </div>
         </section>
 
         <section className="table-tip connect-tip">
-          <span className="eyebrow">JAK GRAĆ</span>
-          <h3>Wrzuć żeton i ułóż cztery w linii.</h3>
+          <span className="eyebrow">{t("JAK GRAĆ")}</span>
+          <h3>{t("Wrzuć żeton i ułóż cztery w linii.")}</h3>
           <p>
-            Kliknij wolne pole w kolumnie, żeby wrzucić żeton na jej dół.
-            Pierwszy gracz jest losowany przy starcie partii. Wygrywa ten,
-            kto pierwszy ułoży cztery żetony poziomo, pionowo albo po
-            przekątnej.
-          </p>
+             {t("Kliknij wolne pole w kolumnie, żeby wrzucić żeton na jej dół. Pierwszy gracz jest losowany przy starcie partii. Wygrywa ten, kto pierwszy ułoży cztery żetony poziomo, pionowo albo po przekątnej.")} </p>
         </section>
       </aside>
 
@@ -758,7 +755,7 @@ export default function ConnectTable({
                       className={`connect-chip-dot connect-chip-${color}`}
                       aria-hidden="true"
                     />
-                    {connectColorLabel(color)}
+                    {tr(connectColorLabel(color))}
                   </span>
                 </div>
               );
@@ -770,7 +767,7 @@ export default function ConnectTable({
               className="button button-green modal-primary"
               onClick={onNewGame}
             >
-              Nowa partia <RotateCcw size={15} />
+               {t("Nowa partia")} <RotateCcw size={15} />
             </button>
             {onMenu && (
               <button
@@ -778,7 +775,7 @@ export default function ConnectTable({
                 className="button button-outline modal-primary"
                 onClick={onMenu}
               >
-                Menu <ArrowRight size={15} />
+                 {t("Menu")} <ArrowRight size={15} />
               </button>
             )}
           </div>

@@ -17,9 +17,9 @@ export type WifiAvailability = "checking" | "available" | "unavailable";
 
 export const WIFI_RECHECK_MS = 20_000;
 export const WIFI_PROBE_TIMEOUT_MS = 4_000;
-export const WIFI_CHECKING_MESSAGE = "Sprawdzam połączenie Wi-Fi…";
+export const WIFI_CHECKING_MESSAGE = "Sprawdzam połączenie Wi-Fi…" as const;
 export const WIFI_UNAVAILABLE_MESSAGE =
-  "Wi-Fi niedostępne — brak połączenia z internetem. Graj na tym urządzeniu: Komputer albo Lokalnie.";
+  "Wi-Fi niedostępne — brak połączenia z internetem. Graj na tym urządzeniu: Komputer albo Lokalnie." as const;
 
 function browserOnline(): boolean {
   return typeof navigator === "undefined" || navigator.onLine !== false;

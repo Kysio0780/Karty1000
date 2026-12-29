@@ -2,6 +2,8 @@ import { type ReactNode } from "react";
 import { motion } from "motion/react";
 import { UsersRound } from "lucide-react";
 import { OpponentBadge, type OpponentBadgeProps } from "./OpponentBadge";
+import { t } from "../i18n";
+
 
 interface TableLayoutProps {
   /** Łączna liczba osób przy stole (1–4; 1 = solo w Memory) */
@@ -39,7 +41,7 @@ export function TableLayout({
   status,
   children,
   tableClassName = "",
-  bottomLeftLabel = "TWOJE KARTY",
+  bottomLeftLabel = t("TWOJE KARTY"),
 }: TableLayoutProps) {
   const opponentCount = opponents.length as 0 | 1 | 2 | 3;
 
@@ -59,8 +61,7 @@ export function TableLayout({
       <div className="table-hud">
         <span>
           <UsersRound size={13} />
-          STÓŁ
-        </span>
+           {t("STÓŁ")} </span>
         {status && <div className="table-hud-status">{status}</div>}
       </div>
 
@@ -93,21 +94,21 @@ export function TableLayout({
       {/* Watermark nazwy gry */}
       <div className="table-watermark" aria-hidden="true">
         {tableClassName.includes("wilki") ? (
-          <>wilki<span>.</span></>
+          <>{t("wilki")}<span>.</span></>
         ) : (
           <>
-            {tableClassName.includes("kropki") && <>kropki<span>.</span></>}
-            {tableClassName.includes("chinczyk") && <>chińczyk<span>.</span></>}
-            {tableClassName.includes("pan") && <>pan<span>.</span></>}
-            {tableClassName.includes("tysiac") && <>tysiąc<span>.</span></>}
-            {tableClassName.includes("kierki") && <>kierki<span>.</span></>}
-            {tableClassName.includes("memory") && <>memory<span>.</span></>}
-            {tableClassName.includes("connect") && <>connect<span>.</span></>}
-            {tableClassName.includes("kolko") && <>kółko<span>.</span></>}
-            {tableClassName.includes("warcaby") && <>warcaby<span>.</span></>}
+            {tableClassName.includes("kropki") && <>{t("kropki")}<span>.</span></>}
+            {tableClassName.includes("chinczyk") && <>{t("chińczyk")}<span>.</span></>}
+            {tableClassName.includes("pan") && <>{t("pan")}<span>.</span></>}
+            {tableClassName.includes("tysiac") && <>{t("tysiąc")}<span>.</span></>}
+            {tableClassName.includes("kierki") && <>{t("kierki")}<span>.</span></>}
+            {tableClassName.includes("memory") && <>{t("memory")}<span>.</span></>}
+            {tableClassName.includes("connect") && <>{t("connect")}<span>.</span></>}
+            {tableClassName.includes("kolko") && <>{t("kółko")}<span>.</span></>}
+            {tableClassName.includes("warcaby") && <>{t("warcaby")}<span>.</span></>}
           </>
         )}
-        <small>KARTY 1000</small>
+        <small>{t("KARTY 1000")}</small>
       </div>
 
       {/* Ręka gracza — neutralny wrapper, kliki przechodzą do .human-hand wewnątrz */}
@@ -126,11 +127,11 @@ export function TableLayout({
       <div className="table-bottom-left">{bottomLeftLabel}</div>
       <div className="table-bottom-right">
         {tableClassName.includes("wilki")
-          ? "WILKI I OWCA"
+          ? t("WILKI I OWCA")
           : tableClassName.includes("kropki")
             ? "KROPKI"
             : tableClassName.includes("chinczyk")
-              ? "CHIŃCZYK"
+              ? t("CHIŃCZYK")
             : tableClassName.includes("pan")
           ? "PAN"
           : tableClassName.includes("kierki")
@@ -140,10 +141,10 @@ export function TableLayout({
               : tableClassName.includes("connect")
                 ? "CONNECT"
                 : tableClassName.includes("kolko")
-                  ? "KÓŁKO"
+                  ? t("KÓŁKO")
                   : tableClassName.includes("warcaby")
                     ? "WARCABY"
-                    : "TYSIĄC"}
+                    : t("TYSIĄC")}
       </div>
     </motion.div>
   );

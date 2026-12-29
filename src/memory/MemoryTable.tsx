@@ -23,6 +23,8 @@ import {
   type MemoryGameState,
 } from "./memory";
 import { loadMemoryGame, saveMemoryGame } from "./storage";
+import { t, tr } from "../i18n";
+
 
 const speedDelay = { slow: 1500, normal: 900, fast: 350 };
 
@@ -45,16 +47,14 @@ export interface MemorySnapshot {
   events: MemorySnapshotEvent[];
 }
 
-function pairsNoun(count: number): string {
-  if (count === 1) return "para";
+function pairsText(count: number): string {
+  if (count === 1) return t("1 para");
   const lastTwo = count % 100;
   const last = count % 10;
-  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return "pary";
-  return "par";
-}
-
-function pairsText(count: number): string {
-  return `${count} ${pairsNoun(count)}`;
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) {
+    return t("{count} pary", { count });
+  }
+  return t("{count} par", { count });
 }
 
 export default function MemoryTable({
@@ -233,7 +233,7 @@ export default function MemoryTable({
           : null,
       avatar: getAvatarForPlayer(state.playerNames[seat]),
       extra: (
-        <span className="memory-pairs-pill">Pary: {state.pairs[seat]}</span>
+        <span className="memory-pairs-pill">{t("Pary:")} {state.pairs[seat]}</span>
       ),
       variant: "standard" as const,
       disconnected: remote && link ? !link.connected : false,
@@ -244,22 +244,22 @@ export default function MemoryTable({
 
   const statusLine = (
     <span className="memory-hud-status">
-      Pary: {matchedPairs} / {MEMORY_PAIR_COUNT}
+       {t("Pary:")} {matchedPairs} / {MEMORY_PAIR_COUNT}
       {solo
-        ? ` · Próby: ${state.attempts[0] ?? 0}`
-        : ` · Tura: ${state.playerNames[state.turn]}`}
+        ? t(" · Próby: {attempts}", { attempts: state.attempts[0] ?? 0 })
+        : t(" · Tura: {name}", { name: state.playerNames[state.turn] })}
     </span>
   );
 
   const humanStatus = gameOver
-    ? "Koniec gry"
+    ? t("Koniec gry")
     : state.phase === "resolve"
-      ? "Zakrywanie kart…"
+      ? t("Zakrywanie kart…")
       : localTurn
-        ? "Twój ruch"
+        ? t("Twój ruch")
         : hotSeat
-          ? `Ruch: ${state.playerNames[state.turn]}`
-          : `${state.playerNames[state.turn]} myśli…`;
+          ? t("Ruch: {name}", { name: state.playerNames[state.turn] })
+          : t("{name} myśli…", { name: state.playerNames[state.turn] });
 
   // Puchary 1–3 w modalu końca gry: pary malejąco, competition ranking.
   const finalRanks = gameOver
@@ -268,27 +268,32 @@ export default function MemoryTable({
   const soloAttempts = state.attempts[0] ?? 0;
   const resultTitle = gameOver
     ? solo
-      ? "Koniec gry"
+      ? t("Koniec gry")
       : state.winner !== null
-        ? `${state.playerNames[state.winner]} wygrywa Memory!`
-        : "Remis!"
+        ? t("{name} wygrywa Memory!", { name: state.playerNames[state.winner] })
+        : t("Remis!")
     : "";
   const resultSubtitle = gameOver
     ? solo
-      ? `Wszystkie ${MEMORY_PAIR_COUNT} par znalezione. Próby: ${soloAttempts}.`
+      ? t("Wszystkie {count} par znalezione. Próby: {attempts}.", {
+          count: MEMORY_PAIR_COUNT,
+          attempts: soloAttempts,
+        })
       : state.winner !== null
-        ? `Najwięcej par przy stole: ${state.pairs[state.winner]}.`
-        : "Równa liczba par."
+        ? t("Najwięcej par przy stole: {pairs}.", {
+            pairs: state.pairs[state.winner],
+          })
+        : t("Równa liczba par.")
     : "";
 
   return (
     <div className="game-layout">
-      <section className="play-column" aria-label="Stół do gry w Memory">
+      <section className="play-column" aria-label={t("Stół do gry w Memory")}>
         <div className="section-heading">
           <h2>
-            Twój stolik<span className="table-mode">Memory</span>
+             {t("Twój stolik")}<span className="table-mode">{t("Memory")}</span>
           </h2>
-          <span className="round-number">Gra 01</span>
+          <span className="round-number">{t("Gra 01")}</span>
         </div>
 
         <TableLayout
@@ -296,13 +301,13 @@ export default function MemoryTable({
           humanSeat={humanSeat}
           opponents={opponents}
           status={statusLine}
-          bottomLeftLabel="TWOJE PARY"
+          bottomLeftLabel={t("TWOJE PARY")}
           tableClassName={`memory-table memory-count-${state.playerCount}${solo ? " is-solo" : ""}${hotSeat ? " memory-hotseat" : ""}`}
           center={
             <div
               className="memory-grid"
               role="grid"
-              aria-label="Pole Memory — 24 karty"
+              aria-label={t("Pole Memory — 24 karty")}
             >
               {state.cards.map((card, index) => {
                 const picked = state.currentPicks.includes(index);
@@ -340,7 +345,9 @@ export default function MemoryTable({
                     data-index={index}
                     onClick={() => flip(index)}
                     disabled={!myTurn}
-                    aria-label={`Karta ${index + 1}, zakryta`}
+                    aria-label={t("Karta {number}, zakryta", {
+                      number: index + 1,
+                    })}
                   >
                     <span className="memory-card-inner">
                       <CardBack className="memory-card-back" />
@@ -362,11 +369,11 @@ export default function MemoryTable({
               <span className="human-seat-divider" />
               <span className="memory-seat-counters">
                 <span className="memory-count-pill">
-                  Pary: {state.pairs[humanSeat]} / {MEMORY_PAIR_COUNT}
+                   {t("Pary:")} {state.pairs[humanSeat]} / {MEMORY_PAIR_COUNT}
                 </span>
                 {solo && (
                   <span className="memory-count-pill">
-                    Próby: {soloAttempts}
+                     {t("Próby:")} {soloAttempts}
                   </span>
                 )}
               </span>
@@ -381,25 +388,25 @@ export default function MemoryTable({
             <Check size={13} />
             {link
               ? link.connected
-                ? "Gra przez Wi-Fi — partia nie zapisuje się lokalnie"
-                : "Łączenie przez Wi-Fi…"
+                ? t("Gra przez Wi-Fi — partia nie zapisuje się lokalnie")
+                : t("Łączenie przez Wi-Fi…")
               : saved
-                ? "Twoja partia zapisuje się automatycznie"
-                : "Zapis niedostępny w tej przeglądarce"}
+                ? t("Twoja partia zapisuje się automatycznie")
+                : t("Zapis niedostępny w tej przeglądarce")}
           </span>
-          <span>Memory: para to ta sama ranga i kolor.</span>
+          <span>{t("Memory: para to ta sama ranga i kolor.")}</span>
         </footer>
       </section>
 
-      <aside className="game-aside" aria-label="Pary i przebieg partii">
+      <aside className="game-aside" aria-label={t("Pary i przebieg partii")}>
         <section className="score-section">
           <div className="aside-heading">
-            <h2>Przy stoliku</h2>
+            <h2>{t("Przy stoliku")}</h2>
             <UsersRound size={16} />
           </div>
           <div className="score-caption">
-            <span>GRACZ</span>
-            <span>PARY</span>
+            <span>{t("GRACZ")}</span>
+            <span>{t("PARY")}</span>
           </div>
           <div className="score-list">
             {state.playerNames.map((name, player) => (
@@ -413,10 +420,10 @@ export default function MemoryTable({
                 <div className="score-name">
                   <strong>
                     {name}
-                    {!hotSeat && player === humanSeat && <span> to Ty</span>}
+                    {!hotSeat && player === humanSeat && <span>  {t("to Ty")}</span>}
                   </strong>
                   <span className="memory-round-points">
-                    Próby: {state.attempts[player] ?? 0}
+                     {t("Próby:")} {state.attempts[player] ?? 0}
                   </span>
                 </div>
                 <strong className="score-value">{state.pairs[player]}</strong>
@@ -426,14 +433,13 @@ export default function MemoryTable({
           <div className="score-goal">
             <FlagIcon />
             <span>
-              Wszystkie <strong>{MEMORY_PAIR_COUNT} par</strong> kończą grę.
-            </span>
+               {t("Wszystkie")} <strong>{MEMORY_PAIR_COUNT}  {t("par")}</strong>  {t("kończą grę.")} </span>
           </div>
         </section>
 
         <section className="activity-section activity-open">
           <div className="aside-heading">
-            <h2>Przebieg partii</h2>
+            <h2>{t("Przebieg partii")}</h2>
           </div>
           <div className="activity-list" aria-live="polite">
             {recentEvents.map((event, index) => (
@@ -442,20 +448,17 @@ export default function MemoryTable({
                 key={event.id}
               >
                 <span className="activity-bullet" />
-                <p>{event.text}</p>
+                <p>{tr(event.text)}</p>
               </div>
             ))}
           </div>
         </section>
 
         <section className="table-tip memory-tip">
-          <span className="eyebrow">JAK GRAĆ</span>
-          <h3>Znajdź parę i odkrywaj dalej.</h3>
+          <span className="eyebrow">{t("JAK GRAĆ")}</span>
+          <h3>{t("Znajdź parę i odkrywaj dalej.")}</h3>
           <p>
-            Para to ta sama ranga i ten sam kolor: czerwone kiery i karo albo
-            czarne piki i trefle. Po trafionej parze odkrywasz kolejne karty.
-            Po chybieniu karty się zakrywają, a tura przechodzi dalej.
-          </p>
+             {t("Para to ta sama ranga i ten sam kolor: czerwone kiery i karo albo czarne piki i trefle. Po trafionej parze odkrywasz kolejne karty. Po chybieniu karty się zakrywają, a tura przechodzi dalej.")} </p>
         </section>
       </aside>
 
@@ -496,7 +499,7 @@ export default function MemoryTable({
                   <span className="memory-result-points">
                     <strong>{pairsText(state.pairs[player])}</strong>
                     {solo && (
-                      <small>Próby: {state.attempts[player] ?? 0}</small>
+                      <small>{t("Próby:")} {state.attempts[player] ?? 0}</small>
                     )}
                   </span>
                 </div>
@@ -509,7 +512,7 @@ export default function MemoryTable({
               className="button button-green modal-primary"
               onClick={onNewGame}
             >
-              Nowa gra <RotateCcw size={15} />
+               {t("Nowa gra")} <RotateCcw size={15} />
             </button>
             {onMenu && (
               <button
@@ -517,7 +520,7 @@ export default function MemoryTable({
                 className="button button-outline modal-primary"
                 onClick={onMenu}
               >
-                Menu <ArrowRight size={15} />
+                 {t("Menu")} <ArrowRight size={15} />
               </button>
             )}
           </div>

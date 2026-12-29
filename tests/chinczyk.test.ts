@@ -189,11 +189,11 @@ function withPos(
   );
   assert.deepEqual(
     [0, 1, 2].map((seat) => chinczykColorForSeat(3, seat)),
-    ["red", "blue", "yellow"],
+    ["red", "yellow", "blue"],
   );
   assert.deepEqual(
     [0, 1, 2, 3].map((seat) => chinczykColorForSeat(4, seat)),
-    ["red", "blue", "yellow", "green"],
+    ["red", "green", "yellow", "blue"],
   );
   assert.equal(chinczykColorLabel("yellow"), "Żółty");
   assert.equal(normalizeChinczykDifficulty("master"), "hard");

@@ -47,6 +47,8 @@ import {
   type ChinczykGameState,
 } from "./chinczyk";
 import { loadChinczykGame, saveChinczykGame } from "./storage";
+import { t, tr } from "../i18n";
+
 
 function prefersReducedMotion(): boolean {
   return (
@@ -82,7 +84,7 @@ function ColorChip({ color }: { color: ChinczykColor }) {
         className={`warcaby-mini-piece chinczyk-mini-dot is-${color}`}
         aria-hidden="true"
       />
-      {chinczykColorLabel(color)}
+      {tr(chinczykColorLabel(color))}
     </span>
   );
 }
@@ -423,49 +425,57 @@ export default function ChinczykTable({
 
   let statusText: string;
   if (notice) {
-    statusText = notice;
+    statusText = notice ? tr(notice) : notice;
   } else if (gameOver) {
     statusText = draw
-      ? "Koniec partii — remis"
-      : `Koniec partii — wygrywa ${state.seats[state.winner ?? 0].name}`;
+      ? t("Koniec partii — remis")
+      : t("Koniec partii — wygrywa {name}", {
+          name: state.seats[state.winner ?? 0].name,
+        });
   } else if (link && !online) {
-    statusText = "Łączenie przez Wi-Fi…";
+    statusText = t("Łączenie przez Wi-Fi…");
   } else if (state.phase === "playing" && state.dice === null) {
     const who = state.seats[seatToMove];
     if (state.awaitingExtraRoll) {
-      statusText = `${who.name}: rzucasz jeszcze raz za 6`;
+      statusText = t("{name}: rzucasz jeszcze raz za 6", { name: who.name });
     } else if (isLocalTurn) {
       statusText = hotSeat
-        ? `Tura: ${who.name} — rzuć kostką`
-        : "Twój ruch — rzuć kostką";
+        ? t("Tura: {name} — rzuć kostką", { name: who.name })
+        : t("Twój ruch — rzuć kostką");
     } else {
-      statusText = `Tura: ${who.name}${isAiSeat ? " (AI myśli…)" : ""}`;
+      statusText = t("Tura: {name}{ai}", {
+        name: who.name,
+        ai: isAiSeat ? t(" (AI myśli…)") : "",
+      });
     }
   } else {
     const who = state.seats[seatToMove];
     if (legalMoves.length === 0 && interactive) {
-      statusText = "Brak ruchu — tura przechodzi dalej";
+      statusText = t("Brak ruchu — tura przechodzi dalej");
     } else if (isLocalTurn) {
       statusText =
         state.dice === 6
-          ? "Wyrzucono 6 — wybierz pionek i rzucasz jeszcze raz"
-          : `Wyrzucono ${state.dice} — wybierz pionek`;
+          ? t("Wyrzucono 6 — wybierz pionek i rzucasz jeszcze raz")
+          : t("Wyrzucono {dice} — wybierz pionek", { dice: state.dice ?? 0 });
     } else {
-      statusText = `Ruch: ${who.name}${isAiSeat ? " (AI myśli…)" : ""}`;
+      statusText = t("Ruch: {name}{ai}", {
+        name: who.name,
+        ai: isAiSeat ? t(" (AI myśli…)") : "",
+      });
     }
   }
 
   const humanStatus = gameOver
-    ? "Koniec gry"
+    ? t("Koniec gry")
     : isLocalTurn
       ? state.dice === null
         ? hotSeat
-          ? `Ruch: ${state.seats[seatToMove].name}`
-          : "Twój ruch"
-        : "Twój ruch — wybierz pionek"
+          ? t("Ruch: {name}", { name: state.seats[seatToMove].name })
+          : t("Twój ruch")
+        : t("Twój ruch — wybierz pionek")
       : hotSeat
-        ? `Ruch: ${state.seats[seatToMove].name}`
-        : "Ruch przeciwnika";
+        ? t("Ruch: {name}", { name: state.seats[seatToMove].name })
+        : t("Ruch przeciwnika");
 
   const resignerSeat = link ? humanSeat : hotSeat ? seatToMove : 0;
   const showResignButton = state.phase === "playing" && online && isLocalTurn;
@@ -484,28 +494,36 @@ export default function ChinczykTable({
       return a.seat - b.seat;
     });
 
-  let resultTitle = "Remis";
+  let resultTitle = t("Remis");
   let resultSubtitle = "";
   if (gameOver) {
     if (winnerSeat !== null) {
       const winner = state.seats[winnerSeat];
       const reason = chinczykWinReasonText(state.winReason);
-      if (hotSeat || link) resultTitle = `Wygrywa ${winner.name}`;
-      else resultTitle = winnerSeat === humanSeat ? "Wygrana" : "Przegrana";
+      if (hotSeat || link)
+        resultTitle = t("Wygrywa {name}", { name: winner.name });
+      else resultTitle = winnerSeat === humanSeat ? t("Wygrana") : t("Przegrana");
       if (
         state.winReason === "resigned" ||
         state.winReason === "abandoned"
       ) {
-        resultSubtitle = `${winner.name} (${chinczykColorLabel(
-          winner.color,
-        )}) zostaje jedynym graczem — ${reason}.`;
+        resultSubtitle = t(
+          "{name} ({color}) zostaje jedynym graczem — {reason}.",
+          {
+            name: winner.name,
+            color: tr(chinczykColorLabel(winner.color)),
+            reason: tr(reason),
+          },
+        );
       } else {
-        resultSubtitle = `${winner.name} (${chinczykColorLabel(
-          winner.color,
-        )}) — ${reason}.`;
+        resultSubtitle = t("{name} ({color}) — {reason}.", {
+          name: winner.name,
+          color: tr(chinczykColorLabel(winner.color)),
+          reason: tr(reason),
+        });
       }
     } else {
-      resultSubtitle = `${chinczykWinReasonText(state.winReason)}.`;
+      resultSubtitle = `${tr(chinczykWinReasonText(state.winReason))}.`;
     }
   }
 
@@ -543,9 +561,11 @@ export default function ChinczykTable({
       const isLegal = legalKeys.has(keyId);
       const isInteractive = interactive && entry.seat === seatToMove;
       const isLast = lastMoveKey === keyId;
-      const label = `Pionek ${pawn.index + 1}, ${chinczykPosLabel(pawn.pos)}${
-        isLegal ? ", możliwy ruch" : ""
-      }`;
+      const label = t("Pionek {number}, {position}{legal}", {
+        number: pawn.index + 1,
+        position: tr(chinczykPosLabel(pawn.pos)),
+        legal: isLegal ? t(", możliwy ruch") : "",
+      });
       pawnNodes.push(
         <g
           key={keyId}
@@ -597,11 +617,11 @@ export default function ChinczykTable({
   const statusLine = (
     <span className="warcaby-hud-status chinczyk-hud" aria-hidden="true">
       <span className="chinczyk-hud-item">
-        Tura: <strong>{state.seats[seatToMove]?.name ?? "—"}</strong>
+         {t("Tura:")} <strong>{state.seats[seatToMove]?.name ?? "—"}</strong>
       </span>
       <span className="chinczyk-hud-sep">·</span>
       <span className="chinczyk-hud-item">
-        Kostka: <strong>{state.dice ?? "—"}</strong>
+         {t("Kostka:")} <strong>{state.dice ?? "—"}</strong>
       </span>
     </span>
   );
@@ -640,11 +660,11 @@ export default function ChinczykTable({
 
   return (
     <div className="game-layout warcaby-layout chinczyk-layout">
-      <section className="play-column" aria-label="Stół do gry w Chińczyka">
+      <section className="play-column" aria-label={t("Stół do gry w Chińczyka")}>
         <div className="section-heading warcaby-heading">
-          <h2 className="sr-only">Twój stolik — Chińczyk</h2>
+          <h2 className="sr-only">{t("Twój stolik — Chińczyk")}</h2>
           <span className="round-number">
-            Partia {String(state.gameNumber).padStart(2, "0")}
+             {t("Partia")} {String(state.gameNumber).padStart(2, "0")}
           </span>
         </div>
 
@@ -653,7 +673,7 @@ export default function ChinczykTable({
           humanSeat={humanSeat}
           opponents={opponents}
           status={statusLine}
-          bottomLeftLabel="TOR 52 POLA"
+          bottomLeftLabel={t("TOR 52 POLA")}
           tableClassName="warcaby-table chinczyk-table"
           center={
             <div className="warcaby-center chinczyk-center">
@@ -663,7 +683,9 @@ export default function ChinczykTable({
                     nudge ? " is-nudge" : ""
                   }`}
                   role="group"
-                  aria-label={`Plansza Chińczyka: ${playerCount} graczy, 52 pola toru, 4 miejsca domu`}
+                  aria-label={t("Plansza Chińczyka: {players} graczy, 52 pola toru, 4 miejsca domu", {
+                    players: playerCount,
+                  })}
                 >
                   <svg
                     className="chinczyk-svg"
@@ -882,14 +904,15 @@ export default function ChinczykTable({
                     disabled={!canRoll}
                     aria-label={
                       canRoll
-                        ? "Rzuć kostką"
-                        : `Kostka${
-                            state.dice !== null
-                              ? ` — wyrzucono ${state.dice}`
-                              : ""
-                          }`
+                        ? t("Rzuć kostką")
+                        : t("Kostka{roll}", {
+                            roll:
+                              state.dice !== null
+                                ? t(" — wyrzucono {dice}", { dice: state.dice })
+                                : "",
+                          })
                     }
-                    title={canRoll ? "Rzuć kostką" : undefined}
+                    title={canRoll ? t("Rzuć kostką") : undefined}
                   >
                     <svg
                       className="chinczyk-dice-svg"
@@ -937,9 +960,9 @@ export default function ChinczykTable({
                     <span className="chinczyk-dice-hint">
                       {state.dice === null
                         ? canRoll
-                          ? "Rzuć kostką"
-                          : "Czekaj na rzut"
-                        : `Wyrzucono ${state.dice}`}
+                          ? t("Rzuć kostką")
+                          : t("Czekaj na rzut")
+                        : t("Wyrzucono {dice}", { dice: state.dice })}
                     </span>
                   </button>
                 </div>
@@ -963,11 +986,12 @@ export default function ChinczykTable({
                     type="button"
                     className="warcaby-resign-button"
                     onClick={() => setResignArmed(true)}
-                    aria-label={`Poddaj partię — ${state.seats[resignerSeat].name}`}
+                    aria-label={t("Poddaj partię — {name}", {
+                      name: state.seats[resignerSeat].name,
+                    })}
                   >
                     <Flag size={12} aria-hidden="true" />
-                    Poddaj się
-                  </button>
+                     {t("Poddaj się")} </button>
                 )}
               </div>
             </div>
@@ -999,25 +1023,25 @@ export default function ChinczykTable({
             <Check size={13} />
             {link
               ? link.connected
-                ? "Gra przez Wi-Fi — partia nie zapisuje się lokalnie"
-                : "Łączenie przez Wi-Fi…"
+                ? t("Gra przez Wi-Fi — partia nie zapisuje się lokalnie")
+                : t("Łączenie przez Wi-Fi…")
               : saved
-                ? "Twoja partia zapisuje się automatycznie"
-                : "Zapis niedostępny w tej przeglądarce"}
+                ? t("Twoja partia zapisuje się automatycznie")
+                : t("Zapis niedostępny w tej przeglądarce")}
           </span>
-          <span>Chińczyk: 52 pola, 4 pionki, pierwszy w domu wygrywa.</span>
+          <span>{t("Chińczyk: 52 pola, 4 pionki, pierwszy w domu wygrywa.")}</span>
         </footer>
       </section>
 
-      <aside className="game-aside" aria-label="Przebieg partii Chińczyka">
+      <aside className="game-aside" aria-label={t("Przebieg partii Chińczyka")}>
         <section className="score-section">
           <div className="aside-heading">
-            <h2>Przy stoliku</h2>
+            <h2>{t("Przy stoliku")}</h2>
             <UsersRound size={16} />
           </div>
           <div className="score-caption">
-            <span>GRACZ</span>
-            <span>DOM</span>
+            <span>{t("GRACZ")}</span>
+            <span>{t("DOM")}</span>
           </div>
           <div className="score-list">
             {state.seats.map((entry) => {
@@ -1037,14 +1061,14 @@ export default function ChinczykTable({
                   <div className="score-name">
                     <strong>
                       {entry.name}
-                      {!hotSeat && entry.seat === humanSeat && <span> to Ty</span>}
+                      {!hotSeat && entry.seat === humanSeat && <span>  {t("to Ty")}</span>}
                     </strong>
                     <span className="warcaby-aside-meta">
                       <ColorChip color={entry.color} />
                       {!entry.active
-                        ? " · poddany"
+                        ? t(" · poddany")
                         : entry.place !== null
-                          ? ` · ${entry.place}. miejsce`
+                          ? t(" · {place}. miejsce", { place: entry.place })
                           : ""}
                     </span>
                   </div>
@@ -1055,17 +1079,16 @@ export default function ChinczykTable({
           </div>
           <div className="score-goal">
             <span>
-              Plansza <strong>15×15</strong>, tor <strong>52 pola</strong>.
-              Wygrywa pierwszy gracz z{" "}
-              <strong>4 pionkami w domu</strong>
-              {state.endMode === "full" ? " (gra trwa do ukończenia wszystkich)." : "."}
+               {t("Plansza")} <strong>15×15</strong>{t(", tor")} <strong>{t("52 pola")}</strong>{t(". Wygrywa pierwszy gracz z")}{" "}
+              <strong>{t("4 pionkami w domu")}</strong>
+              {state.endMode === "full" ? t(" (gra trwa do ukończenia wszystkich).") : "."}
             </span>
           </div>
         </section>
 
         <section className="activity-section activity-open">
           <div className="aside-heading">
-            <h2>Przebieg partii</h2>
+            <h2>{t("Przebieg partii")}</h2>
           </div>
           <div className="activity-list" aria-live="polite">
             {recentEvents.map((event, index) => (
@@ -1080,30 +1103,30 @@ export default function ChinczykTable({
                 key={event.id}
               >
                 <span className="activity-bullet" />
-                <p>{event.text}</p>
+                <p>{tr(event.text)}</p>
               </div>
             ))}
           </div>
         </section>
 
         <section className="table-tip warcaby-tip chinczyk-tip">
-          <span className="eyebrow">JAK GRAĆ</span>
-          <h3>Rzuć szóstkę i wprowadź wszystkie pionki do domu.</h3>
+          <span className="eyebrow">{t("JAK GRAĆ")}</span>
+          <h3>{t("Rzuć szóstkę i wprowadź wszystkie pionki do domu.")}</h3>
           <p>
-            Pionek wychodzi z bazy tylko po 6. Na jednym polu może stać
-            tylko jeden pionek — lądując na pionku przeciwnika, bijesz go do
-            bazy (także na polu startowym). Po pełnym okrążeniu pionek
-            wchodzi do domu tylko dokładnym rzutem na wolne miejsce.
-          </p>
+             {t("Pionek wychodzi z bazy tylko po 6. Na jednym polu może stać tylko jeden pionek — lądując na pionku przeciwnika, bijesz go do bazy (także na polu startowym). Po pełnym okrążeniu pionek wchodzi do domu tylko dokładnym rzutem na wolne miejsce.")} </p>
         </section>
       </aside>
 
       {resignArmed && state.phase === "playing" && (
         <Modal
-          title="Poddaj partię?"
-          subtitle={`${state.seats[resignerSeat].name} (${chinczykColorLabel(
-            state.seats[resignerSeat].color,
-          )}) traci pionki — gra toczy się dalej między pozostałymi.`}
+          title={t("Poddaj partię?")}
+          subtitle={t(
+            "{name} ({color}) traci pionki — gra toczy się dalej między pozostałymi.",
+            {
+              name: state.seats[resignerSeat].name,
+              color: tr(chinczykColorLabel(state.seats[resignerSeat].color)),
+            },
+          )}
           onClose={() => setResignArmed(false)}
         >
           <div className="kolko-modal-actions warcaby-modal-actions">
@@ -1115,15 +1138,13 @@ export default function ChinczykTable({
                 dispatchAction({ type: "RESIGN", seat: resignerSeat });
               }}
             >
-              Poddaję partię
-            </button>
+               {t("Poddaję partię")} </button>
             <button
               type="button"
               className="button button-outline modal-primary"
               onClick={() => setResignArmed(false)}
             >
-              Wracam do gry
-            </button>
+               {t("Wracam do gry")} </button>
           </div>
         </Modal>
       )}
@@ -1159,8 +1180,8 @@ export default function ChinczykTable({
             ))}
             <p className="kolko-result-note">
               {state.endMode === "full"
-                ? "„Nowa gra” zaczyna kolejny wyścig tymi samymi graczami i kolorami."
-                : "„Nowa gra” zaczyna nowy wyścig tymi samymi graczami i kolorami."}
+                ? t("„Nowa gra” zaczyna kolejny wyścig tymi samymi graczami i kolorami.")
+                : t("„Nowa gra” zaczyna nowy wyścig tymi samymi graczami i kolorami.")}
             </p>
           </div>
           <div className="kolko-modal-actions warcaby-modal-actions">
@@ -1170,14 +1191,14 @@ export default function ChinczykTable({
               className="button button-green modal-primary"
               onClick={onNewGame}
             >
-              Nowa gra <RotateCcw size={15} />
+               {t("Nowa gra")} <RotateCcw size={15} />
             </button>
             <button
               type="button"
               className="button button-outline modal-primary"
               onClick={onMenu ?? onNewGame}
             >
-              Menu <Settings2 size={15} />
+               {t("Menu")} <Settings2 size={15} />
             </button>
           </div>
         </Modal>

@@ -42,6 +42,8 @@ import {
 import { loadKierkiGame, saveKierkiGame } from "./storage";
 import { TrophyIcon } from "../components/TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
+import { t, tr } from "../i18n";
+
 
 const speedDelay = { slow: 1500, normal: 900, fast: 350 };
 
@@ -67,8 +69,7 @@ export interface KierkiSnapshot {
 function KierkiScorePill({ score, shot }: { score: number; shot?: boolean }) {
   return (
     <span className={`kierki-score ${shot ? "is-shot" : ""}`}>
-      {score} pkt
-    </span>
+      {score}  {t("pkt")} </span>
   );
 }
 
@@ -316,38 +317,58 @@ export default function KierkiTable({
   const resultTitle =
     state.phase === "gameOver"
       ? state.winner !== null
-        ? `${state.playerNames[state.winner]} wygrywa partię.`
-        : `Remis: ${state.tied.map((player) => state.playerNames[player]).join(", ")}.`
+        ? t("{name} wygrywa partię.", { name: state.playerNames[state.winner] })
+        : t("Remis: {names}.", {
+            names: state.tied
+              .map((player) => state.playerNames[player])
+              .join(", "),
+          })
       : result?.shot !== null && result?.shot !== undefined
-        ? `${state.playerNames[result.shot]} bierze wszystko — 0 pkt!`
-        : `Rozdanie ${state.round} rozstrzygnięte.`;
+        ? t("{name} bierze wszystko — 0 pkt!", {
+            name: state.playerNames[result.shot],
+          })
+        : t("Rozdanie {round} rozstrzygnięte.", { round: state.round });
   const resultSubtitle =
     state.phase === "gameOver"
-      ? `Ktoś przekroczył ${KIERKI_LIMIT} pkt. Wygrywa gracz z najmniejszą liczbą punktów.`
+      ? t("Ktoś przekroczył {limit} pkt. Wygrywa gracz z najmniejszą liczbą punktów.", {
+        limit: KIERKI_LIMIT,
+      })
       : result?.shot !== null && result?.shot !== undefined
-        ? `Premia: zdobywca wszystkich kart punktowanych dostaje 0 pkt, pozostali po ${KIERKI_TOTAL_POINTS} pkt.`
-        : `Punkty za rozdanie ${state.round} dopisane do sumy.`;
+        ? t("Premia: zdobywca wszystkich kart punktowanych dostaje 0 pkt, pozostali po {points} pkt.", {
+        points: KIERKI_TOTAL_POINTS,
+      })
+        : t("Punkty za rozdanie {round} dopisane do sumy.", {
+            round: state.round,
+          });
 
   const actionTitle = roundOver
-    ? "Rozdanie rozstrzygnięte"
+    ? t("Rozdanie rozstrzygnięte")
     : state.phase === "passing"
       ? canPass
-        ? "Wybierz 3 karty do przekazania"
+        ? t("Wybierz 3 karty do przekazania")
         : humanPassed
-          ? "Twoje karty są w drodze"
-          : "Przekazywanie kart"
+          ? t("Twoje karty są w drodze")
+          : t("Przekazywanie kart")
       : myTurn
-        ? "Twój ruch"
-        : "Przeciwnicy grają";
+        ? t("Twój ruch")
+        : t("Przeciwnicy grają");
   const actionDescription = roundOver
-    ? "Zobacz punktację i ruszaj do kolejnego rozdania."
+    ? t("Zobacz punktację i ruszaj do kolejnego rozdania.")
     : state.phase === "passing"
-      ? `Kierunek: ${kierkiPassDirectionLabel(state.passDirection)}.${passTargetName ? ` Twoje karty trafią do: ${passTargetName}.` : ""} Wybierz ${KIERKI_PASS_COUNT} karty — trafią do rąk dopiero, gdy wszyscy wybiorą (${passedCount}/4).`
+      ? t("Kierunek: {direction}.{target} Wybierz {count} karty — trafią do rąk dopiero, gdy wszyscy wybiorą ({passed}/{players}).", {
+          direction: tr(kierkiPassDirectionLabel(state.passDirection)),
+          target: passTargetName
+            ? t(" Twoje karty trafią do: {name}.", { name: passTargetName })
+            : "",
+          count: KIERKI_PASS_COUNT,
+          passed: passedCount,
+          players: state.playerCount,
+        })
       : myTurn
         ? state.tricksPlayed === 0 && state.trick.length === 0
-          ? "Masz 2♣ — zaczynasz pierwszą lewę."
-          : "Kliknij kartę, aby ją wybrać, i kliknij ponownie, aby ją położyć. Dołóż do koloru, jeśli masz; unikaj kierów i damy pik."
-        : "Poczekaj, aż kolej wróci do Ciebie.";
+          ? t("Masz 2♣ — zaczynasz pierwszą lewę.")
+          : t("Kliknij kartę, aby ją wybrać, i kliknij ponownie, aby ją położyć. Dołóż do koloru, jeśli masz; unikaj kierów i damy pik.")
+        : t("Poczekaj, aż kolej wróci do Ciebie.");
 
   const arrowByPosition: Array<"down" | "right" | "left"> =
     opponentDisplaySeats.length === 3 ? ["down", "right", "left"] : ["down", "down"];
@@ -379,13 +400,13 @@ export default function KierkiTable({
 
   return (
     <div className="game-layout">
-      <section className="play-column" aria-label="Stół do gry w Kierki">
+      <section className="play-column" aria-label={t("Stół do gry w Kierki")}>
         <div className="section-heading">
           <h2>
-            Twój stolik<span className="table-mode">Kierki</span>
+             {t("Twój stolik")}<span className="table-mode">{t("Kierki")}</span>
           </h2>
           <span className="round-number">
-            Rozdanie {String(state.round).padStart(2, "0")}
+             {t("Rozdanie")} {String(state.round).padStart(2, "0")}
           </span>
         </div>
 
@@ -396,17 +417,23 @@ export default function KierkiTable({
           status={
             <span className="kierki-hud-status">
               <Heart size={12} />
-              {state.heartsBroken ? "Kiery zbite" : "Kiery niezbite"}
+              {state.heartsBroken ? t("Kiery zbite") : t("Kiery niezbite")}
             </span>
           }
           center={
             <div className="kierki-center">
               <span className="table-eyebrow">
                 {state.phase === "passing"
-                  ? "PRZEKAZYWANIE"
+                  ? t("PRZEKAZYWANIE")
                   : roundOver
-                    ? "KONIEC ROZDANIA"
-                    : `LEWA ${Math.min(KIERKI_HAND_SIZE, state.tricksPlayed + 1)} / ${KIERKI_HAND_SIZE}`}
+                    ? t("KONIEC ROZDANIA")
+                    : t("LEWA {current} / {total}", {
+                        current: Math.min(
+                          KIERKI_HAND_SIZE,
+                          state.tricksPlayed + 1,
+                        ),
+                        total: KIERKI_HAND_SIZE,
+                      })}
               </span>
               {state.phase === "passing" ? (
                 <div className="kierki-pass-info">
@@ -417,27 +444,32 @@ export default function KierkiTable({
                     <Send size={20} />
                   </span>
                   <strong>
-                    {kierkiPassDirectionLabel(state.passDirection)}
+                    {tr(kierkiPassDirectionLabel(state.passDirection))}
                   </strong>
                   {passTargetName && (
                     <span className="kierki-pass-recipient">
-                      dla: <em>{passTargetName}</em>
+                       {t("dla:")} <em>{passTargetName}</em>
                     </span>
                   )}
                   <span className="kierki-pass-caption">
                     {canPass
-                      ? `Wybrano ${selected.length} z ${KIERKI_PASS_COUNT} kart`
+                      ? t("Wybrano {selected} z {total} kart", {
+                          selected: selected.length,
+                          total: KIERKI_PASS_COUNT,
+                        })
                       : humanPassed
-                        ? "Czekamy na pozostałych graczy…"
-                        : `Wybiera karty: ${state.playerNames
-                            .filter((_, seat) => !state.passed[seat])
-                            .join(", ")}`}
+                        ? t("Czekamy na pozostałych graczy…")
+                        : t("Wybiera karty: {names}", {
+                            names: state.playerNames
+                              .filter((_, seat) => !state.passed[seat])
+                              .join(", "),
+                          })}
                   </span>
                 </div>
               ) : trickCards.length ? (
                 <div
                   className={`kierki-trick ${showingLast ? "is-last" : ""}`}
-                  aria-label={showingLast ? "Ostatnia lewa" : "Bieżąca lewa"}
+                  aria-label={showingLast ? t("Ostatnia lewa") : t("Bieżąca lewa")}
                 >
                   {trickCards.map((play, index) => (
                     <motion.div
@@ -460,7 +492,7 @@ export default function KierkiTable({
                   <strong>{state.playerNames[state.turn]}</strong>
                   <span className="kierki-pass-caption">
                     {state.tricksPlayed === 0
-                      ? "wychodzi z 2♣"
+                      ? t("wychodzi z 2♣")
                       : "wychodzi do lewy"}
                   </span>
                 </div>
@@ -468,10 +500,15 @@ export default function KierkiTable({
               {state.phase !== "passing" && (
                 <span className="kierki-trick-caption">
                   {showingLast && state.lastTrickWinner !== null
-                    ? `Ostatnia lewa: ${state.playerNames[state.lastTrickWinner]}${trickPoints ? ` (+${trickPoints} pkt)` : " (bez punktów)"}`
+                    ? t("Ostatnia lewa: {name}{points}", {
+        name: state.playerNames[state.lastTrickWinner],
+        points: trickPoints
+          ? t(" (+{points} pkt)", { points: trickPoints })
+          : t(" (bez punktów)"),
+      })
                     : trickCards.length
-                      ? `W lewie: ${trickPoints} pkt`
-                      : "Punktowane: kiery (1 pkt) i D♠ (13 pkt)"}
+                      ? t("W lewie: {points} pkt", { points: trickPoints })
+                      : t("Punktowane: kiery (1 pkt) i D♠ (13 pkt)")}
                 </span>
               )}
             </div>
@@ -480,7 +517,7 @@ export default function KierkiTable({
             <div
               ref={handRef}
               className="human-hand pan-hand kierki-hand hand-large"
-              aria-label="Twoje karty"
+              aria-label={t("Twoje karty")}
             >
               {hand.map((card, index) => {
                 const isSelected = selected.includes(card.id);
@@ -512,13 +549,13 @@ export default function KierkiTable({
               <span className="human-status">
                 {state.phase === "passing"
                   ? humanPassed
-                    ? "Karty wybrane"
-                    : "Wybierz 3 karty"
+                    ? t("Karty wybrane")
+                    : t("Wybierz 3 karty")
                   : state.phase === "playing"
                     ? myTurn
-                      ? "Twój ruch"
-                      : `${state.playerNames[state.turn]} myśli…`
-                    : "Rozdanie zakończone"}
+                      ? t("Twój ruch")
+                      : t("{name} myśli…", { name: state.playerNames[state.turn] })
+                    : t("Rozdanie zakończone")}
               </span>
             </div>
           }
@@ -534,8 +571,7 @@ export default function KierkiTable({
                   disabled={!canPass || selected.length !== KIERKI_PASS_COUNT}
                   onClick={confirmPass}
                 >
-                  Przekaż {KIERKI_PASS_COUNT} karty
-                  <ArrowRight size={15} />
+                   {t("Przekaż")} {KIERKI_PASS_COUNT}  {t("karty")} <ArrowRight size={15} />
                 </button>
               </div>
             ) : null
@@ -571,25 +607,25 @@ export default function KierkiTable({
             <Check size={13} />
             {link
               ? link.connected
-                ? "Gra przez Wi-Fi — partia nie jest zapisywana lokalnie"
-                : "Łączenie przez Wi-Fi…"
+                ? t("Gra przez Wi-Fi — partia nie jest zapisywana lokalnie")
+                : t("Łączenie przez Wi-Fi…")
               : saved
-                ? "Twoja partia zapisuje się automatycznie"
-                : "Zapis niedostępny w tej przeglądarce"}
+                ? t("Twoja partia zapisuje się automatycznie")
+                : t("Zapis niedostępny w tej przeglądarce")}
           </span>
-          <span>Kierki: unikaj kierów i damy pik.</span>
+          <span>{t("Kierki: unikaj kierów i damy pik.")}</span>
         </footer>
       </section>
 
-      <aside className="game-aside" aria-label="Punkty i przebieg partii">
+      <aside className="game-aside" aria-label={t("Punkty i przebieg partii")}>
         <section className="score-section">
           <div className="aside-heading">
-            <h2>Przy stoliku</h2>
+            <h2>{t("Przy stoliku")}</h2>
             <UsersRound size={16} />
           </div>
           <div className="score-caption">
-            <span>GRACZ</span>
-            <span>PUNKTY</span>
+            <span>{t("GRACZ")}</span>
+            <span>{t("PUNKTY")}</span>
           </div>
           <div className="score-list">
             {state.playerNames.map((name, player) => (
@@ -603,14 +639,20 @@ export default function KierkiTable({
                 <div className="score-name">
                   <strong>
                     {name}
-                    {player === humanSeat && <span> to Ty</span>}
+                    {player === humanSeat && <span>  {t("to Ty")}</span>}
                   </strong>
                   <span className="kierki-round-points">
                     {state.phase === "playing" || state.phase === "passing"
-                      ? `+${state.roundPoints[player]} w rozdaniu`
-                      : state.roundPoints[player] > 0 || state.phase === "roundEnd" || state.phase === "gameOver"
-                        ? `+${state.roundPoints[player]} w rozdaniu`
-                        : "0 pkt w rozdaniu"}
+                      ? t("+{points} w rozdaniu", {
+                          points: state.roundPoints[player],
+                        })
+                      : state.roundPoints[player] > 0 ||
+                          state.phase === "roundEnd" ||
+                          state.phase === "gameOver"
+                        ? t("+{points} w rozdaniu", {
+                            points: state.roundPoints[player],
+                          })
+                        : t("0 pkt w rozdaniu")}
                   </span>
                 </div>
                 <strong className="score-value">
@@ -622,15 +664,13 @@ export default function KierkiTable({
           <div className="score-goal">
             <Flag size={13} />
             <span>
-              Koniec gry przy <strong>{KIERKI_LIMIT} pkt</strong>. Wygrywa
-              najmniejsza liczba punktów.
-            </span>
+               {t("Koniec gry przy")} <strong>{KIERKI_LIMIT}  {t("pkt")}</strong>{t(". Wygrywa najmniejsza liczba punktów.")} </span>
           </div>
         </section>
 
         <section className={`activity-section ${"activity-open"}`}>
           <div className="aside-heading">
-            <h2>Przebieg partii</h2>
+            <h2>{t("Przebieg partii")}</h2>
           </div>
           <div className="activity-list" aria-live="polite">
             {recentEvents.map((event, index) => (
@@ -643,21 +683,18 @@ export default function KierkiTable({
                 key={event.id}
               >
                 <span className="activity-bullet" />
-                <p>{event.text}</p>
+                <p>{tr(event.text)}</p>
               </div>
             ))}
           </div>
         </section>
 
         <section className="table-tip pan-tip">
-          <span className="eyebrow">JAK GRAĆ</span>
-          <h3>Unikaj kierów i damy pik.</h3>
+          <span className="eyebrow">{t("JAK GRAĆ")}</span>
+          <h3>{t("Unikaj kierów i damy pik.")}</h3>
           <p>
-            Każdy kier to 1 pkt, a dama pik to 13 pkt. Dokładaj do koloru,
-            jeśli masz. Przekaż 3 karty zgodnie z kierunkiem rozdania. Kto
-            zbierze wszystkie punktowane karty, dostaje 0 pkt, a pozostali po{" "}
-            {KIERKI_TOTAL_POINTS} pkt.
-          </p>
+             {t("Każdy kier to 1 pkt, a dama pik to 13 pkt. Dokładaj do koloru, jeśli masz. Przekaż 3 karty zgodnie z kierunkiem rozdania. Kto zbierze wszystkie punktowane karty, dostaje 0 pkt, a pozostali po")}{" "}
+            {KIERKI_TOTAL_POINTS}  {t("pkt.")} </p>
         </section>
       </aside>
 
@@ -694,18 +731,17 @@ export default function KierkiTable({
                   <span className="trophy-row-name">
                     {name}
                     {state.phase === "gameOver" && state.winner === player
-                      ? " — wygrywa"
+                      ? t(" — wygrywa")
                       : ""}
                   </span>
                 </span>
                 <span className="kierki-result-points">
                   <small>
-                    +{result.points[player]} pkt
-                    {result.shot !== null && result.shot !== player
-                      ? " (premia)"
+                    +{result.points[player]}  {t("pkt")} {result.shot !== null && result.shot !== player
+                      ? t(" (premia)")
                       : ""}
                   </small>
-                  <strong>{state.scores[player]} pkt</strong>
+                  <strong>{state.scores[player]}  {t("pkt")}</strong>
                 </span>
               </div>
             ))}
@@ -714,7 +750,7 @@ export default function KierkiTable({
             className="button button-green modal-primary"
             onClick={state.phase === "gameOver" ? onNewGame : nextRound}
           >
-            {state.phase === "gameOver" ? "Nowa partia" : "Następne rozdanie"}
+            {state.phase === "gameOver" ? t("Nowa partia") : t("Następne rozdanie")}
             <ArrowRight size={16} />
           </button>
         </Modal>

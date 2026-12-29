@@ -1,6 +1,8 @@
 import { WifiOff } from "lucide-react";
 import type { LobbySnapshot } from "../network/lobbySession";
 import { connectedLabel, unreadLabel } from "./lobbyText";
+import { t } from "../i18n";
+
 
 /** Liczba osób połączonych z salonikiem: host + goście z connected === true. */
 export function connectedCount(snapshot: LobbySnapshot | null): number {
@@ -34,7 +36,7 @@ export default function LobbyStatusButton({
   const offline = connected === 0;
   const canClick = !!snapshot || !!alwaysClickable;
   const statusText = offline
-    ? "Status saloniku: nie połączony"
+    ? t("Status saloniku: nie połączony")
     : `Status saloniku, ${connectedLabel(connected)}`;
   const unreadText = unread > 0 ? `, ${unreadLabel(unread)}` : "";
   return (

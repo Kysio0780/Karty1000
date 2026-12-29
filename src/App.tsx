@@ -214,6 +214,8 @@ import {
 } from "./storage";
 import { Avatar, getAvatarForPlayer } from "./utils/avatars";
 import { CardBackStyleContext, getMotyw } from "./themes";
+import { LanguageProvider, t, tr, type MessageKey } from "./i18n";
+
 
 function BidStepper({
   value,
@@ -229,7 +231,7 @@ function BidStepper({
   return (
     <div className="bid-stepper">
       <button
-        aria-label="Zmniejsz stawkę o 10"
+        aria-label={t("Zmniejsz stawkę o 10")}
         disabled={value <= min}
         onClick={() => onChange(value - 10)}
       >
@@ -237,10 +239,10 @@ function BidStepper({
       </button>
       <span aria-live="polite">
         {value}
-        <small>pkt</small>
+        <small>{t("pkt")}</small>
       </span>
       <button
-        aria-label="Zwiększ stawkę o 10"
+        aria-label={t("Zwiększ stawkę o 10")}
         disabled={value + 10 > max}
         onClick={() => onChange(value + 10)}
       >
@@ -317,7 +319,7 @@ export default function App() {
       if (!code) return;
       const normalized = normalizeRoomCode(code);
       if (!isValidRoomCode(normalized)) {
-        setStartNotice("To nie jest kod pokoju.");
+        setStartNotice(t("To nie jest kod pokoju."));
         return;
       }
       setJoinCodePrefill(normalized);
@@ -672,8 +674,8 @@ export default function App() {
             // sesję i wracamy na stronę startową z trwałym komunikatem. Wcześniejszy
             // 5 s zwłoki hosta dawał loopback/AI czas na przejęcie miejsca gościa.
             const toastMessage = isHost
-              ? "Połączenie z graczem utracone. Powrót do menu..."
-              : "Połączenie z gospodarzem utracone. Powrót do menu...";
+              ? t("Połączenie z graczem utracone. Powrót do menu...")
+              : t("Połączenie z gospodarzem utracone. Powrót do menu...");
             const notice = mpDeclineRef.current ?? toastMessage;
             mpDeclineRef.current = null;
             setMpDisconnectToast(toastMessage);
@@ -687,7 +689,7 @@ export default function App() {
             openStartPage();
             setStartNotice(notice);
           } else if (isMultiplayer) {
-            setMpError("Połączenie utracone");
+            setMpError(t("Połączenie utracone"));
           }
         },
         onPlayerAssigned: (playerId: PlayerId, playerNames: string[]) => {
@@ -710,7 +712,7 @@ export default function App() {
           isHost,
           roomCode: mpRoomRef.current,
           localPlayerId: mpPlayerId,
-          playerName: playerName || (isHost ? "Gospodarz" : "Gość"),
+          playerName: playerName || (isHost ? t("Gospodarz") : t("Gość")),
           aiLevels,
           random: Math.random,
           getState: () => gameRef.current,
@@ -725,7 +727,7 @@ export default function App() {
             setMpRoomCode(code);
           },
           onClientName: (name) => {
-            const clientName = sanitizeName(name, "Gość");
+            const clientName = sanitizeName(name, t("Gość"));
             const current = gameRef.current;
             const renamed = {
               ...current,
@@ -747,7 +749,7 @@ export default function App() {
             setDialog("wifiJoinConfirm");
           },
           onError: (message) => {
-            if (message.includes("nie wpuścił")) mpDeclineRef.current = message;
+            if (message.includes(t("nie wpuścił"))) mpDeclineRef.current = message;
             setMpPeerError(message);
             setMpError(message);
             // Komunikat (np. stara wersja gościa) musi być widoczny, nawet gdy
@@ -773,7 +775,7 @@ export default function App() {
         },
         getSpeed: () => settings.speed,
         isHost,
-        playerName: playerName || (isHost ? "Gospodarz" : "Gość"),
+        playerName: playerName || (isHost ? t("Gospodarz") : t("Gość")),
         onSignal: (message) => {
           // Handle signaling messages for manual copy-paste
           if (message.type === "offer" || message.type === "answer") {
@@ -796,8 +798,8 @@ export default function App() {
           } else if (isMultiplayer && gameStarted) {
             // Show toast in game view when disconnected mid-game
             const toastMessage = isHost
-              ? "Połączenie z graczem utracone. Powrót do menu..."
-              : "Połączenie z gospodarzem utracone. Powrót do menu...";
+              ? t("Połączenie z graczem utracone. Powrót do menu...")
+              : t("Połączenie z gospodarzem utracone. Powrót do menu...");
             setMpDisconnectToast(toastMessage);
             if (isHost) {
               // Host: auto-dismiss toast and return to menu after a delay
@@ -810,7 +812,7 @@ export default function App() {
                 setIsMultiplayer(false); // Trigger transport cleanup
                 setIsHost(false);
                 setGameStarted(false); // Clean up game view
-                setMpError("Połączenie utracone");
+                setMpError(t("Połączenie utracone"));
                 clearSavedGame(); // Clean up localStorage
                 openStartPage(); // Wróć do strony startowej
               }, 5000);
@@ -819,13 +821,13 @@ export default function App() {
               setIsMultiplayer(false);
               setIsHost(false);
               setGameStarted(false);
-              setMpError("Połączenie utracone");
+              setMpError(t("Połączenie utracone"));
               clearSavedGame();
               openStartPage(); // Wróć do strony startowej od razu
               // Toast will be dismissed by its 3s auto-dismiss (see mp-disconnect-toast rendering)
             }
           } else if (isMultiplayer) {
-            setMpError("Połączenie utracone");
+            setMpError(t("Połączenie utracone"));
           }
         },
         onPlayerAssigned: (playerId, playerNames) => {
@@ -863,8 +865,8 @@ export default function App() {
         offerCreatedRef.current = true;
         transport._signaling.createOffer().catch((error: unknown) => {
           setMpError(
-            "Nie udało się utworzyć kodu salonika: " +
-              (error instanceof Error ? error.message : "błąd połączenia"),
+            t("Nie udało się utworzyć kodu salonika: ") +
+              (error instanceof Error ? error.message : t("błąd połączenia")),
           );
         });
       }
@@ -893,7 +895,7 @@ export default function App() {
       // (not during intentional cleanup like mode switch or new game)
       if (isMultiplayer) {
         setMpConnected(false);
-        setMpError("Połączenie utracone");
+        setMpError(t("Połączenie utracone"));
       }
       transport.destroy();
       transportRef.current = null;
@@ -909,8 +911,8 @@ export default function App() {
     offerHandledRef.current = true;
     signaling.handleOffer(mpPendingSignal.sdp).catch((error: unknown) => {
       setMpError(
-        "Nie udało się połączyć: " +
-          (error instanceof Error ? error.message : "nieprawidłowy kod"),
+        t("Nie udało się połączyć: ") +
+          (error instanceof Error ? error.message : t("nieprawidłowy kod")),
       );
     });
   }, [mpPendingSignal, isMultiplayer, isHost]);
@@ -949,9 +951,11 @@ export default function App() {
                         : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
-      ? "Bierzesz lewę"
+      ? t("Bierzesz lewę")
       : game.trickWinner !== null
-        ? `${game.playerNames[game.trickWinner]} bierze lewę`
+        ? t("{name} bierze lewę", {
+            name: game.playerNames[game.trickWinner],
+          })
         : "";
 
   useEffect(() => {
@@ -1493,7 +1497,7 @@ export default function App() {
       onLobbyReturn: handleLobbyReturned,
       onHostLeft: () => {
         if (!lobbyLeavingRef.current) {
-          endLobbySession("Połączenie z gospodarzem zakończone. Wracasz do menu.");
+          endLobbySession(t("Połączenie z gospodarzem zakończone. Wracasz do menu."));
         }
       },
       onDeclined: (reason) => {
@@ -1511,7 +1515,7 @@ export default function App() {
   }
 
   function leaveLobby() {
-    endLobbySession("Opuściłeś salonik.");
+    endLobbySession(t("Opuściłeś salonik."));
   }
 
   function openMulti() {
@@ -2225,7 +2229,7 @@ export default function App() {
   /** Rozłączenie w trakcie partii: powrót na stronę startową (jak w Tysiącu). */
   function handlePanDisconnect() {    if (panLeavingRef.current) return;
     const notice =
-      panDeclineRef.current ?? "Połączenie utracone — wracasz do menu.";
+      panDeclineRef.current ?? t("Połączenie utracone — wracasz do menu.");
     panDeclineRef.current = null;
     resetPanLink();
     setGameStarted(false);
@@ -2567,7 +2571,7 @@ export default function App() {
   }
 
   function panHostCreate(name: string) {
-    const hostName = name.trim().slice(0, 24) || "Gospodarz";
+    const hostName = name.trim().slice(0, 24) || t("Gospodarz");
     resetPanLink();
     panSeatLevelsRef.current = null;
     savePlayerName(hostName);
@@ -2578,7 +2582,7 @@ export default function App() {
     setStartPageOpen(false);
     const initial = createPanGame(Math.random, hostName, settings.difficulty);
     // Miejsce 2 gra AI: zostaw wylosowane imię z puli (awatar zgodny z imieniem).
-    initial.playerNames = [hostName, "Gość", initial.playerNames[2]];
+    initial.playerNames = [hostName, t("Gość"), initial.playerNames[2]];
     panStateRef.current = initial;
     setPanState(initial);
     setPanMode({ role: "host", localSeat: 0, connected: false, kind: "peer" });
@@ -2607,7 +2611,7 @@ export default function App() {
       },
       getClientName: () => panClientNameRef.current,
       onClientName: (name) => {
-        const clientName = sanitizeName(name, "Gość");
+        const clientName = sanitizeName(name, t("Gość"));
         panClientNameRef.current = clientName;
         const current = panStateRef.current;
         if (!current) return;
@@ -2632,7 +2636,7 @@ export default function App() {
   }
 
   function panHostCreateManual(name: string) {
-    const hostName = name.trim().slice(0, 24) || "Gospodarz";
+    const hostName = name.trim().slice(0, 24) || t("Gospodarz");
     resetPanLink();
     panSeatLevelsRef.current = null;
     savePlayerName(hostName);
@@ -2642,7 +2646,7 @@ export default function App() {
     setGameStarted(true);
     setStartPageOpen(false);
     const initial = createPanGame(Math.random, hostName, settings.difficulty);
-    initial.playerNames = [hostName, "Gość", initial.playerNames[2]];
+    initial.playerNames = [hostName, t("Gość"), initial.playerNames[2]];
     panStateRef.current = initial;
     setPanState(initial);
     setPanMode({ role: "host", localSeat: 0, connected: false, kind: "manual" });
@@ -2669,7 +2673,7 @@ export default function App() {
           return;
         }
         // Kod odpowiedzi gościa: znamy jego imię przed player-assign.
-        const clientName = sanitizeName(message.playerName, "Gość");
+        const clientName = sanitizeName(message.playerName, t("Gość"));
         if (message.playerName) panClientNameRef.current = clientName;
         const current = panStateRef.current;
         if (current && message.playerName) {
@@ -2697,8 +2701,8 @@ export default function App() {
     const pendingOffer = link.createOffer?.();
     pendingOffer?.catch((error: unknown) => {
       setPanError(
-        "Nie udało się utworzyć kodu: " +
-          (error instanceof Error ? error.message : "błąd połączenia"),
+        t("Nie udało się utworzyć kodu: ") +
+          (error instanceof Error ? error.message : t("błąd połączenia")),
       );
     });
   }
@@ -2706,10 +2710,10 @@ export default function App() {
   function panJoin(rawName: string, rawCode: string) {
     const code = normalizeRoomCode(rawCode);
     if (!isValidRoomCode(code)) {
-      setPanError("Kod pokoju ma 6 znaków (bez 0/O i 1/I).");
+      setPanError(t("Kod pokoju ma 6 znaków (bez 0/O i 1/I)."));
       return;
     }
-    const guestName = sanitizeName(rawName, "Gość");
+    const guestName = sanitizeName(rawName, t("Gość"));
     resetPanLink();
     savePlayerName(guestName);
     setPlayerName(guestName);
@@ -2753,10 +2757,10 @@ export default function App() {
   }
 
   function panJoinManual(name: string, code: string) {
-    const guestName = sanitizeName(name, "Gość");
+    const guestName = sanitizeName(name, t("Gość"));
     const signal = decompressPanSignal(code);
     if (!signal || signal.type !== "offer") {
-      setPanError("To nie jest kod pokoju — wklej kod od gospodarza.");
+      setPanError(t("To nie jest kod pokoju — wklej kod od gospodarza."));
       return;
     }
     resetPanLink();
@@ -2800,8 +2804,8 @@ export default function App() {
     const pending = link.handleOffer?.(signal.sdp);
     pending?.catch((error: unknown) => {
       setPanError(
-        "Nie udało się połączyć: " +
-          (error instanceof Error ? error.message : "nieprawidłowy kod"),
+        t("Nie udało się połączyć: ") +
+          (error instanceof Error ? error.message : t("nieprawidłowy kod")),
       );
     });
   }
@@ -2809,12 +2813,12 @@ export default function App() {
   function panSignalResponse(answerCode: string) {
     const signal = decompressPanSignal(answerCode);
     if (!signal || signal.type !== "answer") {
-      setPanError("To nie jest kod odpowiedzi od gracza.");
+      setPanError(t("To nie jest kod odpowiedzi od gracza."));
       return;
     }
     setPanError("");
     if (signal.playerName) {
-      const clientName = sanitizeName(signal.playerName, "Gość");
+      const clientName = sanitizeName(signal.playerName, t("Gość"));
       panClientNameRef.current = clientName;
       const current = panStateRef.current;
       if (current) {
@@ -2833,8 +2837,8 @@ export default function App() {
     const pending = panLinkRef.current?.handleAnswer?.(signal.sdp);
     pending?.catch((error: unknown) => {
       setPanError(
-        "Nie udało się połączyć: " +
-          (error instanceof Error ? error.message : "nieprawidłowy kod"),
+        t("Nie udało się połączyć: ") +
+          (error instanceof Error ? error.message : t("nieprawidłowy kod")),
       );
     });
   }
@@ -2853,7 +2857,7 @@ export default function App() {
 
   /** Tysiąc przez kod pokoju (PeerJS): host tworzy stół pod kodem. */
   function handleHostCreatePeer(rawName: string) {
-    const name = rawName.trim().slice(0, 24) || "Gospodarz";
+    const name = rawName.trim().slice(0, 24) || t("Gospodarz");
     setCurrentGame("tysiac");
     setSettings((previous) => ({ ...previous, lastGame: "tysiac" }));
     savePlayerName(name);
@@ -2867,7 +2871,11 @@ export default function App() {
     const humanCount = mpHumanCount === 0 ? 2 : mpHumanCount;
     setMpPlayerNames(
       Array.from({ length: 3 }, (_, i) =>
-        i === 0 ? name : i < humanCount ? `Gracz ${i}` : `AI ${i - 1}`,
+        i === 0
+          ? name
+          : i < humanCount
+            ? `${t("Gracz")} ${i}`
+            : `AI ${i - 1}`,
       ),
     );
     setMpError("");
@@ -2887,10 +2895,10 @@ export default function App() {
   function handleJoinPeer(rawName: string, rawCode: string) {
     const code = normalizeRoomCode(rawCode);
     if (!isValidRoomCode(code)) {
-      setMpPeerError("Kod pokoju ma 6 znaków (bez 0/O i 1/I).");
+      setMpPeerError(t("Kod pokoju ma 6 znaków (bez 0/O i 1/I)."));
       return;
     }
-    const name = sanitizeName(rawName, "Gość");
+    const name = sanitizeName(rawName, t("Gość"));
     setCurrentGame("tysiac");
     setSettings((previous) => ({ ...previous, lastGame: "tysiac" }));
     savePlayerName(name);
@@ -2911,7 +2919,7 @@ export default function App() {
 
   // Multiplayer handlers
   function handleHostCreate(playerName: string) {
-    const name = sanitizeName(playerName, "Gospodarz");
+    const name = sanitizeName(playerName, t("Gospodarz"));
     setMpLinkMode("manual");
     setMpRoomCode("");
     // Multiplayer v1 obsługuje wyłącznie Tysiąca.
@@ -2928,7 +2936,7 @@ export default function App() {
     // Set human count: host + (mpHumanCount-1) humans among remaining players
     const humanCount = mpHumanCount === 0 ? 2 : mpHumanCount; // default 2 if somehow 0
     setMpPlayerNames(Array.from({ length: 3 }, (_, i) =>
-      i === 0 ? name : (i < humanCount ? "Gracz " + i : "AI " + (i - 1))
+      i === 0 ? name : (i < humanCount ? `${t("Gracz")} ${i}` : `${t("AI")} ${i - 1}`)
     ));
     setMpError("");
     setMpPendingSignal(null);
@@ -2961,19 +2969,19 @@ export default function App() {
         parsed.type !== "offer" ||
         !isSdpPayload(parsed.sdp)
       ) {
-        setMpError("Nieprawidłowy kod salonika");
+        setMpError(t("Nieprawidłowy kod salonika"));
         return;
       }
       offer = {
         sdp: parsed.sdp,
-        playerName: sanitizeName(parsed.playerName, "Gospodarz"),
+        playerName: sanitizeName(parsed.playerName, t("Gospodarz")),
       };
     } catch {
-      setMpError("Nieprawidłowy kod salonika");
+      setMpError(t("Nieprawidłowy kod salonika"));
       return;
     }
 
-    const name = sanitizeName(playerName, "Gość");
+    const name = sanitizeName(playerName, t("Gość"));
     setMpLinkMode("manual");
     setMpRoomCode("");
     // Multiplayer v1 obsługuje wyłącznie Tysiąca.
@@ -2999,7 +3007,7 @@ export default function App() {
     });
     // Player names are set by the host via signaling; use defaults here,
     // the transport will update them when the game starts.
-    setMpPlayerNames(["Gospodarz", "Gość", "AI"]);
+    setMpPlayerNames([t("Gospodarz"), t("Gość"), t("AI")]);
     setBidValue(110);
     setSelectedCards([]);
     setExchangeTargets([]);
@@ -3032,21 +3040,21 @@ export default function App() {
         parsed.type !== "answer" ||
         !isSdpPayload(parsed.sdp)
       ) {
-        setMpError("Nieprawidłowy kod odpowiedzi");
+        setMpError(t("Nieprawidłowy kod odpowiedzi"));
         return;
       }
       const transport = transportRef.current as any;
       if (transport._signaling?.handleAnswer) {
         const clientName =
           typeof parsed.playerName === "string" && parsed.playerName
-            ? sanitizeName(parsed.playerName, "Gość")
+            ? sanitizeName(parsed.playerName, t("Gość"))
             : "";
         // Pass playerName from answer so host can use it in player-assign
         const pending = transport._signaling.handleAnswer(parsed.sdp, clientName);
         pending?.catch((error: unknown) => {
           setMpError(
-            "Błąd połączenia: " +
-              (error instanceof Error ? error.message : "nieprawidłowy kod"),
+            t("Błąd połączenia: ") +
+              (error instanceof Error ? error.message : t("nieprawidłowy kod")),
           );
         });
         // Update game state's playerNames so game-start/state-update have correct name
@@ -3055,7 +3063,7 @@ export default function App() {
         }
       }
     } catch {
-      setMpError("Nieprawidłowy kod odpowiedzi");
+      setMpError(t("Nieprawidłowy kod odpowiedzi"));
     }
   }
 
@@ -3182,54 +3190,85 @@ export default function App() {
   // dwóch przeciwników przypisuje slot 0 = lewo, slot 1 = prawo.
   const opponentIds = [1, 2].map((step) => (humanPlayerId + step) % 3);
 
-  let actionTitle = "Licytacja";
+  let actionTitle = t("Licytacja");
   let actionDescription =
     game.phase === "bidding" &&
     humanTurn &&
     game.bid + 10 > maxBid(game.hands[humanPlayerId])
-      ? `Twoje karty pozwalają licytować do ${maxBid(game.hands[humanPlayerId])} pkt. Wybierz pas.`
-      : "Ile punktów zdobędziesz w tym rozdaniu?";
+      ? t("Twoje karty pozwalają licytować do {max} pkt. Wybierz pas.", {
+          max: maxBid(game.hands[humanPlayerId]),
+        })
+      : t("Ile punktów zdobędziesz w tym rozdaniu?");
   if (!humanTurn && !roundOver) {
     actionTitle =
       game.phase === "trickEnd"
         ? trickWinnerLabel
-        : `${game.playerNames[game.turn]} ${game.phase === "playing" ? "wybiera kartę" : game.phase === "exchange" ? "przekazuje karty" : "myśli"}…`;
+        : t("{name} {action}…", {
+            name: game.playerNames[game.turn],
+            action:
+              game.phase === "playing"
+                ? t("wybiera kartę")
+                : game.phase === "exchange"
+                  ? t("przekazuje karty")
+                  : t("myśli"),
+          });
     actionDescription =
       game.phase === "bidding"
-        ? `Aktualna stawka: ${game.bid} punktów. ${game.passed[humanPlayerId] ? "Czekasz na wynik licytacji." : "Za chwilę Twoja kolej."}`
+        ? t("Aktualna stawka: {bid} punktów. {waiting}", {
+            bid: game.bid,
+            waiting: game.passed[humanPlayerId]
+              ? t("Czekasz na wynik licytacji.")
+              : t("Za chwilę Twoja kolej."),
+          })
         : game.phase === "talon"
-          ? "Karty z musika są widoczne dla wszystkich."
-          : "Rozsiądź się wygodnie. Dobry ruch wymaga chwili.";
+          ? t("Karty z musika są widoczne dla wszystkich.")
+          : t("Rozsiądź się wygodnie. Dobry ruch wymaga chwili.");
   } else if (game.phase === "talon") {
-    actionTitle = "Musik jest Twój";
+    actionTitle = t("Musik jest Twój");
     actionDescription =
-      "Zabierz trzy karty. Potem podzielisz się z przeciwnikami.";
+      t("Zabierz trzy karty. Potem podzielisz się z przeciwnikami.");
   } else if (game.phase === "exchange") {
-    actionTitle = "Karty dla towarzystwa";
-    actionDescription = `Klikaj kartę albo plakietkę przeciwnika, aby wskazać odbiorcę: ${game.playerNames[opponentIds[0]]} lub ${game.playerNames[opponentIds[1]]}. Wybierz 2 karty: każdy przeciwnik dostaje po jednej.`;
+    actionTitle = t("Karty dla towarzystwa");
+    actionDescription = t(
+      "Klikaj kartę albo plakietkę przeciwnika, aby wskazać odbiorcę: {first} lub {second}. Wybierz 2 karty: każdy przeciwnik dostaje po jednej.",
+      {
+        first: game.playerNames[opponentIds[0]],
+        second: game.playerNames[opponentIds[1]],
+      },
+    );
   } else if (game.phase === "contract") {
-    actionTitle = "Na ile się umawiamy?";
-    actionDescription = `Możesz podnieść kontrakt lub pozostać przy ${game.bid} punktach.`;
+    actionTitle = t("Na ile się umawiamy?");
+    actionDescription = t(
+      "Możesz podnieść kontrakt lub pozostać przy {bid} punktach.",
+      { bid: game.bid },
+    );
   } else if (game.phase === "playing") {
-    actionTitle = "Twój ruch";
+    actionTitle = t("Twój ruch");
     actionDescription =
       !game.trick.length && pairSuits.length
-        ? "Zagraj króla lub damę z pary, aby zameldować."
+        ? t("Zagraj króla lub damę z pary, aby zameldować.")
         : availableCards.length === 1
-          ? "Masz jedną dozwoloną kartę. Zagraj ją na stół."
-          : "Wybierz kartę. Pamiętaj o kolorze i przebijaniu.";
+          ? t("Masz jedną dozwoloną kartę. Zagraj ją na stół.")
+          : t("Wybierz kartę. Pamiętaj o kolorze i przebijaniu.");
   } else if (game.phase === "trickEnd") {
     actionTitle = trickWinnerLabel;
-    actionDescription = "Punkty za te karty trafią do zwycięzcy lewy.";
+    actionDescription = t("Punkty za te karty trafią do zwycięzcy lewy.");
   } else if (roundOver) {
     actionTitle =
       game.phase === "gameOver"
-        ? "To była dobra partia"
-        : "Czas na kolejne rozdanie";
+        ? t("To była dobra partia")
+        : t("Czas na kolejne rozdanie");
     actionDescription =
       game.phase === "gameOver"
-        ? `${game.winner === humanPlayerId ? "Wygrywasz" : `${game.playerNames[game.winner!]} wygrywa`}. Może mały rewanż?`
-        : "Nowe karty to zawsze nowe możliwości.";
+        ? t("{result}. Może mały rewanż?", {
+            result:
+              game.winner === humanPlayerId
+                ? t("Wygrywasz")
+                : t("{name} wygrywa", {
+                    name: game.playerNames[game.winner!] ?? "",
+                  }),
+          })
+        : t("Nowe karty to zawsze nowe możliwości.");
   }
 
   const sortedPlayers = [0, 1, 2].sort(
@@ -3262,37 +3301,38 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <LanguageProvider language={settings.language}>
       <CardBackStyleContext.Provider value={cardBackStyle}>
       <ModalEyebrowContext.Provider
         value={
           currentGame === "pan"
-            ? "PAN. KTO OSTATNI, TEN ZBIERA LITERY."
+            ? t("PAN. KTO OSTATNI, TEN ZBIERA LITERY.")
             : currentGame === "kierki"
-              ? "KIERKI. UNIKAJ KIERÓW I DAMY PIK."
+              ? t("KIERKI. UNIKAJ KIERÓW I DAMY PIK.")
               : currentGame === "memory"
-                ? "MEMORY. ZNAJDŹ WSZYSTKIE PARY."
+                ? t("MEMORY. ZNAJDŹ WSZYSTKIE PARY.")
                 : currentGame === "connect"
-                  ? "CONNECT. UŁÓŻ CZTERY W LINII."
+                  ? t("CONNECT. UŁÓŻ CZTERY W LINII.")
                   : currentGame === "statki"
-                    ? "STATKI. ZATOP CAŁĄ FLOTĘ."
+                    ? t("STATKI. ZATOP CAŁĄ FLOTĘ.")
                     : currentGame === "kolko"
-                      ? "KÓŁKO I KRZYŻYK. TRZY W LINII."
+                      ? t("KÓŁKO I KRZYŻYK. TRZY W LINII.")
                       : currentGame === "warcaby"
-                        ? "WARCABY. BICIE OBOWIĄZKOWE."
+                        ? t("WARCABY. BICIE OBOWIĄZKOWE.")
                         : currentGame === "wilki"
-                          ? "WILKI I OWCA. PLANSZÓWKI."
+                          ? t("WILKI I OWCA. PLANSZÓWKI.")
                           : currentGame === "kropki"
-                            ? "KROPKI. OTACZAJ KROPKI PRZECIWNIKA."
+                            ? t("KROPKI. OTACZAJ KROPKI PRZECIWNIKA.")
                             : currentGame === "chinczyk"
-                              ? "CHIŃCZYK. PIERWSZY W DOMU WYGRYWA."
-                              : DEFAULT_MODAL_EYEBROW
+                              ? t("CHIŃCZYK. PIERWSZY W DOMU WYGRYWA.")
+                              : t(DEFAULT_MODAL_EYEBROW)
         }
       >
       <div className="app-shell">
-        <div className="portrait-lock" role="alertdialog" aria-label="Obróć telefon">
+        <div className="portrait-lock" role="alertdialog" aria-label={t("Obróć telefon")}>
           <Smartphone size={54} strokeWidth={1.2} />
-          <strong>Obróć telefon</strong>
-          <span>Gra działa tylko w pionie</span>
+          <strong>{t("Obróć telefon")}</strong>
+          <span>{t("Gra działa tylko w pionie")}</span>
         </div>
         {splash && <SplashVideo onDone={() => setSplash(false)} />}
         {transition.active && transition.gameId && (
@@ -3379,10 +3419,10 @@ export default function App() {
                       <span />
                       <span />
                     </span>
-                    karty<span className="brand-period">.</span>
+                     {t("karty")}<span className="brand-period">.</span>
                   </div>
                   <span className="topbar-round">
-                    R{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : currentGame === "warcaby" ? 1 : currentGame === "wilki" || currentGame === "kropki" || currentGame === "chinczyk" ? 1 : game.round).padStart(2, "0")}
+                     {t("R")}{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : currentGame === "warcaby" ? 1 : currentGame === "wilki" || currentGame === "kropki" || currentGame === "chinczyk" ? 1 : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
                     <LobbyStatusButton
@@ -3399,7 +3439,7 @@ export default function App() {
                       ref={infoTriggerRef}
                       type="button"
                       className="icon-button"
-                      aria-label="Panel stolika"
+                      aria-label={t("Panel stolika")}
                       aria-expanded={infoOpen}
                       onClick={() => setInfoOpen(true)}
                     >
@@ -3408,7 +3448,7 @@ export default function App() {
                     <button
                       type="button"
                       className="icon-button"
-                      aria-label="Wyjdź z gry"
+                      aria-label={t("Wyjdź z gry")}
                       onClick={roundInProgress ? openExitConfirm : openStartPage}
                     >
                       <X size={18} />
@@ -3418,7 +3458,7 @@ export default function App() {
                 <aside className="sidebar" aria-hidden="true">
           <button
             className="brand"
-            aria-label={`${activeGame.name}, Twój stolik`}
+            aria-label={t("{name}, Twój stolik", { name: activeGame.name })}
             onClick={closeDialog}
           >
             <span className="brand-emblem">
@@ -3432,15 +3472,15 @@ export default function App() {
               <span className="brand-period">.</span>
             </span>
           </button>
-          <div className="brand-subtitle">DOBRZE ROZEGRANY CZAS</div>
-          <nav className="sidebar-nav" aria-label="Menu główne">
+          <div className="brand-subtitle">{t("DOBRZE ROZEGRANY CZAS")}</div>
+          <nav className="sidebar-nav" aria-label={t("Menu główne")}>
             <button
               className="nav-item active"
               onClick={closeDialog}
-              title="Twój stolik"
+              title={t("Twój stolik")}
             >
               <Spade size={19} strokeWidth={1.7} />
-              <span>Twój stolik</span>
+              <span>{t("Twój stolik")}</span>
               <span className="nav-active-dot" />
             </button>
             {currentGame === "tysiac" && (
@@ -3448,16 +3488,20 @@ export default function App() {
             <button
               className="nav-item"
               onClick={() => setDialog("stats")}
-              title="Statystyki"
+              title={t("Statystyki")}
             >
               <ChartNoAxesColumnIncreasing size={19} strokeWidth={1.7} />
-              <span>Statystyki</span>
+              <span>{t("Statystyki")}</span>
             </button>
             <button
               className="nav-item local-status"
               onClick={() => setDialog("difficulty")}
-              title={`Gra z komputerem — poziom ${AI_DIFFICULTY_LABELS[settings.difficulty]}`}
-              aria-label={`Gra z komputerem, poziom ${AI_DIFFICULTY_LABELS[settings.difficulty]}. Zmień poziom`}
+              title={t("Gra z komputerem — poziom {level}", {
+                level: tr(AI_DIFFICULTY_LABELS[settings.difficulty]),
+              })}
+              aria-label={t("Gra z komputerem, poziom {level}. Zmień poziom", {
+                level: tr(AI_DIFFICULTY_LABELS[settings.difficulty]),
+              })}
             >
               <span className="local-ai" aria-hidden="true">
                 <Bot size={19} strokeWidth={1.7} />
@@ -3465,7 +3509,7 @@ export default function App() {
                   {aiDifficultyStars(settings.difficulty)}
                 </span>
               </span>
-              <span>Gra z komputerem</span>
+              <span>{t("Gra z komputerem")}</span>
             </button>
             {isMultiplayer && (
               <div
@@ -3477,37 +3521,36 @@ export default function App() {
                 ) : (
                   <Loader2 size={19} strokeWidth={1.7} className="spin" />
                 )}
-                <span>{mpConnected ? "Połączono przez Wi-Fi" : "Łączenie…"}</span>
+                <span>{mpConnected ? t("Połączono przez Wi-Fi") : t("Łączenie…")}</span>
                 {mpConnected && <span className="nav-active-dot" />}
               </div>
             )}
             <button
               className="nav-item"
               onClick={() => setDialog("rules")}
-              title="Zasady gry"
+              title={t("Zasady gry")}
             >
               <BookOpen size={19} strokeWidth={1.7} />
-              <span>Zasady gry</span>
+              <span>{t("Zasady gry")}</span>
             </button>
               </>
             )}
             <button
               className="nav-item"
               onClick={() => setDialog("gameSelect")}
-              title="Wybierz grę"
+              title={t("Wybierz grę")}
             >
               <Layers size={19} strokeWidth={1.7} />
-              <span>Gry</span>
+              <span>{t("Gry")}</span>
             </button>
             <div className="nav-divider" />
             <button
               className="nav-item new-game-nav"
               onClick={roundInProgress ? openExitConfirm : openStartPage}
-              title="Wyjdź z gry"
-              aria-label="Wyjdź z gry"
+              title={t("Wyjdź z gry")}
+              aria-label={t("Wyjdź z gry")}
             >
-              X
-            </button>
+               {t("X")} </button>
           </nav>
           <div className="sidebar-tagline">
             <div className="tagline-suits">
@@ -3517,20 +3560,18 @@ export default function App() {
               <SuitIcon suit="diamonds" size={14} />
             </div>
             <p>
-              Dobra gra.
-              <br />W dobrym towarzystwie.
-            </p>
-            <span>Mała przerwa. Wielka klasyka.</span>
+               {t("Dobra gra.")} <br />{t("W dobrym towarzystwie.")} </p>
+            <span>{t("Mała przerwa. Wielka klasyka.")}</span>
           </div>
           <button
             className="sidebar-profile"
             onClick={() => setDialog("settings")}
-            title="Ustawienia Twojego profilu"
+            title={t("Ustawienia Twojego profilu")}
           >
             <Avatar player={0} small />
             <span>
-              <strong>Twój profil</strong>
-              <small>Gracz lokalny</small>
+              <strong>{t("Twój profil")}</strong>
+              <small>{t("Gracz lokalny")}</small>
             </span>
             <Settings2 size={17} />
           </button>
@@ -3539,8 +3580,8 @@ export default function App() {
         <main className="main-content game-stage">
           <header className="page-header">
             <div>
-              <div className="eyebrow">{activeGame.eyebrow}</div>
-              <h1>{activeGame.headline}</h1>
+              <div className="eyebrow">{t(activeGame.eyebrow as MessageKey)}</div>
+              <h1>{t(activeGame.headline as MessageKey)}</h1>
             </div>
             {currentGame === "tysiac" && roundOver && (
               <div className="round-banner" aria-live="polite">
@@ -3563,9 +3604,9 @@ export default function App() {
 
           {currentGame === "pan" && panMode && !panState ? (
             <div className="pan-wait" role="status">
-              <span className="table-eyebrow">GRA PRZEZ WI-FI</span>
-              <h2>Czekam na gospodarza…</h2>
-              <p>Stolik pojawi się, gdy gospodarz wklei Twój kod odpowiedzi.</p>
+              <span className="table-eyebrow">{t("GRA PRZEZ WI-FI")}</span>
+              <h2>{t("Czekam na gospodarza…")}</h2>
+              <p>{t("Stolik pojawi się, gdy gospodarz wklei Twój kod odpowiedzi.")}</p>
             </div>
           ) : currentGame === "pan" ? (
             <PanTable
@@ -3811,13 +3852,13 @@ export default function App() {
           ) : (
             <>
           <div className="game-layout">
-            <section className="play-column" aria-label="Stół do gry w tysiąca">
+            <section className="play-column" aria-label={t("Stół do gry w tysiąca")}>
               <div className="section-heading">
                 <h2>
-                  Twój stolik<span className="table-mode">Klasyczny</span>
+                   {t("Twój stolik")}<span className="table-mode">{t("Klasyczny")}</span>
                 </h2>
                 <span className="round-number">
-                  Rozdanie {String(game.round).padStart(2, "0")}
+                   {t("Rozdanie")} {String(game.round).padStart(2, "0")}
                 </span>
               </div>
 
@@ -3922,14 +3963,14 @@ export default function App() {
                           <strong>{MELD_POINTS[game.trump]}</strong>
                         </span>
                       ) : (
-                        <span>Brak atu</span>
+                        <span>{t("Brak atu")}</span>
                       )}
                     </div>
                     {(game.phase === "contract" ||
                       game.phase === "playing" ||
                       game.phase === "trickEnd") && (
                       <div className="table-round-target" aria-live="polite">
-                        <span className="table-target-label">Do ugrania:</span>{" "}
+                        <span className="table-target-label">{t("Do ugrania:")}</span>{" "}
                         <strong>{game.bid}</strong>
                       </div>
                     )}
@@ -3948,8 +3989,8 @@ export default function App() {
                         >
                           <span className="table-eyebrow">
                             {game.phase === "bidding"
-                              ? "CZAS NA LICYTACJĘ"
-                              : "OTO KARTY Z MUSIKA"}
+                              ? t("CZAS NA LICYTACJĘ")
+                              : t("OTO KARTY Z MUSIKA")}
                           </span>
                           <div
                             className={`talon-cards ${game.phase === "talon" ? "talon-revealed" : ""}`}
@@ -3975,8 +4016,7 @@ export default function App() {
                             ))}
                           </div>
                           <span className="talon-caption">
-                            Musik <i /> 3 karty
-                          </span>
+                             {t("Musik")} <i />  {t("3 karty")} </span>
                         </motion.div>
                       )}
                       {(game.phase === "exchange" || game.phase === "contract") && (
@@ -3997,16 +4037,24 @@ export default function App() {
                           <h3>
                             {game.phase === "exchange"
                               ? humanTurn
-                                ? "Podziel się kartami."
-                                : "Mała wymiana kart."
-                              : "Słowo przy stoliku."}
+                                ? t("Podziel się kartami.")
+                                : t("Mała wymiana kart.")
+                              : t("Słowo przy stoliku.")}
                           </h3>
                           <p>
                             {game.phase === "exchange"
                               ? humanTurn
-                                ? `Wybrano ${selectedCards.length} z 2 kart (${selectedCards.length === 2 ? "po jednej dla każdego przeciwnika" : "wybierz drugą kartę"})`
-                                : `${game.playerNames[game.bidder]} wybiera karty dla Was.`
-                              : `Kontrakt: co najmniej ${game.bid} punktów`}
+                                ? t("Wybrano {selected} z 2 kart ({hint})", {
+            selected: selectedCards.length,
+            hint:
+              selectedCards.length === 2
+                ? t("po jednej dla każdego przeciwnika")
+                : t("wybierz drugą kartę"),
+          })
+                                : t("{name} wybiera karty dla Was.", {
+                                    name: game.playerNames[game.bidder],
+                                  })
+                              : t("Kontrakt: co najmniej {bid} punktów", { bid: game.bid })}
                           </p>
                         </motion.div>
                       )}
@@ -4024,8 +4072,10 @@ export default function App() {
                                 <SuitIcon suit="diamonds" size={21} />
                                 <span>
                                   {humanTurn
-                                    ? "Twój ruch otwiera lewę"
-                                    : `${game.playerNames[game.turn]} rozpoczyna lewę`}
+                                    ? t("Twój ruch otwiera lewę")
+                                    : t("{name} rozpoczyna lewę", {
+            name: game.playerNames[game.turn],
+          })}
                                 </span>
                               </div>
                             ) : (
@@ -4074,7 +4124,15 @@ export default function App() {
                           <span className="trick-caption">
                             {game.phase === "trickEnd"
                               ? trickWinnerLabel
-                              : `${game.bidder === 0 ? "Grasz" : `${game.playerNames[game.bidder]} gra`} za ${game.bid}`}
+                              : t("{who} za {bid}", {
+                                  who:
+                                    game.bidder === 0
+                                      ? t("Grasz")
+                                      : t("{name} gra", {
+                                          name: game.playerNames[game.bidder],
+                                        }),
+                                  bid: game.bid,
+                                })}
                           </span>
                         </motion.div>
                       )}
@@ -4088,11 +4146,11 @@ export default function App() {
                           <Crown size={32} strokeWidth={1.2} />
                           <h3>
                             {game.phase === "gameOver"
-                              ? "Dobra partia."
-                              : "Dobre rozdanie."}
+                              ? t("Dobra partia.")
+                              : t("Dobre rozdanie.")}
                           </h3>
                           <button onClick={() => setDialog("round")}>
-                            Zobacz wyniki <ArrowRight size={14} />
+                             {t("Zobacz wyniki")} <ArrowRight size={14} />
                           </button>
                         </motion.div>
                       )}
@@ -4102,7 +4160,7 @@ export default function App() {
                 hand={
                   <div
                     className={`human-hand ${game.hands[humanPlayerId].length > 8 ? "hand-large" : ""}`}
-                    aria-label="Twoje karty"
+                    aria-label={t("Twoje karty")}
                   >
                     {game.hands[humanPlayerId].map((card, index) => {
                       const meld =
@@ -4138,7 +4196,7 @@ export default function App() {
                                   if (target === undefined) {
                                     return selectedCardId === card.id
                                       ? game.playerNames[selectedCards.indexOf(card.id) + 1]
-                                      : "wybrano kartę";
+                                      : t("wybrano kartę");
                                   }
                                   return game.playerNames[target];
                                 })()
@@ -4163,29 +4221,30 @@ export default function App() {
                     />
                     <strong>{game.playerNames[humanPlayerId]}</strong>{" "}
                     {game.dealer === humanPlayerId && (
-                      <span className="human-dealer" title="Rozdający">
-                        R
-                      </span>
+                      <span className="human-dealer" title={t("Rozdający")}>
+                         {t("R")} </span>
                     )}
                     <span className="human-seat-divider" />
                     <span className="human-status">
                       {humanTurn && !roundOver && game.phase !== "trickEnd"
-                        ? "Twój ruch"
+                        ? t("Twój ruch")
                         : roundOver
-                        ? `${game.roundPoints[humanPlayerId]} pkt w rozdaniu`
+                        ? t("{points} pkt w rozdaniu", {
+                            points: game.roundPoints[humanPlayerId],
+                          })
                         : game.passed[humanPlayerId] && game.phase === "bidding"
-                        ? "Pas"
+                        ? t("Pas")
                         : game.bidder === humanPlayerId && game.phase !== "bidding"
-                        ? `Grasz za ${game.bid}`
-                        : "Dobrego rozdania"}
+                        ? t("Grasz za {bid}", { bid: game.bid })
+                        : t("Dobrego rozdania")}
                     </span>
-                    <span className="seat-score" title="Wynik ogólny">
+                    <span className="seat-score" title={t("Wynik ogólny")}>
                       {game.scores[humanPlayerId]}
                     </span>
                     {game.roundPoints[humanPlayerId] > 0 && (
                       <span
                         className="seat-round-points"
-                        title="Punkty w tym rozdaniu"
+                        title={t("Punkty w tym rozdaniu")}
                       >
                         +{game.roundPoints[humanPlayerId]}
                       </span>
@@ -4198,12 +4257,12 @@ export default function App() {
                   {canBomb && (
                     <button
                       className="button button-outline bomb-button"
-                      title="Zrezygnuj z rozdania przed pierwszym ruchem"
-                      aria-label="Bomba"
+                      title={t("Zrezygnuj z rozdania przed pierwszym ruchem")}
+                      aria-label={t("Bomba")}
                       onClick={() => setDialog("bomb")}
                     >
                       <Bomb size={17} aria-hidden="true" />
-                      <span className="bomb-button-label">Bomba</span>
+                      <span className="bomb-button-label">{t("Bomba")}</span>
                     </button>
                   )}
                   {humanTurn && game.phase === "bidding" && (
@@ -4218,8 +4277,7 @@ export default function App() {
                         className="button button-outline pass-button"
                         onClick={() => act({ type: "PASS", player: 0 })}
                       >
-                        Pas
-                      </button>
+                         {t("Pas")} </button>
                       <button
                         className="button button-gold bid-button"
                         disabled={bidValue > maxBid(game.hands[0])}
@@ -4227,7 +4285,7 @@ export default function App() {
                           act({ type: "BID", player: 0, amount: bidValue })
                         }
                       >
-                        Licytuj {bidValue}
+                         {t("Licytuj")} {bidValue}
                         <ArrowRight size={16} />
                       </button>
                     </>
@@ -4237,8 +4295,7 @@ export default function App() {
                       className="button button-gold"
                       onClick={() => act({ type: "TAKE_TALON", player: 0 })}
                     >
-                      Zabierz musik
-                      <ArrowRight size={16} />
+                       {t("Zabierz musik")} <ArrowRight size={16} />
                     </button>
                   )}
                   {canExchange && (
@@ -4263,8 +4320,7 @@ export default function App() {
                           })
                         }
                       >
-                        Przekaż karty
-                        <ArrowRight size={16} />
+                         {t("Przekaż karty")} <ArrowRight size={16} />
                       </button>
                     </>
                   )}
@@ -4282,7 +4338,7 @@ export default function App() {
                           act({ type: "DECLARE", player: 0, amount: bidValue })
                         }
                       >
-                        Gram za {bidValue}
+                         {t("Gram za")} {bidValue}
                         <Check size={16} />
                       </button>
                     </>
@@ -4294,7 +4350,7 @@ export default function App() {
                       onClick={() => setDialog("lastTrick")}
                     >
                       <History size={16} />
-                      <span>Ostatnia lewa</span>
+                      <span>{t("Ostatnia lewa")}</span>
                     </button>
                   )}
                   {!humanTurn &&
@@ -4302,7 +4358,7 @@ export default function App() {
                     !["playing", "trickEnd"].includes(game.phase) && (
                       <span
                         className="thinking-dots"
-                        aria-label="Przeciwnik myśli"
+                        aria-label={t("Przeciwnik myśli")}
                       >
                         <i />
                         <i />
@@ -4319,8 +4375,8 @@ export default function App() {
                       }
                     >
                       {game.phase === "gameOver"
-                        ? "Zagraj ponownie"
-                        : "Następne rozdanie"}
+                        ? t("Zagraj ponownie")
+                        : t("Następne rozdanie")}
                       <ArrowRight size={16} />
                     </button>
                   )}
@@ -4355,22 +4411,22 @@ export default function App() {
                 <span>
                   <CloudCheck size={13} />
                   {saved
-                    ? "Twój stolik zapisuje się automatycznie"
-                    : "Zapis niedostępny w tej przeglądarce"}
+                    ? t("Twój stolik zapisuje się automatycznie")
+                    : t("Zapis niedostępny w tej przeglądarce")}
                 </span>
-                <span>Bez pośpiechu. Po prostu dobra gra.</span>
+                <span>{t("Bez pośpiechu. Po prostu dobra gra.")}</span>
               </footer>
             </section>
 
-            <aside className="game-aside" aria-label="Wyniki i przebieg gry">
+            <aside className="game-aside" aria-label={t("Wyniki i przebieg gry")}>
               <section className="score-section">
                 <div className="aside-heading">
-                  <h2>Przy stoliku</h2>
+                  <h2>{t("Przy stoliku")}</h2>
                   <UsersRound size={16} />
                 </div>
                 <div className="score-caption">
-                  <span>GRACZ</span>
-                  <span>PUNKTY</span>
+                  <span>{t("GRACZ")}</span>
+                  <span>{t("PUNKTY")}</span>
                 </div>
                 <div className="score-list">
                   {sortedPlayers.map((player, index) => {
@@ -4397,7 +4453,7 @@ export default function App() {
                       <div className="score-name">
                         <strong>
                           {game.playerNames[player]}
-                          {player === (isHost ? 0 : mpPlayerId) && <span> to Ty</span>}
+                          {player === (isHost ? 0 : mpPlayerId) && <span>  {t("to Ty")}</span>}
                         </strong>
                         <div className="score-track">
                           <motion.span
@@ -4418,8 +4474,7 @@ export default function App() {
                 <div className="score-goal">
                   <Flag size={13} />
                   <span>
-                    Pierwszy do <strong>1000</strong> wygrywa.
-                  </span>
+                     {t("Pierwszy do")} <strong>1000</strong>  {t("wygrywa.")} </span>
                 </div>
               </section>
 
@@ -4434,15 +4489,14 @@ export default function App() {
                       aria-expanded={activityOpen}
                       onClick={() => setActivityOpen((open) => !open)}
                     >
-                      Przebieg gry
-                      <ChevronDown size={13} className="activity-chevron" />
+                       {t("Przebieg gry")} <ChevronDown size={13} className="activity-chevron" />
                     </button>
                   </h2>
                   <button
                     className="bare-icon"
                     onClick={() => setDialog("history")}
-                    title="Pełna historia gry"
-                    aria-label="Pełna historia gry"
+                    title={t("Pełna historia gry")}
+                    aria-label={t("Pełna historia gry")}
                   >
                     <History size={16} />
                   </button>
@@ -4451,7 +4505,7 @@ export default function App() {
                   <>
                 <div className="activity-label">
                   <span />
-                  ROZDANIE {String(game.round).padStart(2, "0")}
+                   {t("ROZDANIE")} {String(game.round).padStart(2, "0")}
                 </div>
                 <div className="activity-list" aria-live="polite">
                   <AnimatePresence initial={false}>
@@ -4465,7 +4519,7 @@ export default function App() {
                         transition={{ duration: 0.25 }}
                       >
                         <span className="activity-bullet" />
-                        <p>{event.text}</p>
+                        <p>{tr(event.text)}</p>
                       </motion.div>
                     ))}
                   </AnimatePresence>
@@ -4474,8 +4528,7 @@ export default function App() {
                   className="text-link history-link"
                   onClick={() => setDialog("history")}
                 >
-                  Cała historia
-                  <ChevronRight size={13} />
+                   {t("Cała historia")} <ChevronRight size={13} />
                 </button>
                   </>
                 )}
@@ -4484,27 +4537,24 @@ export default function App() {
               <section className="table-tip">
                 <div className="tip-illustration" aria-hidden="true">
                   <span>
-                    <b>K</b>
+                    <b>{t("K")}</b>
                     <SuitIcon suit="hearts" size={16} />
                   </span>
                   <span>
-                    <b>Q</b>
+                    <b>{t("Q")}</b>
                     <SuitIcon suit="hearts" size={16} />
                   </span>
                   <i>+100</i>
                 </div>
-                <span className="eyebrow">MAŁA PODPOWIEDŹ</span>
-                <h3>Zgrana para ma moc.</h3>
+                <span className="eyebrow">{t("MAŁA PODPOWIEDŹ")}</span>
+                <h3>{t("Zgrana para ma moc.")}</h3>
                 <p>
-                  Król i dama w jednym kolorze to meldunek. Ten w kierach jest
-                  wart aż 100 punktów.
-                </p>
+                   {t("Król i dama w jednym kolorze to meldunek. Ten w kierach jest wart aż 100 punktów.")} </p>
                 <button
                   className="text-link"
                   onClick={() => setDialog("rules")}
                 >
-                  Poznaj meldunki
-                  <ArrowUpRight size={13} />
+                   {t("Poznaj meldunki")} <ArrowUpRight size={13} />
                 </button>
               </section>
             </aside>
@@ -4512,12 +4562,10 @@ export default function App() {
           <div className="mobile-settings">
             <span>
               <UsersRound size={13} />
-              {game.playerNames.join(", ")}. Dobry skład.
-            </span>
+              {game.playerNames.join(", ")}{t(". Dobry skład.")} </span>
             <button onClick={() => setDialog("settings")}>
               <Settings2 size={15} />
-              Ustawienia
-            </button>
+               {t("Ustawienia")} </button>
           </div>
             </>
           )}
@@ -4531,9 +4579,13 @@ export default function App() {
                       currentGame === "pan" && panSnapshot
                         ? panSnapshot.players.map((player) => ({
                             name: player.name,
-                            detail: `${player.cards} ${
-                              player.cards === 1 ? "karta" : player.cards < 5 ? "karty" : "kart"
-                            }`,
+                            detail: t("{count} {noun}", {
+                              count: player.cards,
+                              noun:
+                                player.cards === 1
+                                  ? t("karta")
+                                  : t("kart"),
+                            }),
                             value:
                               player.letters > 0
                                 ? panLettersLabel(player.letters)
@@ -4543,10 +4595,15 @@ export default function App() {
                         : currentGame === "kierki" && kierkiSnapshot
                           ? kierkiSnapshot.players.map((player) => ({
                               name: player.name,
-                              detail: `${player.cards} ${
-                                player.cards === 1 ? "karta" : player.cards < 5 ? "karty" : "kart"
-                              } · +${player.roundPoints} w rozdaniu`,
-                              value: `${player.score} pkt`,
+                              detail: t("{count} {noun} · +{points} w rozdaniu", {
+                                count: player.cards,
+                                noun:
+                                  player.cards === 1
+                                    ? t("karta")
+                                    : t("kart"),
+                                points: player.roundPoints,
+                              }),
+                              value: t("{score} pkt", { score: player.score }),
                               isHuman: player.isHuman,
                             }))
                         : currentGame === "connect" && connectSnapshot
@@ -4554,54 +4611,79 @@ export default function App() {
                               name: player.name,
                               detail:
                                 player.color === "yellow"
-                                  ? "żółte żetony"
-                                  : "czerwone żetony",
+                                  ? t("żółte żetony")
+                                  : t("czerwone żetony"),
                               value: `${player.tokens}`,
                               isHuman: player.isHuman,
                             }))
                         : currentGame === "kolko" && kolkoSnapshot
                           ? kolkoSnapshot.players.map((player) => ({
                               name: player.name,
-                              detail: `znak ${player.mark} · ${player.wins} ${
-                                player.wins === 1 ? "wygrana" : "wygranych"
-                              }`,
+                              detail: t("znak {mark} · {wins} {word}", {
+                                mark: player.mark,
+                                wins: player.wins,
+                                word:
+                                  player.wins === 1
+                                    ? t("wygrana")
+                                    : t("wygranych"),
+                              }),
                               value: `${player.wins}`,
                               isHuman: player.isHuman,
                             }))
                         : currentGame === "warcaby" && warcabySnapshot
                           ? warcabySnapshot.players.map((player) => ({
                               name: player.name,
-                              detail: `${player.color === "white" ? "białe" : "czarne"} · ${player.pieces} bierek · ${player.kings} ${
-                                player.kings === 1 ? "damka" : "damek"
-                              }`,
+                              detail: t(
+                                "{color} · {pieces} bierek · {kings} {kingWord}",
+                                {
+                                  color:
+                                    player.color === "white"
+                                      ? t("białe")
+                                      : t("czarne"),
+                                  pieces: player.pieces,
+                                  kings: player.kings,
+                                  kingWord:
+                                    player.kings === 1
+                                      ? t("damka")
+                                      : t("damek"),
+                                },
+                              ),
                               value: `${player.pieces}`,
                               isHuman: player.isHuman,
                             }))
                         : currentGame === "wilki" && wilkiSnapshot
                           ? wilkiSnapshot.players.map((player) => ({
                               name: player.name,
-                              detail: `${wilkiRoleLabel(player.role)} · ${player.pieces} ${
-                                player.pieces === 1 ? "bierka" : "bierek"
-                              }`,
+                              detail: t("{role} · {pieces} {pieceWord}", {
+                                role: tr(wilkiRoleLabel(player.role)),
+                                pieces: player.pieces,
+                                pieceWord:
+                                  player.pieces === 1
+                                    ? t("bierka")
+                                    : t("bierek"),
+                              }),
                               value: `${player.pieces}`,
                               isHuman: player.isHuman,
                             }))
                         : currentGame === "kropki" && kropkiSnapshot
                           ? kropkiSnapshot.players.map((player) => ({
                               name: player.name,
-                              detail: `${kropkiColorLabel(player.color)} · ${player.captured} ${
-                                player.captured === 1
-                                  ? "otoczona kropka"
-                                  : "otoczonych kropek"
-                              }`,
+                              detail: t("{color} · {count} {dotWord}", {
+                                color: tr(kropkiColorLabel(player.color)),
+                                count: player.captured,
+                                dotWord:
+                                  player.captured === 1
+                                    ? t("otoczona kropka")
+                                    : t("otoczonych kropek"),
+                              }),
                               value: `${player.captured}`,
                               isHuman: player.isHuman,
                             }))
                         : currentGame === "chinczyk" && chinczykSnapshot
                           ? chinczykSnapshot.players.map((player) => ({
                               name: player.name,
-                              detail: `${chinczykColorLabel(player.color)} · Dom ${player.home}/4${
-                                player.active ? "" : " · poddany"
+                              detail: `${tr(chinczykColorLabel(player.color))} · ${t("Dom")} ${player.home}/4${
+                                player.active ? "" : t(" · poddany")
                               }`,
                               value: `${player.home}`,
                               isHuman: player.isHuman,
@@ -4609,7 +4691,10 @@ export default function App() {
                         : currentGame === "statki" && statkiSnapshot
                           ? statkiSnapshot.players.map((player) => ({
                               name: player.name,
-                              detail: `${player.shipsLeft} statków · ${player.hits} trafień`,
+                              detail: t("{ships} statków · {hits} trafień", {
+                                ships: player.shipsLeft,
+                                hits: player.hits,
+                              }),
                               value: `${player.hits}`,
                               isHuman: player.isHuman,
                             }))
@@ -4618,14 +4703,18 @@ export default function App() {
                               name: player.name,
                               detail:
                                 memorySnapshot.players.length === 1
-                                  ? `Próby: ${player.attempts}`
-                                  : `${player.pairs === 1 ? "1 para" : `${player.pairs} par`}`,
+                                  ? t("Próby: {attempts}", {
+                                      attempts: player.attempts,
+                                    })
+                                  : player.pairs === 1
+                                    ? t("1 para")
+                                    : t("{pairs} par", { pairs: player.pairs }),
                               value: `${player.pairs}`,
                               isHuman: player.isHuman,
                             }))
                         : sortedPlayers.map((player) => ({
                             name: game.playerNames[player],
-                            detail: `${game.scores[player]} pkt`,
+                            detail: t("{score} pkt", { score: game.scores[player] }),
                             value: `${game.scores[player]}`,
                             isHuman: player === humanPlayerId,
                           }))
@@ -4790,6 +4879,7 @@ export default function App() {
       </div>
       </ModalEyebrowContext.Provider>
       </CardBackStyleContext.Provider>
+      </LanguageProvider>
     </MotionConfig>
   );
 }

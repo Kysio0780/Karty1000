@@ -1,0 +1,196 @@
+/**
+ * Render-time translation patterns for engine-generated events and labels.
+ * Engine state, saves and network protocol keep their original Polish text;
+ * only what the player sees is translated here.
+ */
+export const ENGINE_EN_PATTERNS: Array<[RegExp, string]> = [
+  // Tysiąc
+  [/^Rozdanie (\d+)\. Każdy otrzymuje 7 kart\.$/, "Round $1. Everyone gets 7 cards."],
+  [/^(.+): obowiązkowe 100 pkt\.$/, "$1: mandatory 100 pts."],
+  [/^Wygrywasz licytację: (\d+) pkt\.$/, "You win the auction: $1 pts."],
+  [/^(.+) wygrywa licytację: (\d+) pkt\.$/, "$1 wins the auction: $2 pts."],
+  [/^(.+): kontrakt wykonany \((.+)\)\.$/, "$1: contract made ($2)."],
+  [/^(.+): kontrakt niewykonany \((.+)\)\.$/, "$1: contract failed ($2)."],
+  [/^(.+): (\d+) pkt\.$/, "$1: $2 pts."],
+  [/^(.+): pas\.$/, "$1: pass."],
+  [/^(.+) zabiera musik\.$/, "$1 takes the talon."],
+  [/^Każdy gracz ma teraz po 8 kart\.$/, "Every player now has 8 cards."],
+  [/^(.+): gram za (\d+) pkt\.$/, "$1: bids $2 pts."],
+  [/^(.+): meldunek (.+)! \+(\d+) pkt\.$/, "$1: marriage in $2! +$3 pts."],
+  [/^(.+): lewa za (\d+) pkt\.$/, "$1: trick for $2 pts."],
+  [/^(.+) rzuca bombę: rozdanie kończy się bez punktów\.$/, "$1 plays a bomb: the round ends with no points."],
+  [/^(.+) rzuca bombę: kara -(\d+) pkt, przeciwnicy 0 pkt\.$/, "$1 plays a bomb: -$2 pts penalty, opponents get 0 pts."],
+
+  // Chińczyk
+  [/^remis po (\d+) turach bez postępu$/, "draw after $1 turns without progress"],
+  [/^(.+) kończy na (\d+)\. miejscu\.$/, "$1 finishes in $2. place."],
+  [/^Koniec partii — (\d+) tur bez bicia i wejść do domu\. Remis\.$/, "Game over — $1 turns without captures or entering home. Draw."],
+  [/^(.+) wprowadza wszystkie 4 pionki do domu — wygrywa!$/, "$1 brings all 4 pawns home and wins!"],
+  [/^Koniec partii — (.+) jako pierwszy wprowadził wszystkie pionki i wygrywa\.$/, "Game over — $1 is first to bring all pawns home and wins."],
+  [/^(.+): pionek (\d+), (.+) → (.+)\.$/, "$1: pawn $2, $3 → $4."],
+  [/^(.+): pionek (\d+) wychodzi z bazy na pole startowe\.$/, "$1: pawn $2 leaves base for its start square."],
+  [/^(.+): pionek (\d+) wchodzi do domu, miejsce (\d+)\.$/, "$1: pawn $2 enters home, spot $3."],
+  [/^Zbity pionek (.+) \((.+)\) wraca do bazy\.$/, "Captured pawn $1 ($2) returns to base."],
+  [/^(.+) (poddaje partię|opuszcza grę)\.$/, "$1 $2."],
+  [/^(.+) rzuca (\d)\.$/, "$1 rolls $2."],
+  [/^Trzy szóstki z rzędu — (.+) traci turę\.$/, "Three sixes in a row — $1 loses the turn."],
+  [/^Trzy próby bez szóstki — (.+) traci turę\.$/, "Three tries without a six — $1 loses the turn."],
+  [/^Wszystkie pionki w bazie — próba (\d+)\/(\d+), rzuć jeszcze raz\.$/, "All pawns in base — try $1/$2, roll again."],
+  [/^(.+): brak ruchu, tura przechodzi dalej\.$/, "$1: no moves, the turn passes."],
+  [/^(.+): (\d+) graczy, (.+?)\. (.+)\. Czerwony zaczyna\.$/, "$1: $2 players, $3. $4. Red starts."],
+
+  // Statki
+  [/^Floty gotowe\. Pierwszy strzał: (.+)\.$/, "Fleets ready. First shot: $1."],
+  [/^(.+): (.+) — trafienie\. Zatopiony (.+)! Strzelasz dalej\.$/, "$1: $2 — hit. $3 sunk! Shoot again."],
+  [/^(.+): (.+) — trafienie w (.+)\. Strzelasz dalej\.$/, "$1: $2 — hit on $3. Shoot again."],
+  [/^(.+) zatapia całą flotę przeciwnika i wygrywa!$/, "$1 sinks the entire enemy fleet and wins!"],
+  [/^(.+): (.+) — pudło\.$/, "$1: $2 — miss."],
+  [/^(.+) potwierdza gotowość\.$/, "$1 confirms readiness."],
+  [/^(.+) losuje rozmieszczenie floty\.$/, "$1 randomizes fleet placement."],
+  [/^(.+) potwierdza rozmieszczenie floty\.$/, "$1 confirms fleet placement."],
+
+  // Pan
+  [/^Limit (\d+) ruchów — rozdanie bez liter \(remis\)\.$/, "Limit of $1 moves — round without letters (draw)."],
+  [/^(.+) zostaje z kartami i dostaje literę ([PAN])\.$/, "$1 is left with cards and gets the letter $2."],
+  [/^(.+) ma komplet PAN i przegrywa partię\.$/, "$1 completes PAN and loses the game."],
+  [/^Wykładasz (.+)\.$/, "You play $1."],
+  [/^(.+) wykłada 9♥ na spód stosu\.$/, "$1 places 9♥ at the bottom of the pile."],
+  [/^(.+) wykłada wszystkie cztery 9 — 9♥ na spodzie\.$/, "$1 plays all four 9s — 9♥ at the bottom."],
+  [/^(.+) wykłada (.+)\.$/, "$1 plays $2."],
+  [/^(.+): bierze na czysto\.$/, "$1: takes nothing."],
+  [/^(.+): bierze (\d+) (kartę|karty)\.$/, "$1: takes $2 cards."],
+  [/^Rozdanie (\d+)\. Każdy dostaje (\d+) kart\.$/, "Round $1. Everyone gets $2 cards."],
+  [/^Pierwszy ruch: (.+)\.$/, "First move: $1."],
+
+  // Kierki
+  [/^(.+) bierze wszystkie punktowane karty — premia: 0 pkt, pozostali po (\d+) pkt\.$/, "$1 takes all scoring cards — bonus: 0 pts, others get $2 pts each."],
+  [/^Wynik rozdania (\d+): (.+)\.$/, "Round $1 result: $2."],
+  [/^(.+) \+(\d+) \(razem (\d+)\)$/, "$1 +$2 (total $3)"],
+  [/^(.+) wygrywa partię z (\d+) pkt\.$/, "$1 wins the game with $2 pts."],
+  [/^Remis: (.+) po (\d+) pkt\.$/, "Draw: $1 with $2 pts."],
+  [/^(.+) wybiera (\d+) karty do przekazania\.$/, "$1 chooses $2 cards to pass."],
+  [/^Karty przekazane (.+)\. (.+) ma 2♣ i zaczyna\.$/, "Cards passed $1. $2 has 2♣ and starts."],
+  [/^Kładziesz (.+)\.$/, "You play $1."],
+  [/^(.+) kładzie (.+)\.$/, "$1 plays $2."],
+  [/^Lewę (\d+) bierze (.+) \(\+(\d+) pkt\)\.$/, "Trick $1 is won by $2 (+$3 pts)."],
+  [/^Lewę (\d+) bierze (.+)\.$/, "Trick $1 is won by $2."],
+  [/^Rozdanie (\d+)\. Każdy dostaje (\d+) kart z talii 52\.$/, "Round $1. Everyone gets $2 cards from a 52-card deck."],
+  [/^(.+) ma 2♣ i zaczyna lewę\.$/, "$1 has 2♣ and starts the trick."],
+  [/^Przekazywanie (.+): każdy wybiera (\d+) karty\.$/, "Passing $1: everyone chooses $2 cards."],
+
+  // Warcaby
+  [/^Rewanż nr (\d+): kolory zamienione — białe \((.+)\) zaczynają\.$/, "Rematch #$1: colors swapped — white ($2) starts."],
+  [/^Rewanż nr (\d+)(.*)$/, "Rematch #$1$2"],
+  [/^Warcaby: partię zaczynają białe — (.+) kontra (.+) \(czarne\)\.$/, "Warcaby: white starts — $1 versus $2 (black)."],
+  [/^(.+) poddaje partię — wygrywa (.+)\.$/, "$1 resigns — $2 wins."],
+  [/^(.+) opuszcza grę — wygrywa (.+)\.$/, "$1 leaves the game — $2 wins."],
+  [/^(.+) \((.+)\): bicie (\d+) (bierki|bierek) (.+)–(.+)\.$/, "$1 ($2): captures $3 pieces $4–$5."],
+  [/^(.+) \((.+)\): (.+)–(.+)\.$/, "$1 ($2): $3–$4."],
+  [/^(.+): pion kończy ruch na ostatnim rzędzie i zostaje damką\.$/, "$1: the pawn ends its move on the last rank and becomes a king."],
+  [/^(.+) zbija wszystkie bierki przeciwnika i wygrywa partię\.$/, "$1 captures all opponent pieces and wins the game."],
+  [/^(.+) blokuje przeciwnika — (.+) nie ma legalnego ruchu\.$/, "$1 blocks the opponent — $2 has no legal move."],
+  [/^Remis: (\d+) półruchów damkami bez bicia i bez ruchu piona\.$/, "Draw: $1 king moves without a capture or pawn move."],
+
+  // Kropki
+  [/^(.+): plansza (\d+)×(\d+), łączenie na (.+)\. (.+) gra Czerwonymi, (.+) Niebieskimi\. Czerwony zaczyna\.$/, "$1: board $2×$3, connecting $4. $5 plays Red, $6 plays Blue. Red starts."],
+  [/^(.+) \((.+)\): \((\d+), (\d+)\)\.\s*Otoczone kropki: \+(\d+) \(wynik (.+)\)\.$/, "$1 ($2): ($3, $4). Surrounded dots: +$5 (score $6)."],
+  [/^(.+) \((.+)\): \((\d+), (\d+)\)\.$/, "$1 ($2): ($3, $4)."],
+  [/^Koniec gry — brak wolnych skrzyżowań\. Remis (.+)\.$/, "Game over — no free intersections. Draw $1."],
+  [/^Koniec gry — brak wolnych skrzyżowań\. Wygrywa (.+) \((.+)\) (.+)\.$/, "Game over — no free intersections. $1 ($2) wins $3."],
+  [/^(.+) \((.+)\) (poddaje partię|opuszcza grę) — wygrywa (.+) \((.+)\)\.$/, "$1 ($2) $3 — $4 ($5) wins."],
+  [/^(.+) \((.+)\): pas\.$/, "$1 ($2): pass."],
+  [/^Uzgodniony koniec partii — remis (.+)\.$/, "Agreed end of game — draw $1."],
+  [/^Uzgodniony koniec partii — wygrywa (.+) \((.+)\) (.+)\.$/, "Agreed end of game — $1 ($2) wins $3."],
+
+  // Connect
+  [/^(.+) \((.+)\) wrzuca żeton do kolumny (\d+)\.$/, "$1 ($2) drops a token into column $3."],
+  [/^(.+) układa cztery w linii i wygrywa!$/, "$1 makes four in a row and wins!"],
+  [/^Connect: plansza 7×6\. Pierwszy ruch losuje (.+) \((.+)\)\.$/, "Connect: 7×6 board. The first move goes to $1 ($2)."],
+
+  // Kółko i Krzyżyk
+  [/^Runda (\d+): zaczyna (.+) \((X|O)\)\.$/, "Round $1: $2 ($3) starts."],
+  [/^(.+) \((X|O)\) stawia znak na polu (\d+)×(\d+)\.$/, "$1 ($2) places a mark at $3×$4."],
+  [/^(.+) wygrywa rundę (\d+) i cały mecz (\d+) : (\d+)!$/, "$1 wins round $2 and the match $3 : $4!"],
+  [/^(.+) układa trzy w linii i wygrywa rundę (\d+) \((\d+) : (\d+)\)\.$/, "$1 makes three in a row and wins round $2 ($3 : $4)."],
+  [/^Kółko i Krzyżyk: seria do (\d+) (wygranej|wygranych)\. Rundę 1 zaczyna (.+) \(X\)\.$/, "Kółko i Krzyżyk: series to $1 wins. $3 (X) starts round 1."],
+
+  // Memory
+  [/^(.+) wygrywa Memory! \((\d+) par\)$/, "$1 wins Memory! ($2 pairs)"],
+  [/^Remis! (.+) — po (\d+) par\.$/, "Draw! $1 — $2 pairs each."],
+  [/^(.+): para (.+) i (.+)\.$/, "$1: a pair $2 and $3."],
+  [/^(.+): (.+) i (.+) — to nie para\.$/, "$1: $2 and $3 — not a pair."],
+  [/^Memory: 12 par na stole\. Gra (\d+) (osoby|osób)\. Zaczyna (.+)\.$/, "Memory: 12 pairs on the table. $1 players. $2 starts."],
+
+  // Wilki i owca
+  [/^(.+) \((.+)\) poddaje partię — wygrywa (.+) \((.+)\)\.$/, "$1 ($2) resigns — $3 ($4) wins."],
+  [/^(.+) \((.+)\) opuszcza grę — wygrywa (.+) \((.+)\)\.$/, "$1 ($2) leaves the game — $3 ($4) wins."],
+  [/^(.+): (.+?)–(.+)\.$/, "$1: $2–$3."],
+  [/^(.+) \(Owca\) dociera do górnej krawędzi — wygrywa Owca!$/, "$1 (Sheep) reaches the top edge — Sheep wins!"],
+  [/^(.+) \(Wilki\) blokuje Owcę — (.+) nie ma legalnego ruchu\. Wygrywają Wilki!$/, "$1 (Wolves) blocks the Sheep — $2 has no legal move. Wolves win!"],
+  [/^Wilki nie mają legalnego ruchu — wygrywa (.+) \(Owca\)!$/, "Wolves have no legal move — $1 (Sheep) wins!"],
+  [/^Remis: ta sama pozycja powtórzyła się (\d+)\. raz\.$/, "Draw: the same position repeated for the $1st time."],
+  [/^Remis: (\d+) półruchów z rzędu bez postępu\.$/, "Draw: $1 plies in a row without progress."],
+];
+
+/** Krótkie tokeny (kolory, role, statki, karty) w zdaniach silnika. */
+export const ENGINE_EN_TOKENS: Array<[RegExp, string]> = [
+  [/\bdom, miejsce (\d+)\b/g, "home, spot $1"],
+  [/\bpole (\d+)\b/g, "square $1"],
+  [/\bCzerwonymi\b/g, "Red"],
+  [/\bNiebieskimi\b/g, "Blue"],
+  [/\bCzerwony\b/g, "Red"],
+  [/\bNiebieski\b/g, "Blue"],
+  [/\bŻółty\b/g, "Yellow"],
+  [/\bZielony\b/g, "Green"],
+  [/\bczerwony\b/g, "red"],
+  [/\bżółty\b/g, "yellow"],
+  [/\bbiałe\b/g, "white"],
+  [/\bczarne\b/g, "black"],
+  [/\bbiała damka\b/g, "white king"],
+  [/\bbiały pion\b/g, "white pawn"],
+  [/\bczarna damka\b/g, "black king"],
+  [/\bczarny pion\b/g, "black pawn"],
+  [/\bOwca\b/g, "Sheep"],
+  [/\bWilki\b/g, "Wolves"],
+  [/\bWilka\b/g, "Wolf"],
+  [/\bWilków\b/g, "Wolves"],
+  [/\bWilk\b/g, "Wolf"],
+  [/\bLotniskowiec\b/g, "Carrier"],
+  [/\bPancernik\b/g, "Battleship"],
+  [/\bKrążownik\b/g, "Cruiser"],
+  [/\bOkręt podwodny\b/g, "Submarine"],
+  [/\bNiszczyciel\b/g, "Destroyer"],
+  [/\bJednopolowiec\b/g, "Single"],
+  [/\bCzwórka\b/g, "Four"],
+  [/\bTrójka\b/g, "Three"],
+  [/\bDwójka\b/g, "Two"],
+  [/\bDwa\b/g, "Two"],
+  [/\bTrzy\b/g, "Three"],
+  [/\bCztery\b/g, "Four"],
+  [/\bPięć\b/g, "Five"],
+  [/\bSześć\b/g, "Six"],
+  [/\bSiedem\b/g, "Seven"],
+  [/\bOsiem\b/g, "Eight"],
+  [/\bDziewiątka\b/g, "Nine"],
+  [/\bDziesiątka\b/g, "Ten"],
+  [/\bWalet\b/g, "Jack"],
+  [/\bDama\b/g, "Queen"],
+  [/\bKról\b/g, "King"],
+  [/\bAs\b/g, "Ace"],
+  [/\bkier\b/g, "hearts"],
+  [/\bpik\b/g, "spades"],
+  [/\btrefl\b/g, "clubs"],
+  [/\bkaro\b/g, "diamonds"],
+  [/\bbaza\b/g, "base"],
+  [/\bdom\b/g, "home"],
+  [/\bw lewo\b/g, "to the left"],
+  [/\bw prawo\b/g, "to the right"],
+  [/\bprzeciwko\b/g, "across"],
+  [/\bbez przekazywania\b/g, "no passing"],
+];
+
+export function applyEnginePostTokens(text: string): string {
+  let out = text;
+  for (const [re, repl] of ENGINE_EN_TOKENS) out = out.replace(re, repl);
+  return out;
+}

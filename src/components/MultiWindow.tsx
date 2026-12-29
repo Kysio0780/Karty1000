@@ -19,12 +19,14 @@ import {
   type LobbyGameId,
   type LobbySnapshot,
 } from "../network/lobbySession";
+import { t } from "../i18n";
+
 
 const LEVELS: { value: AIDifficulty; label: string }[] = [
-  { value: "easy", label: "Łatwy" },
-  { value: "medium", label: "Średni" },
-  { value: "hard", label: "Trudny" },
-  { value: "master", label: "Mistrz" },
+  { value: "easy", label: t("Łatwy") },
+  { value: "medium", label: t("Średni") },
+  { value: "hard", label: t("Trudny") },
+  { value: "master", label: t("Mistrz") },
 ];
 
 const GAME_BUTTONS: LobbyGameId[] = [
@@ -42,18 +44,18 @@ const GAME_BUTTONS: LobbyGameId[] = [
 function statusLabel(status: LobbySnapshot["status"]): string {
   switch (status) {
     case "connecting":
-      return "Łączenie…";
+      return t("Łączenie…");
     case "connected":
-      return "Połączono";
+      return t("Połączono");
     case "playing":
-      return "Gra w toku";
+      return t("Gra w toku");
     default:
-      return "Rozłączono";
+      return t("Rozłączono");
   }
 }
 
 function seatLabel(seat: number): string {
-  return seat >= 0 ? `Miejsce ${seat + 1}` : "W saloniku";
+  return seat >= 0 ? t("Miejsce {number}", { number: seat + 1 }) : t("W saloniku");
 }
 
 /** Dostępne liczby miejsc dla gry w saloniku (stałe gry + zakres Pana/Memory). */
@@ -202,7 +204,7 @@ export default function MultiWindow({
       )}
       <section
         className={`multi-window ${inGame ? "is-in-game" : ""}`}
-        aria-label="Okno multi"
+        aria-label={t("Okno multi")}
       >
         <header className="multi-window-head">
           <span className="multi-window-title">
@@ -211,15 +213,14 @@ export default function MultiWindow({
             ) : (
               <WifiOff size={17} />
             )}
-            Salonik
-          </span>
+             {t("Salonik")} </span>
           <span className={`multi-status is-${snapshot.status}`}>
             {statusLabel(snapshot.status)}
           </span>
           <button
             type="button"
             className="icon-button multi-close"
-            aria-label="Zamknij okno multi"
+            aria-label={t("Zamknij okno multi")}
             onClick={onClose}
           >
             <X size={17} />
@@ -228,7 +229,7 @@ export default function MultiWindow({
 
         <div className="multi-window-body">
           <label className="multi-field multi-name-field">
-            <span>Imię</span>
+            <span>{t("Imię")}</span>
             <input
               type="text"
               maxLength={24}
@@ -244,10 +245,10 @@ export default function MultiWindow({
           {snapshot.isHost && snapshot.code && !snapshot.started && !match ? (
             <div className="multi-code">
               <div>
-                <span className="multi-code-label">Kod pokoju</span>
+                <span className="multi-code-label">{t("Kod pokoju")}</span>
                 <strong>{snapshot.code}</strong>
               </div>
-              {qr && <img src={qr} alt="QR z kodem pokoju" />}
+              {qr && <img src={qr} alt={t("QR z kodem pokoju")} />}
               <button
                 type="button"
                 className="multi-copy"
@@ -258,7 +259,7 @@ export default function MultiWindow({
                 }}
               >
                 <Copy size={14} />
-                {copied ? "Skopiowano" : "Kopiuj"}
+                {copied ? t("Skopiowano") : t("Kopiuj")}
               </button>
             </div>
           ) : null}
@@ -269,7 +270,7 @@ export default function MultiWindow({
 
           <div className="multi-players">
             <span className="multi-section-label">
-              Gracze ({snapshot.players.length}/4)
+               {t("Gracze (")}{snapshot.players.length}/4)
             </span>
             <ul>
               {snapshot.players.map((player) => (
@@ -277,10 +278,10 @@ export default function MultiWindow({
                   <strong>{player.name}</strong>
                   <small>
                     {player.role === "host"
-                      ? "Gospodarz"
+                      ? t("Gospodarz")
                       : player.id === snapshot.selfId
-                        ? "Gość (Ty)"
-                        : "Gość"}
+                        ? t("Gość (Ty)")
+                        : t("Gość")}
                     {" · "}
                     {seatLabel(player.seat)}
                   </small>
@@ -292,13 +293,13 @@ export default function MultiWindow({
           {match ? (
             <div className="multi-game multi-match" aria-live="polite">
               <span className="multi-section-label">
-                Poczekalnia meczu · {lobbyGameLabel(match.gameId)}
+                 {t("Poczekalnia meczu ·")} {lobbyGameLabel(match.gameId)}
               </span>
               <p className="lobby-countdown-time">
                 <Hourglass size={16} aria-hidden="true" />
                 {secondsLeft > 0
-                  ? `Start za ${secondsLeft} s`
-                  : "Czekamy na start gry…"}
+                  ? t("Start za {seconds} s", { seconds: secondsLeft })
+                  : t("Czekamy na start gry…")}
               </p>
               <ul className="lobby-countdown-seats">
                 {match.seats.map((seat) => (
@@ -307,16 +308,15 @@ export default function MultiWindow({
                     className={seat.ready ? "is-ready" : "is-waiting"}
                   >
                     <span>
-                      Miejsce {seat.seat + 1}: <strong>{seat.name}</strong>
-                      {seat.seat === 0 ? " (gospodarz)" : " (gość)"}
+                       {t("Miejsce")} {seat.seat + 1}: <strong>{seat.name}</strong>
+                      {seat.seat === 0 ? t(" (gospodarz)") : t(" (gość)")}
                     </span>
                     <small>
                       {seat.ready ? (
                         <>
-                          <Check size={13} aria-hidden="true" /> Gotowy
-                        </>
+                          <Check size={13} aria-hidden="true" />  {t("Gotowy")} </>
                       ) : (
-                        "Czeka na „Gotowy”…"
+                        t("Czeka na „Gotowy”…")
                       )}
                     </small>
                   </li>
@@ -330,13 +330,11 @@ export default function MultiWindow({
                   onClick={onReady}
                 >
                   <Check size={16} aria-hidden="true" />
-                  {match.selfReady ? "Gotowy ✓" : "Gotowy"}
+                  {match.selfReady ? t("Gotowy ✓") : t("Gotowy")}
                 </button>
               ) : (
                 <p className="multi-note">
-                  Nie bierzesz udziału w tej partii — czekasz w saloniku jako
-                  obserwator. Po zakończeniu gry wszyscy wracają do saloniku.
-                </p>
+                   {t("Nie bierzesz udziału w tej partii — czekasz w saloniku jako obserwator. Po zakończeniu gry wszyscy wracają do saloniku.")} </p>
               )}
               {snapshot.isHost ? (
                 <button
@@ -344,15 +342,13 @@ export default function MultiWindow({
                   className="button button-outline"
                   onClick={onCancelCountdown}
                 >
-                  Wróć do wyboru gry
-                </button>
+                   {t("Wróć do wyboru gry")} </button>
               ) : null}
             </div>
           ) : snapshot.isHost && !snapshot.started ? (
             <div className="multi-game">
               <span className="multi-section-label">
-                Krok 3 · gra i warianty (wybiera gospodarz)
-              </span>
+                 {t("Krok 3 · gra i warianty (wybiera gospodarz)")} </span>
               <div className="multi-game-buttons">
                 {GAME_BUTTONS.map((gameId) => (
                   <button
@@ -369,7 +365,7 @@ export default function MultiWindow({
               </div>
               {gameConfig && countOptions(gameConfig.gameId).length > 1 ? (
                 <label className="multi-field">
-                  <span>Liczba miejsc w grze</span>
+                  <span>{t("Liczba miejsc w grze")}</span>
                   <select
                     value={gameConfig.playerCount}
                     onChange={(event) =>
@@ -384,14 +380,14 @@ export default function MultiWindow({
                   >
                     {countOptions(gameConfig.gameId).map((count) => (
                       <option key={count} value={count}>
-                        {count} {count === 1 ? "miejsce" : "miejsca"}
+                        {count} {count === 1 ? t("miejsce") : t("miejsca")}
                       </option>
                     ))}
                   </select>
                 </label>
               ) : null}
               <label className="multi-field">
-                <span>Poziom AI</span>
+                <span>{t("Poziom AI")}</span>
                 <select
                   value={level}
                   onChange={(event) => {
@@ -410,10 +406,10 @@ export default function MultiWindow({
                 </select>
               </label>
               {gameConfig && guests.length > 0 ? (
-                <div className="multi-lineup" role="group" aria-label="Wybierz skład gry">
+                <div className="multi-lineup" role="group" aria-label={t("Wybierz skład gry")}>
                   <span className="multi-section-label">
-                    Wybierz skład gry ({selectedGuests.length}/{maxGuests}{" "}
-                    {maxGuests === 1 ? "miejsce dla gościa" : "miejsc dla gości"})
+                     {t("Wybierz skład gry (")}{selectedGuests.length}/{maxGuests}{" "}
+                    {maxGuests === 1 ? t("miejsce dla gościa") : t("miejsc dla gości")})
                   </span>
                   <ul>
                     {guests.map((guest) => {
@@ -435,8 +431,10 @@ export default function MultiWindow({
                             <strong>{guest.name}</strong>
                             <small>
                               {checked
-                                ? `Miejsce ${guest.seat + 1}`
-                                : "W saloniku (obserwator)"}
+                                ? t("Miejsce {number}", {
+                                    number: guest.seat + 1,
+                                  })
+                                : t("W saloniku (obserwator)")}
                             </small>
                           </button>
                         </li>
@@ -444,10 +442,7 @@ export default function MultiWindow({
                     })}
                   </ul>
                   <p className="multi-note">
-                    Wybrani goście zasiądą na miejscach 2–{Math.max(1, maxGuests + 1)}.
-                    Niewybrani zostają w saloniku jako obserwatorzy i zagrają w
-                    kolejnej rundzie. Brakujące miejsca zajmuje AI.
-                  </p>
+                     {t("Wybrani goście zasiądą na miejscach 2–")}{Math.max(1, maxGuests + 1)}{t(". Niewybrani zostają w saloniku jako obserwatorzy i zagrają w kolejnej rundzie. Brakujące miejsca zajmuje AI.")} </p>
                 </div>
               ) : null}
               {snapshot.error && <p className="multi-error">{snapshot.error}</p>}
@@ -458,27 +453,24 @@ export default function MultiWindow({
                 onClick={onStartGame}
               >
                 <Settings2 size={15} />
-                Rozpocznij grę
-              </button>
+                 {t("Rozpocznij grę")} </button>
             </div>
           ) : snapshot.started && snapshot.spectating ? (
             <p className="multi-note">
-              Gra w toku. Jesteś w saloniku jako obserwator — w kolejnej rundzie
-              host może znów wybrać Cię do składu.
-            </p>
+               {t("Gra w toku. Jesteś w saloniku jako obserwator — w kolejnej rundzie host może znów wybrać Cię do składu.")} </p>
           ) : !snapshot.started ? (
             <p className="multi-note">
               {snapshot.isHost
-                ? "Wybierz grę w panelu gospodarza."
-                : "Gospodarz wybiera grę i warianty."}
+                ? t("Wybierz grę w panelu gospodarza.")
+                : t("Gospodarz wybiera grę i warianty.")}
             </p>
           ) : null}
 
           <div className="multi-chat">
-            <span className="multi-section-label">Czat</span>
+            <span className="multi-section-label">{t("Czat")}</span>
             <div className="multi-chat-log" ref={chatRef} role="log">
               {snapshot.chat.length === 0 && (
-                <p className="multi-chat-empty">Brak wiadomości.</p>
+                <p className="multi-chat-empty">{t("Brak wiadomości.")}</p>
               )}
               {snapshot.chat.map((entry) => (
                 <p
@@ -488,7 +480,7 @@ export default function MultiWindow({
                   }
                 >
                   {entry.kind === "chat" && (
-                    <strong>{entry.from ?? "Gracz"}: </strong>
+                    <strong>{entry.from ?? t("Gracz")}: </strong>
                   )}
                   {entry.text}
                 </p>
@@ -512,17 +504,16 @@ export default function MultiWindow({
               maxLength={300}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              placeholder="Napisz wiadomość…"
-              aria-label="Wiadomość czatu"
+              placeholder={t("Napisz wiadomość…")}
+              aria-label={t("Wiadomość czatu")}
             />
-            <button type="submit" className="button button-green" aria-label="Wyślij">
+            <button type="submit" className="button button-green" aria-label={t("Wyślij")}>
               <Send size={15} />
             </button>
           </form>
           <button type="button" className="button button-outline" onClick={onLeave}>
             <LogOut size={15} />
-            Opuść salonik
-          </button>
+             {t("Opuść salonik")} </button>
         </footer>
       </section>
     </>

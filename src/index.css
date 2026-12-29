@@ -3119,6 +3119,59 @@ button svg {
   background: var(--accent-wash);
   border-color: var(--green);
 }
+/* Wybór języka PL/EN w prawym górnym rogu menu (obok statusu saloniku
+   i ustawień wyglądu); segment 44 px wysokości, bez nachodzenia na logo. */
+.start-lang-toggle {
+  position: absolute;
+  top: 14px;
+  right: 124px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  padding: 3px;
+  box-sizing: border-box;
+  border: 1px solid var(--border-control);
+  border-radius: 10px;
+  background: var(--bg-panel);
+}
+.start-lang-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 36px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-subtle);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.start-lang-option:hover,
+.start-lang-option:focus-visible {
+  background: var(--accent-wash);
+  color: var(--green);
+}
+.start-lang-option:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+.start-lang-option.is-active {
+  background: var(--green);
+  color: #fff;
+}
+[data-theme="dark"] .start-lang-option {
+  color: var(--text-subtle);
+}
+[data-theme="dark"] .start-lang-option.is-active {
+  color: #fff;
+}
 [data-theme="dark"] .start-page {
   background:
     radial-gradient(circle at 12% 0%, var(--bg-glow) 0%, transparent 55%),

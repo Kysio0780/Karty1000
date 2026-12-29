@@ -13,6 +13,8 @@ import {
   Trophy,
   X,
 } from "lucide-react";
+import { t, tr } from "../i18n";
+
 
 export interface InfoPlayer {
   name: string;
@@ -121,12 +123,12 @@ export function InfoSheet({
           onPointerUp={onDragEnd}
         />
         <div className="info-header">
-          <h2 id="info-title">Stolik</h2>
+          <h2 id="info-title">{t("Stolik")}</h2>
           <button
             ref={closeRef}
             type="button"
             className="info-close"
-            aria-label="Zamknij panel"
+            aria-label={t("Zamknij panel")}
             onClick={onClose}
           >
             <X size={20} />
@@ -134,11 +136,10 @@ export function InfoSheet({
         </div>
 
         <div className="info-body">
-          <section className="info-section" aria-label="Wyniki">
+          <section className="info-section" aria-label={t("Wyniki")}>
             <div className="info-section-head">
               <Trophy size={16} />
-              Wyniki
-            </div>
+               {t("Wyniki")} </div>
             <div className="info-players">
               {players.map((player) => (
                 <div
@@ -147,7 +148,7 @@ export function InfoSheet({
                 >
                   <span className="info-player-name">
                     {player.name}
-                    {player.isHuman && <em> Ty</em>}
+                    {player.isHuman && <em>  {t("Ty")}</em>}
                   </span>
                   <span className="info-player-detail">{player.detail}</span>
                   <strong>{player.value}</strong>
@@ -156,17 +157,16 @@ export function InfoSheet({
             </div>
           </section>
 
-          <section className="info-section" aria-label="Przebieg">
+          <section className="info-section" aria-label={t("Przebieg")}>
             <div className="info-section-head">
               <History size={16} />
-              Przebieg
-            </div>
+               {t("Przebieg")} </div>
             {events.length === 0 ? (
-              <p className="info-empty">Brak zdarzeń w tym rozdaniu.</p>
+              <p className="info-empty">{t("Brak zdarzeń w tym rozdaniu.")}</p>
             ) : (
               <ol className="info-events">
                 {events.map((event, index) => (
-                  <li key={`${event.text}-${index}`}>{event.text}</li>
+                  <li key={`${event.text}-${index}`}>{tr(event.text)}</li>
                 ))}
               </ol>
             )}
@@ -176,14 +176,14 @@ export function InfoSheet({
             <span className="info-icon">
               <BookOpen size={18} />
             </span>
-            <span className="info-label">Zasady gry</span>
+            <span className="info-label">{t("Zasady gry")}</span>
             <ChevronRight size={16} />
           </button>
           <button type="button" className="info-row" onClick={onSettings}>
             <span className="info-icon">
               <Settings2 size={18} />
             </span>
-            <span className="info-label">Ustawienia</span>
+            <span className="info-label">{t("Ustawienia")}</span>
             <ChevronRight size={16} />
           </button>
         </div>
@@ -191,16 +191,14 @@ export function InfoSheet({
         <div className="info-footer">
           <button type="button" className="button button-outline" onClick={onNewGame}>
             <Play size={15} />
-            Nowa gra
-          </button>
+             {t("Nowa gra")} </button>
           <button
             type="button"
             className="button button-danger"
             onClick={onExit}
           >
             <LogOut size={15} />
-            Wyjdź do menu
-          </button>
+             {t("Wyjdź do menu")} </button>
         </div>
       </div>
     </div>

@@ -81,6 +81,8 @@ import fwK1 from "../assets/statki/efekty/fajerwerk-k1.svg";
 import fwK2 from "../assets/statki/efekty/fajerwerk-k2.svg";
 import fwK3 from "../assets/statki/efekty/fajerwerk-k3.svg";
 import fwSerpA from "../assets/statki/efekty/serpentyna-a.svg";
+import { t, tr } from "../i18n";
+
 
 const speedDelay = { slow: 1300, normal: 800, fast: 380 };
 const SHOT_LOCK_MS = 900;
@@ -980,19 +982,19 @@ export default function StatkiTable({
   }
 
   const humanStatus = gameOver
-    ? "Koniec gry"
+    ? t("Koniec gry")
     : isSetup
       ? fleet.ready
-        ? "Flota gotowa"
-        : "Układasz flotę"
+        ? t("Flota gotowa")
+        : t("Układasz flotę")
       : myTurn
-        ? "Twój strzał"
-        : `Strzela: ${state.playerNames[state.turn]}`;
+        ? t("Twój strzał")
+        : t("Strzela: {name}", { name: state.playerNames[state.turn] });
 
   const resultTitle = gameOver
-    ? `Wygrana: ${state.playerNames[state.winner ?? 0]}`
+    ? t("Wygrana: {name}", { name: state.playerNames[state.winner ?? 0] })
     : "";
-  const resultSubtitle = gameOver ? "Cała flota przeciwnika zatopiona." : "";
+  const resultSubtitle = gameOver ? t("Cała flota przeciwnika zatopiona.") : "";
   const winnerSeat = state.winner ?? 0;
   const winnerRevealShips = gameOver
     ? (state.fleets[winnerSeat]?.ships ?? []).filter(
@@ -1051,7 +1053,7 @@ export default function StatkiTable({
         className={`statki-board statki-board-own ${
           active ? "is-active" : "is-idle"
         }`}
-        aria-label="Twoja flota"
+        aria-label={t("Twoja flota")}
       >
         <div className="statki-board-columns" aria-hidden="true">
           <span />
@@ -1068,7 +1070,7 @@ export default function StatkiTable({
           <div
             className="statki-grid"
             role="grid"
-            aria-label="Twoja plansza 10 na 10"
+            aria-label={t("Twoja plansza 10 na 10")}
           >
             <div className="statki-ships" aria-hidden="true">
               {ownShipOverlays}
@@ -1127,9 +1129,12 @@ export default function StatkiTable({
                     aria-label={
                       ship
                         ? variant === "classic"
-                          ? `${label}: obróć ${ship.name}`
-                          : `${label}: ${ship.name}`
-                        : `${label}: ustaw statek`
+                          ? t("{label}: obróć {ship}", {
+                              label,
+                              ship: tr(ship.name),
+                            })
+                          : t("{label}: {ship}", { label, ship: tr(ship.name) })
+                        : t("{label}: ustaw statek", { label })
                     }
                     onClick={() => handleSetupCell(index)}
                     onMouseEnter={() => setHoverCell(index)}
@@ -1152,7 +1157,10 @@ export default function StatkiTable({
                   role="gridcell"
                   aria-label={
                     shot
-                      ? `${label}: ${shot.hit ? "trafienie" : "pudło"}`
+                      ? t("{label}: {result}", {
+        label,
+        result: shot.hit ? t("trafienie") : t("pudło"),
+      })
                       : ship
                         ? `${label}: ${ship.name}`
                         : label
@@ -1237,7 +1245,7 @@ export default function StatkiTable({
         className={`statki-board statki-board-tracking ${
           active ? "is-active" : "is-idle"
         }`}
-        aria-label="Plansza strzałów"
+        aria-label={t("Plansza strzałów")}
       >
         <div className="statki-board-columns" aria-hidden="true">
           <span />
@@ -1254,7 +1262,7 @@ export default function StatkiTable({
           <div
             className="statki-grid"
             role="grid"
-            aria-label="Plansza przeciwnika 10 na 10"
+            aria-label={t("Plansza przeciwnika 10 na 10")}
           >
             <div className="statki-ships" aria-hidden="true">
               {trackingShipOverlays}
@@ -1295,22 +1303,24 @@ export default function StatkiTable({
                   role="gridcell"
                   aria-label={
                     shipHere
-                      ? `${label}: ${
-                          sunkHere
-                            ? "zatopiony statek"
+                      ? t("{label}: {state}", {
+                          label,
+                          state: sunkHere
+                            ? t("zatopiony statek")
                             : shot?.hit
-                              ? `trafienie w ${shipHere.name}`
-                              : `statek: ${shipHere.name}`
-                        }`
+                              ? t("trafienie w {ship}", { ship: shipHere.name })
+                              : t("statek: {ship}", { ship: shipHere.name }),
+                        })
                       : shot
-                        ? `${label}: ${
-                            sunkHere
-                              ? "zatopiony statek"
+                        ? t("{label}: {state}", {
+                            label,
+                            state: sunkHere
+                              ? t("zatopiony statek")
                               : shot.hit
-                                ? "trafienie"
-                                : "pudło"
-                          }`
-                        : `${label}: strzał`
+                                ? t("trafienie")
+                                : t("pudło"),
+                          })
+                        : t("{label}: strzał", { label })
                   }
                   aria-disabled={shot ? "true" : undefined}
                   disabled={!myTurn || locked || !!shot || !online}
@@ -1342,9 +1352,9 @@ export default function StatkiTable({
   // „Losuj rozmieszczenie”/„Gotowy”. Musi leżeć w .play-column (globalna
   // reguła ukrywa .game-aside), więc renderujemy go w .statki-setup-stage.
   const setupPanel = (
-    <section className="statki-setup-panel" aria-label="Układanie floty">
+    <section className="statki-setup-panel" aria-label={t("Układanie floty")}>
       <div className="statki-setup-panel-head">
-        <h2>Twoja flota</h2>
+        <h2>{t("Twoja flota")}</h2>
         <Ship size={16} aria-hidden="true" />
       </div>
       <div className="statki-fleet-list">
@@ -1368,7 +1378,9 @@ export default function StatkiTable({
                 aria-pressed={placedOnBoard ? undefined : isArmed}
                 aria-label={
                   placedOnBoard
-                    ? `Zdejmij statek z planszy: ${spec.name}`
+                    ? t("Zdejmij statek z planszy: {name}", {
+                        name: tr(spec.name),
+                      })
                     : undefined
                 }
               >
@@ -1378,12 +1390,15 @@ export default function StatkiTable({
                   aria-hidden="true"
                 />
                 <span className="statki-fleet-name">
-                  {spec.name}
+                  {tr(spec.name)}
                   <span className="statki-fleet-meta">
-                    {spec.length} pól ·{" "}
+                    {spec.length}  {t("pól ·")}{" "}
                     {placedOnBoard
-                      ? `${built}/${spec.length} pól`
-                      : "do ułożenia"}
+                      ? t("{built}/{total} pól", {
+                          built,
+                          total: spec.length,
+                        })
+                      : t("do ułożenia")}
                   </span>
                 </span>
                 <span className="statki-fleet-status" aria-hidden="true">
@@ -1396,8 +1411,10 @@ export default function StatkiTable({
                   className="statki-fleet-remove"
                   onClick={() => removePlacedShip(spec.id)}
                   disabled={fleet.ready || !online}
-                  aria-label={`Usuń statek z planszy: ${spec.name}`}
-                  title="Usuń z planszy"
+                  aria-label={t("Usuń statek z planszy: {name}", {
+                  name: spec.name,
+                })}
+                  title={t("Usuń z planszy")}
                 >
                   <X size={14} aria-hidden="true" />
                 </button>
@@ -1411,7 +1428,7 @@ export default function StatkiTable({
           <div
             className="statki-orientation"
             role="group"
-            aria-label="Ustawienie statku"
+            aria-label={t("Ustawienie statku")}
           >
             <button
               type="button"
@@ -1420,8 +1437,7 @@ export default function StatkiTable({
               disabled={fleet.ready}
               aria-pressed={orientation === "h"}
             >
-              Poziomo
-            </button>
+               {t("Poziomo")} </button>
             <button
               type="button"
               className={orientation === "v" ? "is-active" : ""}
@@ -1429,8 +1445,7 @@ export default function StatkiTable({
               disabled={fleet.ready}
               aria-pressed={orientation === "v"}
             >
-              Pionowo
-            </button>
+               {t("Pionowo")} </button>
           </div>
         )}
         <div className="statki-setup-actions">
@@ -1440,8 +1455,7 @@ export default function StatkiTable({
             onClick={placeRandom}
             disabled={fleet.ready || !online}
           >
-            Losuj rozmieszczenie
-          </button>
+             {t("Losuj rozmieszczenie")} </button>
           <button
             type="button"
             className="button button-gold"
@@ -1449,17 +1463,17 @@ export default function StatkiTable({
             disabled={!allPlaced || fleet.ready || !online}
             aria-disabled={!allPlaced || fleet.ready || !online}
           >
-            Gotowy <Check size={15} />
+             {t("Gotowy")} <Check size={15} />
           </button>
         </div>
         <p className="statki-hint">
           {fleet.ready
             ? waitingForOpponent
-              ? "Czekam na drugiego gracza…"
-              : "Flota gotowa."
+              ? t("Czekam na drugiego gracza…")
+              : t("Flota gotowa.")
             : variant === "classic"
-              ? "Kliknij statek z listy, potem pole na planszy. Kliknięcie ustawionego statku na planszy obraca go, a „×” przy nazwie usuwa go z planszy."
-              : "Klikaj pola, żeby budować statek — każde kolejne pole musi dotykać poprzednich bokiem. Kliknięcie pola statku usuwa je, a „×” przy nazwie usuwa cały statek z planszy."}
+              ? t("Kliknij statek z listy, potem pole na planszy. Kliknięcie ustawionego statku na planszy obraca go, a „×” przy nazwie usuwa go z planszy.")
+              : t("Klikaj pola, żeby budować statek — każde kolejne pole musi dotykać poprzednich bokiem. Kliknięcie pola statku usuwa je, a „×” przy nazwie usuwa cały statek z planszy.")}
         </p>
       </div>
     </section>
@@ -1467,13 +1481,13 @@ export default function StatkiTable({
 
   return (
     <div className={`game-layout statki-layout statki-phase-${state.phase}`}>
-      <section className="play-column" aria-label="Stół do gry w Statki">
+      <section className="play-column" aria-label={t("Stół do gry w Statki")}>
         <div className="section-heading">
           <h2>
-            Twój stolik<span className="table-mode">Statki</span>
+             {t("Twój stolik")}<span className="table-mode">{t("Statki")}</span>
           </h2>
           <span className="round-number">
-            {isSetup ? "Układanie floty" : `Strzały ${state.moveCount}`}
+            {isSetup ? t("Układanie floty") : t("Strzały {count}", { count: state.moveCount })}
           </span>
         </div>
 
@@ -1486,10 +1500,9 @@ export default function StatkiTable({
             <div>
               <strong>{state.playerNames[opponentSeat]}</strong>
               <span>
-                {statkiRemainingShips(state, opponentSeat)} z{" "}
+                {statkiRemainingShips(state, opponentSeat)}  {t("z")}{" "}
                 {state.fleets[opponentSeat].ships.length || specs.length}{" "}
-                statków · {statkiHitsBy(state, opponentSeat)} trafień
-              </span>
+                 {t("statków ·")} {statkiHitsBy(state, opponentSeat)}  {t("trafień")} </span>
             </div>
             <span
               className={`statki-turn-chip${myTurn ? " is-mine" : ""}${
@@ -1498,10 +1511,10 @@ export default function StatkiTable({
             >
               <Crosshair size={13} aria-hidden="true" />
               {gameOver
-                ? "Koniec"
+                ? t("Koniec")
                 : myTurn
-                  ? "Twój strzał"
-                  : `Strzela ${state.playerNames[state.turn]}`}
+                  ? t("Twój strzał")
+                  : t("Strzela {name}", { name: state.playerNames[state.turn] })}
             </span>
           </div>
         )}
@@ -1511,20 +1524,23 @@ export default function StatkiTable({
             {renderOwnBoard(true)}
             {setupPanel}
             <div className="statki-setup-help">
-              <span className="eyebrow">ROZMIESZCZENIE</span>
-              <h3>Ułóż całą flotę.</h3>
+              <span className="eyebrow">{t("ROZMIESZCZENIE")}</span>
+              <h3>{t("Ułóż całą flotę.")}</h3>
               <p>
                 {allPlaced
-                  ? "Cała flota jest na planszy. Kliknij „Gotowy”, żeby zacząć strzelać."
-                  : `Ustawionych statków: ${fleet.ships.filter((ship) => ship.cells.length >= ship.length).length} z ${specs.length}. Statki nie mogą się stykać, także narożnikami.`}
+                  ? t("Cała flota jest na planszy. Kliknij „Gotowy”, żeby zacząć strzelać.")
+                  : t("Ustawionych statków: {placed} z {total}. Statki nie mogą się stykać, także narożnikami.", {
+                    placed: fleet.ships.filter(
+                      (ship) => ship.cells.length >= ship.length,
+                    ).length,
+                    total: specs.length,
+                  })}
               </p>
               <ul className="statki-setup-legend">
                 <li>
-                  <span className="statki-legend-swatch is-hull" /> Kadłub statku
-                </li>
+                  <span className="statki-legend-swatch is-hull" />  {t("Kadłub statku")} </li>
                 <li>
-                  <span className="statki-legend-swatch is-water" /> Puste pole
-                </li>
+                  <span className="statki-legend-swatch is-water" />  {t("Puste pole")} </li>
               </ul>
             </div>
           </div>
@@ -1549,9 +1565,8 @@ export default function StatkiTable({
           <span>{humanStatus}</span>
           <span className="statki-status-sep" />
           <span>
-            Flota: {statkiRemainingShips(state, humanSeat)}/{specs.length} ·{" "}
-            {statkiHitsBy(state, humanSeat)} trafień
-          </span>
+             {t("Flota:")} {statkiRemainingShips(state, humanSeat)}/{specs.length} ·{" "}
+            {statkiHitsBy(state, humanSeat)}  {t("trafień")} </span>
         </div>
 
         <footer className="table-footer">
@@ -1559,28 +1574,27 @@ export default function StatkiTable({
             <Check size={13} />
             {link
               ? link.connected
-                ? "Gra przez Wi-Fi — partia nie zapisuje się lokalnie"
-                : "Łączenie przez Wi-Fi…"
+                ? t("Gra przez Wi-Fi — partia nie zapisuje się lokalnie")
+                : t("Łączenie przez Wi-Fi…")
               : saved
-                ? "Twoja partia zapisuje się automatycznie"
-                : "Zapis niedostępny w tej przeglądarce"}
+                ? t("Twoja partia zapisuje się automatycznie")
+                : t("Zapis niedostępny w tej przeglądarce")}
           </span>
           <span>
-            {variant === "shapes" ? "Kształty" : "Klasyczna"} · 10×10, flota{" "}
-            {fleetCells} pól.
-          </span>
+            {variant === "shapes" ? t("Kształty") : t("Klasyczna")}  {t("· 10×10, flota")}{" "}
+            {fleetCells}  {t("pól.")} </span>
         </footer>
       </section>
 
-      <aside className="game-aside" aria-label="Przebieg partii Statki">
+      <aside className="game-aside" aria-label={t("Przebieg partii Statki")}>
         <section className="score-section">
           <div className="aside-heading">
-            <h2>Przy stoliku</h2>
+            <h2>{t("Przy stoliku")}</h2>
             <UsersRound size={16} />
           </div>
           <div className="score-caption">
-            <span>GRACZ</span>
-            <span>STATKI</span>
+            <span>{t("GRACZ")}</span>
+            <span>{t("STATKI")}</span>
           </div>
           <div className="score-list">
             {state.playerNames.map((name, seat) => (
@@ -1594,9 +1608,9 @@ export default function StatkiTable({
                 <div className="score-name">
                   <strong>
                     {name}
-                    {seat === humanSeat && <span> to Ty</span>}
+                    {seat === humanSeat && <span>  {t("to Ty")}</span>}
                   </strong>
-                  <span>{statkiHitsBy(state, seat)} trafień</span>
+                  <span>{statkiHitsBy(state, seat)}  {t("trafień")}</span>
                 </div>
                 <strong className="score-value">
                   {statkiSunkShips(state, seat)}
@@ -1608,7 +1622,7 @@ export default function StatkiTable({
 
         <section className="activity-section activity-open">
           <div className="aside-heading">
-            <h2>Przebieg partii</h2>
+            <h2>{t("Przebieg partii")}</h2>
           </div>
           <div className="activity-list" aria-live="polite">
             {[...state.log]
@@ -1624,19 +1638,17 @@ export default function StatkiTable({
                   key={event.id}
                 >
                   <span className="activity-bullet" />
-                  <p>{event.text}</p>
+                  <p>{tr(event.text)}</p>
                 </div>
               ))}
           </div>
         </section>
 
         <section className="table-tip statki-tip">
-          <span className="eyebrow">JAK GRAĆ</span>
-          <h3>Zatop całą flotę przeciwnika.</h3>
+          <span className="eyebrow">{t("JAK GRAĆ")}</span>
+          <h3>{t("Zatop całą flotę przeciwnika.")}</h3>
           <p>
-            Trafienie daje kolejny strzał, pudło oddaje kolejkę. Statki nie
-            mogą się stykać, także po przekątnej.
-          </p>
+             {t("Trafienie daje kolejny strzał, pudło oddaje kolejkę. Statki nie mogą się stykać, także po przekątnej.")} </p>
         </section>
       </aside>
 
@@ -1647,11 +1659,13 @@ export default function StatkiTable({
           className="statki-reveal"
           role="status"
           aria-live="polite"
-          aria-label={`Koniec partii. Flota zwycięzcy: ${state.playerNames[winnerSeat]}`}
+          aria-label={t("Koniec partii. Flota zwycięzcy: {name}", {
+            name: state.playerNames[winnerSeat],
+          })}
         >
           <div className="statki-reveal-card">
-            <span className="statki-reveal-eyebrow">KONIEC PARTII</span>
-            <strong className="statki-reveal-title">Flota zwycięzcy</strong>
+            <span className="statki-reveal-eyebrow">{t("KONIEC PARTII")}</span>
+            <strong className="statki-reveal-title">{t("Flota zwycięzcy")}</strong>
             <span className="statki-reveal-name">
               {state.playerNames[winnerSeat]}
             </span>
@@ -1717,7 +1731,7 @@ export default function StatkiTable({
         <button
           type="button"
           className="statki-fx-catch"
-          aria-label="Zamknij fajerwerki i pokaż wynik"
+          aria-label={t("Zamknij fajerwerki i pokaż wynik")}
           onClick={finishGameOverFx}
         />
       )}
@@ -1752,12 +1766,12 @@ export default function StatkiTable({
                   </span>
                   <span className="statki-result-detail">
                     <span>
-                      zatopione u przeciwnika:{" "}
+                       {t("zatopione u przeciwnika:")}{" "}
                       {statkiSunkShips(state, 1 - seat)}/
                       {state.fleets[1 - seat].ships.length || specs.length}
                     </span>
                     <span>
-                      stracone: {statkiSunkShips(state, seat)}/
+                       {t("stracone:")} {statkiSunkShips(state, seat)}/
                       {state.fleets[seat].ships.length || specs.length}
                     </span>
                   </span>
@@ -1771,7 +1785,7 @@ export default function StatkiTable({
               className="button button-green modal-primary"
               onClick={onNewGame}
             >
-              Nowa partia <RotateCcw size={15} />
+               {t("Nowa partia")} <RotateCcw size={15} />
             </button>
             {onMenu && (
               <button
@@ -1779,7 +1793,7 @@ export default function StatkiTable({
                 className="button button-outline modal-primary"
                 onClick={onMenu}
               >
-                Menu <ArrowRight size={15} />
+                 {t("Menu")} <ArrowRight size={15} />
               </button>
             )}
           </div>

@@ -39,6 +39,8 @@ import {
 import { loadPanGame, savePanGame } from "./storage";
 import { TrophyIcon } from "../components/TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
+import { t, tr } from "../i18n";
+
 
 const speedDelay = { slow: 1500, normal: 900, fast: 350 };
 
@@ -72,7 +74,7 @@ function PanLetters({ letters }: { letters: number }) {
           {letter}
         </span>
       ))}
-      <span className="sr-only">litery: {panLettersLabel(letters)}</span>
+      <span className="sr-only">{t("litery:")} {panLettersLabel(letters)}</span>
     </span>
   );
 }
@@ -292,21 +294,33 @@ export default function PanTable({
   const resultTitle =
     state.phase === "gameOver"
       ? state.winner !== null
-        ? `${state.playerNames[state.winner]} wygrywa partię.`
-        : "Koniec partii."
+        ? t("{name} wygrywa partię.", { name: state.playerNames[state.winner] })
+        : t("Koniec partii.")
       : state.result?.letter !== null && state.result?.letter !== undefined
-      ? `${state.playerNames[state.result.letter]} dostaje literę ${PAN_LETTERS[Math.max(0, state.result.letterIndex)]}.`
+      ? t("{name} dostaje literę {letter}.", {
+          name: state.playerNames[state.result.letter],
+          letter: PAN_LETTERS[Math.max(0, state.result.letterIndex)],
+        })
       : roundHitMoveLimit
-      ? `Limit ${PAN_MAX_MOVES_PER_ROUND} ruchów — rozdanie bez liter (remis).`
-      : "Rozdanie bez litery.";
+      ? t("Limit {limit} ruchów — rozdanie bez liter (remis).", {
+          limit: PAN_MAX_MOVES_PER_ROUND,
+        })
+      : t("Rozdanie bez litery.");
   const resultSubtitle =
     state.phase === "gameOver"
-      ? "Ktoś zebrał komplet P-A-N. Czas na nową partię."
+      ? t("Ktoś zebrał komplet P-A-N. Czas na nową partię.")
       : state.result?.letter !== null && state.result?.letter !== undefined
-      ? `Rozdanie ${state.round} rozstrzygnięte. Litery zostają przy graczach do końca partii.`
+      ? t("Rozdanie {round} rozstrzygnięte. Litery zostają przy graczach do końca partii.", {
+          round: state.round,
+        })
       : roundHitMoveLimit
-      ? `Rozdanie ${state.round} przerwane po ${PAN_MAX_MOVES_PER_ROUND} ruchach — nikt nie dostaje litery, gramy dalej.`
-      : `Rozdanie ${state.round} skończyło się bez litery — wszyscy wyszli z kart.`;
+      ? t("Rozdanie {round} przerwane po {limit} ruchach — nikt nie dostaje litery, gramy dalej.", {
+          round: state.round,
+          limit: PAN_MAX_MOVES_PER_ROUND,
+        })
+      : t("Rozdanie {round} skończyło się bez litery — wszyscy wyszli z kart.", {
+          round: state.round,
+        });
 
   // Build opponents array for TableLayout
   const opponents = opponentDisplaySeats.map((seat) => {
@@ -333,13 +347,13 @@ export default function PanTable({
 
   return (
     <div className="game-layout">
-      <section className="play-column" aria-label="Stół do gry w Pana">
+      <section className="play-column" aria-label={t("Stół do gry w Pana")}>
         <div className="section-heading">
           <h2>
-            Twój stolik<span className="table-mode">Pan</span>
+             {t("Twój stolik")}<span className="table-mode">{t("Pan")}</span>
           </h2>
           <span className="round-number">
-            Rozdanie {String(state.round).padStart(2, "0")}
+             {t("Rozdanie")} {String(state.round).padStart(2, "0")}
           </span>
         </div>
 
@@ -350,16 +364,16 @@ export default function PanTable({
           status={
             <span
               className="pan-moves-count"
-              aria-label="Rozdanie i ruchy w tym rozdaniu"
+              aria-label={t("Rozdanie i ruchy w tym rozdaniu")}
             >
-              Rozdanie {String(state.round).padStart(2, "0")} · Ruchy:{" "}
+               {t("Rozdanie")} {String(state.round).padStart(2, "0")}  {t("· Ruchy:")}{" "}
               {movesInRound}/{PAN_MAX_MOVES_PER_ROUND}
             </span>
           }
           center={
             <div className="pan-stack-center">
-              <span className="table-eyebrow">WIERZCH STOSU</span>
-              <div className="pan-stack" aria-label="Stos kart">
+              <span className="table-eyebrow">{t("WIERZCH STOSU")}</span>
+              <div className="pan-stack" aria-label={t("Stos kart")}>
                 {state.stack.slice(-6).map((card, index, shown) => {
                   const isTop = index === shown.length - 1;
                   return (
@@ -382,8 +396,10 @@ export default function PanTable({
               </div>
               <span className="pan-stack-caption">
                 {topValue === 0
-                  ? "Na stole leży tylko 9♥ — każda karta wchodzi"
-                  : `Musisz wyłożyć ${topCard.rank} lub starszą kartę`}
+                  ? t("Na stole leży tylko 9♥ — każda karta wchodzi")
+                  : t("Musisz wyłożyć {rank} lub starszą kartę", {
+                      rank: topCard.rank,
+                    })}
               </span>
             </div>
           }
@@ -391,7 +407,7 @@ export default function PanTable({
             <div
               ref={handRef}
               className={`human-hand pan-hand ${handCount > 12 ? "hand-large" : ""}`}
-              aria-label="Twoje karty"
+              aria-label={t("Twoje karty")}
             >
               {state.hands[humanSeat].map((card, index) => {
                 const selectedCard = selected.includes(card.id);
@@ -424,10 +440,10 @@ export default function PanTable({
               <span className="human-seat-divider" />
               <span className="human-status">
                 {myTurn
-                  ? "Twój ruch"
+                  ? t("Twój ruch")
                   : state.phase === "playing"
-                  ? `${state.playerNames[state.turn]} myśli…`
-                  : "Rozdanie zakończone"}
+                  ? t("{name} myśli…", { name: state.playerNames[state.turn] })
+                  : t("Rozdanie zakończone")}
               </span>
             </div>
           }
@@ -445,20 +461,22 @@ export default function PanTable({
                 onClick={() => dispatch({ type: "TAKE", player: humanSeat })}
                 title={
                   takeCount === 0
-                    ? "Stos ma tylko 9♥ — bierzesz na czysto"
-                    : `Bierzesz ${takeCount} wierzchnie karty`
+                    ? t("Stos ma tylko 9♥ — bierzesz na czysto")
+                    : t("Bierzesz {count} wierzchnie karty", {
+                        count: takeCount,
+                      })
                 }
               >
                 <RotateCcw size={15} />
-                Weź {takeCount}
+                 {t("Weź")} {takeCount}
               </button>
               <button
                 className="button button-gold"
                 disabled={!myTurn || !canPlayGroup}
                 onClick={() => playSelected("group")}
-                title="Wyłóż czwórkę (albo trzy 9 na gołej 9♥)"
+                title={t("Wyłóż czwórkę (albo trzy 9 na gołej 9♥)")}
               >
-                Wyłóż {selected.length > 1 ? selected.length : 4}
+                 {t("Wyłóż")} {selected.length > 1 ? selected.length : 4}
                 <Layers size={15} />
               </button>
               <button
@@ -466,8 +484,7 @@ export default function PanTable({
                 disabled={!myTurn || !canPlayCard}
                 onClick={() => playSelected("single")}
               >
-                Zagraj kartę
-                <ArrowRight size={15} />
+                 {t("Zagraj kartę")} <ArrowRight size={15} />
               </button>
             </div>
           }
@@ -488,22 +505,22 @@ export default function PanTable({
             <div aria-live="polite">
               <h3>
                 {roundOver
-                  ? "Rozdanie rozstrzygnięte"
+                  ? t("Rozdanie rozstrzygnięte")
                   : myTurn
-                  ? "Twój ruch"
-                  : "Przeciwnicy grają"}
+                  ? t("Twój ruch")
+                  : t("Przeciwnicy grają")}
                 {myTurn && !roundOver && (
                   <span className="action-live-dot" />
                 )}
               </h3>
               <p>
                 {roundOver
-                  ? "Zobacz litery i ruszaj do kolejnego rozdania."
+                  ? t("Zobacz litery i ruszaj do kolejnego rozdania.")
                   : myTurn
                   ? plays.length
-                    ? "Wybierz kartę (albo czwórkę) i połóż ją na stosie. Możesz też wziąć karty."
-                    : "Nie masz czego wyłożyć — weź karty ze stosu."
-                  : "Poczekaj, aż kolej wróci do Ciebie."}
+                    ? t("Wybierz kartę (albo czwórkę) i połóż ją na stosie. Możesz też wziąć karty.")
+                    : t("Nie masz czego wyłożyć — weź karty ze stosu.")
+                  : t("Poczekaj, aż kolej wróci do Ciebie.")}
               </p>
             </div>
           </div>
@@ -514,25 +531,25 @@ export default function PanTable({
             <Check size={13} />
             {link
               ? link.connected
-                ? "Gra przez Wi-Fi — partia nie jest zapisywana lokalnie"
-                : "Łączenie przez Wi-Fi…"
+                ? t("Gra przez Wi-Fi — partia nie jest zapisywana lokalnie")
+                : t("Łączenie przez Wi-Fi…")
               : saved
-              ? "Twoja partia zapisuje się automatycznie"
-              : "Zapis niedostępny w tej przeglądarce"}
+              ? t("Twoja partia zapisuje się automatycznie")
+              : t("Zapis niedostępny w tej przeglądarce")}
           </span>
-          <span>Pan: kto ostatni, ten zbiera litery.</span>
+          <span>{t("Pan: kto ostatni, ten zbiera litery.")}</span>
         </footer>
       </section>
 
-      <aside className="game-aside" aria-label="Litery i przebieg partii">
+      <aside className="game-aside" aria-label={t("Litery i przebieg partii")}>
         <section className="score-section">
           <div className="aside-heading">
-            <h2>Przy stoliku</h2>
+            <h2>{t("Przy stoliku")}</h2>
             <UsersRound size={16} />
           </div>
           <div className="score-caption">
-            <span>GRACZ</span>
-            <span>KARTY</span>
+            <span>{t("GRACZ")}</span>
+            <span>{t("KARTY")}</span>
           </div>
           <div className="score-list">
             {state.playerNames.map((name, player) => (
@@ -546,7 +563,7 @@ export default function PanTable({
                 <div className="score-name">
                   <strong>
                     {name}
-                    {player === humanSeat && <span> to Ty</span>}
+                    {player === humanSeat && <span>  {t("to Ty")}</span>}
                   </strong>
                   <PanLetters letters={state.letters[player]} />
                 </div>
@@ -559,14 +576,13 @@ export default function PanTable({
           <div className="score-goal">
             <Flag size={13} />
             <span>
-              Komplet <strong>P-A-N</strong> kończy partię.
-            </span>
+               {t("Komplet")} <strong>{t("P-A-N")}</strong>  {t("kończy partię.")} </span>
           </div>
         </section>
 
         <section className={`activity-section ${"activity-open"}`}>
           <div className="aside-heading">
-            <h2>Przebieg partii</h2>
+            <h2>{t("Przebieg partii")}</h2>
           </div>
           <div className="activity-list" aria-live="polite">
             {recentEvents.map((event, index) => (
@@ -575,20 +591,17 @@ export default function PanTable({
                 key={event.id}
               >
                 <span className="activity-bullet" />
-                <p>{event.text}</p>
+                <p>{tr(event.text)}</p>
               </div>
             ))}
           </div>
         </section>
 
         <section className="table-tip pan-tip">
-          <span className="eyebrow">JAK GRAĆ</span>
-          <h3>Wyjść z kart pierwszy.</h3>
+          <span className="eyebrow">{t("JAK GRAĆ")}</span>
+          <h3>{t("Wyjść z kart pierwszy.")}</h3>
           <p>
-            Kładź kartę równą lub starszą od wierzchu stosu. Zamiast jednej
-            karty możesz wyłożyć czwórkę. Gdy nie możesz — bierzesz trzy karty.
-            Kto zostanie z kartami, zbiera litery P, A, N.
-          </p>
+             {t("Kładź kartę równą lub starszą od wierzchu stosu. Zamiast jednej karty możesz wyłożyć czwórkę. Gdy nie możesz — bierzesz trzy karty. Kto zostanie z kartami, zbiera litery P, A, N.")} </p>
         </section>
       </aside>
 
@@ -628,7 +641,7 @@ export default function PanTable({
             className="button button-green modal-primary"
             onClick={state.phase === "gameOver" ? onNewGame : nextRound}
           >
-            {state.phase === "gameOver" ? "Nowa partia" : "Następne rozdanie"}
+            {state.phase === "gameOver" ? t("Nowa partia") : t("Następne rozdanie")}
             <ArrowRight size={16} />
           </button>
         </Modal>

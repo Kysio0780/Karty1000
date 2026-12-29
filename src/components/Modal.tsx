@@ -8,11 +8,13 @@ import {
 } from "react";
 import { motion } from "motion/react";
 import { X } from "lucide-react";
+import { t } from "../i18n";
+
 
 /** Nagłówek okna zależny od gry — Tysiąc zostaje domyślnym brandem. */
-export const DEFAULT_MODAL_EYEBROW = "TYSIĄC. DOBRZE ROZEGRANY CZAS.";
+export const DEFAULT_MODAL_EYEBROW = "TYSIĄC. DOBRZE ROZEGRANY CZAS." as const;
 
-export const ModalEyebrowContext = createContext(DEFAULT_MODAL_EYEBROW);
+export const ModalEyebrowContext = createContext<string>(DEFAULT_MODAL_EYEBROW);
 
 export default function Modal({
   title,
@@ -94,7 +96,7 @@ export default function Modal({
         <button
           className="icon-button modal-close"
           onClick={onClose}
-          aria-label="Zamknij okno"
+          aria-label={t("Zamknij okno")}
         >
           <X size={20} />
         </button>

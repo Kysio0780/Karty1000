@@ -15,9 +15,11 @@ import {
   getTableStops,
 } from "../themes";
 import type { Settings } from "../storage";
+import { t, type MessageKey } from "../i18n";
+
 
 const CONTRAST_MESSAGE =
-  "Ten kolor za słabo odróżnia się od rewersu (stołu). Wybierz inny.";
+  t("Ten kolor za słabo odróżnia się od rewersu (stołu). Wybierz inny.");
 
 /**
  * Wygląd (SPEC 11/12/13/34): motyw (tło, panele, przyciski, stół), kolor
@@ -64,8 +66,7 @@ export default function AppearancePicker({
     <div className="appearance-picker">
       <div className="appearance-field">
         <span className="config-label" id="appearance-motyw-label">
-          Motyw
-        </span>
+           {t("Motyw")} </span>
         <div
           className="appearance-theme-grid"
           role="group"
@@ -91,7 +92,7 @@ export default function AppearancePicker({
                     style={{ background: motyw.accent }}
                   />
                 </span>
-                <span className="appearance-label">{motyw.label}</span>
+                <span className="appearance-label">{t(motyw.label as MessageKey)}</span>
               </button>
             );
           })}
@@ -100,8 +101,7 @@ export default function AppearancePicker({
 
       <div className="appearance-field">
         <span className="config-label" id="appearance-back-label">
-          Kolor rewersu
-        </span>
+           {t("Kolor rewersu")} </span>
         <div
           className="appearance-options"
           role="group"
@@ -123,7 +123,7 @@ export default function AppearancePicker({
                   style={{ background: theme.back }}
                   aria-hidden="true"
                 />
-                <span className="appearance-label">{theme.label}</span>
+                <span className="appearance-label">{t(theme.label as MessageKey)}</span>
               </button>
             );
           })}
@@ -137,8 +137,7 @@ export default function AppearancePicker({
 
       <div className="appearance-field">
         <span className="config-label" id="appearance-pattern-label">
-          Wzór rewersu
-        </span>
+           {t("Wzór rewersu")} </span>
         <div
           className="pattern-options"
           role="group"
@@ -152,7 +151,9 @@ export default function AppearancePicker({
                 type="button"
                 className={`pattern-option ${active ? "is-active" : ""}`}
                 aria-pressed={active}
-                aria-label={`Wzór: ${pattern.label}`}
+                aria-label={t("Wzór: {pattern}", {
+                  pattern: t(pattern.label as MessageKey),
+                })}
                 onClick={() =>
                   onSettings({ ...settings, cardBackPattern: pattern.id })
                 }
@@ -162,7 +163,7 @@ export default function AppearancePicker({
                   theme={settings.cardBackTheme}
                   pattern={pattern.id}
                 />
-                <span className="appearance-label">{pattern.label}</span>
+                <span className="appearance-label">{t(pattern.label as MessageKey)}</span>
               </button>
             );
           })}
@@ -184,8 +185,7 @@ export default function AppearancePicker({
           });
         }}
       >
-        Przywróć domyślne
-      </button>
+         {t("Przywróć domyślne")} </button>
     </div>
   );
 }

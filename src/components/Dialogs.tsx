@@ -55,6 +55,8 @@ import { KropkiRulesBody } from "../kropki/KropkiRules";
 import { ChinczykRulesBody } from "../chinczyk/ChinczykRules";
 import { TrophyIcon } from "./TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
+import { t, type MessageKey } from "../i18n";
+
 
 export type DialogKind =
   | "rules"
@@ -394,29 +396,26 @@ export default function Dialogs({
   if (kind === "exitConfirm") {
     return (
       <Modal
-        title="Wyjdź z gry"
-        subtitle="Czy na pewno chcesz opuścić partię?"
+        title={t("Wyjdź z gry")}
+        subtitle={t("Czy na pewno chcesz opuścić partię?")}
         onClose={onClose}
         wide
       >
         <p>
-          Jeśli opuścisz grę, nie będziesz mógł/a jej kontynuować później.
-        </p>
+           {t("Jeśli opuścisz grę, nie będziesz mógł/a jej kontynuować później.")} </p>
         <div className="modal-actions">
           <button
             type="button"
             className="button button-outline"
             onClick={onClose}
           >
-            Anuluj
-          </button>
+             {t("Anuluj")} </button>
           <button
             type="button"
             className="button button-green"
             onClick={onExitGame}
           >
-            Wyjdź
-          </button>
+             {t("Wyjdź")} </button>
         </div>
       </Modal>
     );
@@ -424,13 +423,13 @@ export default function Dialogs({
   if (kind === "wifiJoinConfirm") {
     return (
       <Modal
-        title="Dołącz do stołu"
-        subtitle="Gospodarz prosi o potwierdzenie wejścia gościa."
+        title={t("Dołącz do stołu")}
+        subtitle={t("Gospodarz prosi o potwierdzenie wejścia gościa.")}
         onClose={onClose}
       >
         <div className="mp-section">
           <p>
-            Gość podał imię: <strong>{wifiJoinName ?? "gościa"}</strong>
+             {t("Gość podał imię:")} <strong>{wifiJoinName ?? t("gościa")}</strong>
           </p>
           <div className="modal-actions">
             <button
@@ -438,19 +437,16 @@ export default function Dialogs({
               className="button button-green"
               onClick={onWifiJoinConfirm}
             >
-              Wpuść
-            </button>
+               {t("Wpuść")} </button>
             <button
               type="button"
               className="button button-outline"
               onClick={onWifiJoinReject}
             >
-              Odrzuć
-            </button>
+               {t("Odrzuć")} </button>
           </div>
           <p className="mp-hint">
-            Odrzucenie = gość nie trafia do stołu i widzi komunikat o odmowie.
-          </p>
+             {t("Odrzucenie = gość nie trafia do stołu i widzi komunikat o odmowie.")} </p>
         </div>
       </Modal>
     );
@@ -459,8 +455,8 @@ export default function Dialogs({
   if (kind === "appearance")
     return (
       <Modal
-        title="Wygląd"
-        subtitle="Zapis zostaje na tym urządzeniu. Stół zobaczysz w grze."
+        title={t("Wygląd")}
+        subtitle={t("Zapis zostaje na tym urządzeniu. Stół zobaczysz w grze.")}
         onClose={onClose}
       >
         <AppearancePicker settings={settings} onSettings={onSettings} />
@@ -469,15 +465,15 @@ export default function Dialogs({
           className="button button-green modal-primary"
           onClick={onClose}
         >
-          Gotowe <ArrowRight size={16} />
+           {t("Gotowe")} <ArrowRight size={16} />
         </button>
       </Modal>
     );
   if (kind === "rules" && currentGameId === "pan")
     return (
       <Modal
-        title="Pan: kto ostatni, ten zbiera litery."
-        subtitle="Pozbądź się kart szybciej niż rywale. Kto zostanie z kartami, dostaje literę."
+        title={t("Pan: kto ostatni, ten zbiera litery.")}
+        subtitle={t("Pozbądź się kart szybciej niż rywale. Kto zostanie z kartami, dostaje literę.")}
         onClose={onClose}
         wide
       >
@@ -487,8 +483,8 @@ export default function Dialogs({
   if (kind === "rules" && currentGameId === "kierki")
     return (
       <Modal
-        title="Kierki: unikaj kierów i damy pik."
-        subtitle="Cztery osoby, 52 karty i 26 punktów w każdym rozdaniu. Kto zbierze najmniej, ten wygrywa."
+        title={t("Kierki: unikaj kierów i damy pik.")}
+        subtitle={t("Cztery osoby, 52 karty i 26 punktów w każdym rozdaniu. Kto zbierze najmniej, ten wygrywa.")}
         onClose={onClose}
         wide
       >
@@ -498,8 +494,8 @@ export default function Dialogs({
   if (kind === "rules" && currentGameId === "memory")
     return (
       <Modal
-        title="Memory: szukaj pary."
-        subtitle="Odkryj dwie karty tej samej rangi i koloru."
+        title={t("Memory: szukaj pary.")}
+        subtitle={t("Odkryj dwie karty tej samej rangi i koloru.")}
         onClose={onClose}
         wide
       >
@@ -509,8 +505,8 @@ export default function Dialogs({
   if (kind === "rules" && currentGameId === "connect")
     return (
       <Modal
-        title="Connect: ułóż cztery w linii."
-        subtitle="Wrzucaj żetony do kolumn planszy 7×6. Kto pierwszy ułoży cztery w linii, wygrywa."
+        title={t("Connect: ułóż cztery w linii.")}
+        subtitle={t("Wrzucaj żetony do kolumn planszy 7×6. Kto pierwszy ułoży cztery w linii, wygrywa.")}
         onClose={onClose}
         wide
       >
@@ -520,8 +516,8 @@ export default function Dialogs({
   if (kind === "rules" && currentGameId === "statki")
     return (
       <Modal
-        title="Statki: zatop całą flotę."
-        subtitle="Plansza 10×10, flota 17 pól i jeden strzał na turę. Wygrywa ten, kto pierwszy zatopi wszystkie statki."
+        title={t("Statki: zatop całą flotę.")}
+        subtitle={t("Plansza 10×10, flota 17 pól i jeden strzał na turę. Wygrywa ten, kto pierwszy zatopi wszystkie statki.")}
         onClose={onClose}
         wide
       >
@@ -531,8 +527,8 @@ export default function Dialogs({
   if (kind === "rules" && currentGameId === "kolko")
     return (
       <Modal
-        title="Kółko i Krzyżyk: trzy w linii."
-        subtitle="Plansza 3×3, dwa znaki i seria do pięciu wygranych rund. Ustaw trzy swoje znaki w rzędzie, kolumnie albo po przekątnej."
+        title={t("Kółko i Krzyżyk: trzy w linii.")}
+        subtitle={t("Plansza 3×3, dwa znaki i seria do pięciu wygranych rund. Ustaw trzy swoje znaki w rzędzie, kolumnie albo po przekątnej.")}
         onClose={onClose}
         wide
       >
@@ -542,8 +538,8 @@ export default function Dialogs({
   if (kind === "rules" && currentGameId === "warcaby")
     return (
       <Modal
-        title="Warcaby: bicie obowiązkowe i lotne damki."
-        subtitle="Klasyczne warcaby na planszy 8×8. Zbij wszystkie bierki przeciwnika albo zablokuj mu ruchy."
+        title={t("Warcaby: bicie obowiązkowe i lotne damki.")}
+        subtitle={t("Klasyczne warcaby na planszy 8×8. Zbij wszystkie bierki przeciwnika albo zablokuj mu ruchy.")}
         onClose={onClose}
         wide
       >
@@ -553,8 +549,8 @@ export default function Dialogs({
   if (kind === "rules" && currentGameId === "wilki")
     return (
       <Modal
-        title="Wilki i owca: 4 Wilki kontra 1 Owca."
-        subtitle="Ciemne pola szachownicy 8×8. Owca ucieka za linię Wilków, Wilki zamykają jej drogę."
+        title={t("Wilki i owca: 4 Wilki kontra 1 Owca.")}
+        subtitle={t("Ciemne pola szachownicy 8×8. Owca ucieka za linię Wilków, Wilki zamykają jej drogę.")}
         onClose={onClose}
         wide
       >
@@ -564,8 +560,8 @@ export default function Dialogs({
   if (kind === "rules" && currentGameId === "kropki")
     return (
       <Modal
-        title="Kropki: otocz kropki przeciwnika pętlą."
-        subtitle="Siatka skrzyżowań 20×20 (albo 15×15). Stawiaj kropki na zmianę i zamykaj własne w zamknięte pętle wokół kropek przeciwnika."
+        title={t("Kropki: otocz kropki przeciwnika pętlą.")}
+        subtitle={t("Siatka skrzyżowań 20×20 (albo 15×15). Stawiaj kropki na zmianę i zamykaj własne w zamknięte pętle wokół kropek przeciwnika.")}
         onClose={onClose}
         wide
       >
@@ -575,8 +571,8 @@ export default function Dialogs({
   if (kind === "rules" && currentGameId === "chinczyk")
     return (
       <Modal
-        title="Chińczyk: pierwszy z pionkami w domu wygrywa."
-        subtitle="Tor 52 pola, 4 pionki i jedna kostka. Wyjście z bazy po szóstce, bicie na torze i cztery osobne miejsca domu."
+        title={t("Chińczyk: pierwszy z pionkami w domu wygrywa.")}
+        subtitle={t("Tor 52 pola, 4 pionki i jedna kostka. Wyjście z bazy po szóstce, bicie na torze i cztery osobne miejsca domu.")}
         onClose={onClose}
         wide
       >
@@ -586,8 +582,8 @@ export default function Dialogs({
   if (kind === "rules")
     return (
       <Modal
-        title="Dobrze znać zasady."
-        subtitle="Trzech graczy, 24 karty i jeden cel: tysiąc punktów."
+        title={t("Dobrze znać zasady.")}
+        subtitle={t("Trzech graczy, 24 karty i jeden cel: tysiąc punktów.")}
         onClose={onClose}
         wide
       >
@@ -596,100 +592,69 @@ export default function Dialogs({
             className={rulesTab === "game" ? "active" : ""}
             onClick={() => setRulesTab("game")}
           >
-            Jak grać
-          </button>
+             {t("Jak grać")} </button>
           <button
             className={rulesTab === "points" ? "active" : ""}
             onClick={() => setRulesTab("points")}
           >
-            Karty i punktacja
-          </button>
+             {t("Karty i punktacja")} </button>
         </div>
         {rulesTab === "game" ? (
           <div className="rules-list">
             <section>
               <span>01</span>
               <div>
-                <h3>Zacznij od licytacji</h3>
+                <h3>{t("Zacznij od licytacji")}</h3>
                 <p>
-                  Każdy dostaje 7 kart, a 3 trafiają do musika. Pierwszy gracz
-                  obowiązkowo licytuje 100. Podbijaj o wielokrotność 10 lub
-                  pasuj. Po pasie nie wracasz do licytacji. Powyżej 120 możesz
-                  licytować tylko z meldunkiem, do 120 plus wartość swoich par
-                  (maks. 360).
-                </p>
+                   {t("Każdy dostaje 7 kart, a 3 trafiają do musika. Pierwszy gracz obowiązkowo licytuje 100. Podbijaj o wielokrotność 10 lub pasuj. Po pasie nie wracasz do licytacji. Powyżej 120 możesz licytować tylko z meldunkiem, do 120 plus wartość swoich par (maks. 360).")} </p>
               </div>
             </section>
             <section>
               <span>02</span>
               <div>
-                <h3>Weź musik i ustal kontrakt</h3>
+                <h3>{t("Weź musik i ustal kontrakt")}</h3>
                 <p>
-                  Zwycięzca bierze 3 odkryte karty z musika, oddaje po jednej
-                  karcie przeciwnikom i deklaruje ostateczną stawkę, nie niższą
-                  od wylicytowanej. Wszyscy mają po 8 kart.
-                </p>
+                   {t("Zwycięzca bierze 3 odkryte karty z musika, oddaje po jednej karcie przeciwnikom i deklaruje ostateczną stawkę, nie niższą od wylicytowanej. Wszyscy mają po 8 kart.")} </p>
               </div>
             </section>
             <section>
               <span>03</span>
               <div>
-                <h3>Zbieraj lewy i melduj</h3>
+                <h3>{t("Zbieraj lewy i melduj")}</h3>
                 <p>
-                  Grający rozpoczyna. Musisz dołożyć do koloru i przebić, jeśli
-                  możesz. Bez koloru zagraj atu, jeśli je masz; przebij wyższym
-                  atutem, jeśli to możliwe. W pozostałych sytuacjach wybierz
-                  dowolną kartę. Zwycięzca lewy wychodzi do następnej.
-                </p>
+                   {t("Grający rozpoczyna. Musisz dołożyć do koloru i przebić, jeśli możesz. Bez koloru zagraj atu, jeśli je masz; przebij wyższym atutem, jeśli to możliwe. W pozostałych sytuacjach wybierz dowolną kartę. Zwycięzca lewy wychodzi do następnej.")} </p>
                 <p>
-                  Król i dama w tym samym kolorze to meldunek. Gdy rozpoczynasz
-                  lewę jedną z tych kart, gra automatycznie dolicza meldunek i
-                  ustawia nowy kolor atutowy.
-                </p>
+                   {t("Król i dama w tym samym kolorze to meldunek. Gdy rozpoczynasz lewę jedną z tych kart, gra automatycznie dolicza meldunek i ustawia nowy kolor atutowy.")} </p>
               </div>
             </section>
             <section>
               <span>04</span>
               <div>
-                <h3>Dotrzymaj słowa</h3>
+                <h3>{t("Dotrzymaj słowa")}</h3>
                 <p>
-                  Zdobędziesz tyle punktów, ile zadeklarujesz? Kontrakt dodajemy
-                  do wyniku. Jeśli nie, odejmujemy go. Pozostali dostają zdobyte
-                  punkty zaokrąglone do dziesiątek (5 w górę). Od 800 punktów
-                  zdobywasz kolejne tylko jako grający. Wygrywa pierwszy gracz z
-                  co najmniej 1000 punktów.
-                </p>
+                   {t("Zdobędziesz tyle punktów, ile zadeklarujesz? Kontrakt dodajemy do wyniku. Jeśli nie, odejmujemy go. Pozostali dostają zdobyte punkty zaokrąglone do dziesiątek (5 w górę). Od 800 punktów zdobywasz kolejne tylko jako grający. Wygrywa pierwszy gracz z co najmniej 1000 punktów.")} </p>
               </div>
             </section>
             <p className="rules-footnote">
-              Grający może rzucić bombę przed pierwszym ruchem: pierwsza
-              bomba w partii jest bez konsekwencji, każda kolejna kosztuje
-              go zadeklarowaną stawkę. Bez ponownego rozdawania. Przy
-              jednoczesnym przekroczeniu 1000 pierwszeństwo ma grający, a
-              następnie najwyższy wynik.
-            </p>
+               {t("Grający może rzucić bombę przed pierwszym ruchem: pierwsza bomba w partii jest bez konsekwencji, każda kolejna kosztuje go zadeklarowaną stawkę. Bez ponownego rozdawania. Przy jednoczesnym przekroczeniu 1000 pierwszeństwo ma grający, a następnie najwyższy wynik.")} </p>
             <p className="rules-footnote">
-              Gra przez Wi-Fi łączy graczy bezpośrednio, więc druga osoba widzi
-              publiczny adres IP Twojego urządzenia. Karty nie przechodzą przez
-              nasz serwer.
-            </p>
+               {t("Gra przez Wi-Fi łączy graczy bezpośrednio, więc druga osoba widzi publiczny adres IP Twojego urządzenia. Karty nie przechodzą przez nasz serwer.")} </p>
           </div>
         ) : (
           <div className="points-guide">
-            <h3>Siła kart, od najwyższej</h3>
+            <h3>{t("Siła kart, od najwyższej")}</h3>
             <div className="rank-values">
               {(["A", "10", "K", "Q", "J", "9"] as Rank[]).map((rank) => (
                 <div key={rank}>
                   <strong>{rank}</strong>
                   <span>{RANK_NAMES[rank]}</span>
-                  <b>{CARD_POINTS[rank]} pkt</b>
+                  <b>{CARD_POINTS[rank]}  {t("pkt")}</b>
                 </div>
               ))}
             </div>
-            <h3>Meldunki</h3>
+            <h3>{t("Meldunki")}</h3>
             <p className="muted-text">
-              Król + dama. Jeden kolor. Dodatkowe punkty.
-            </p>
+               {t("Król + dama. Jeden kolor. Dodatkowe punkty.")} </p>
             <div className="meld-values">
               {(["hearts", "diamonds", "clubs", "spades"] as Suit[]).map(
                 (suit) => (
@@ -705,20 +670,18 @@ export default function Dialogs({
                     />
                     <span>{SUIT_NAMES[suit]}</span>
                     <strong>
-                      {MELD_POINTS[suit]} <small>pkt</small>
+                      {MELD_POINTS[suit]} <small>{t("pkt")}</small>
                     </strong>
                   </div>
                 ),
               )}
             </div>
             <p className="rules-footnote">
-              Wszystkie karty w talii są warte łącznie 120 punktów. Nowy
-              meldunek zastępuje poprzedni atut.
-            </p>
+               {t("Wszystkie karty w talii są warte łącznie 120 punktów. Nowy meldunek zastępuje poprzedni atut.")} </p>
           </div>
         )}
         <button className="button button-green modal-primary" onClick={onClose}>
-          Wszystko jasne. Do gry <ArrowRight size={16} />
+           {t("Wszystko jasne. Do gry")} <ArrowRight size={16} />
         </button>
       </Modal>
     );
@@ -727,20 +690,20 @@ export default function Dialogs({
       [
         [
           "easy",
-          "Częste pomyłki: szum w licytacji, co trzecia karta w ciemno, bomba prawie nigdy.",
+          t("Częste pomyłki: szum w licytacji, co trzecia karta w ciemno, bomba prawie nigdy."),
         ],
         [
           "medium",
-          "Ta sama heurystyka z lekkim szumem decyzji. Bez pamięci kart.",
+          t("Ta sama heurystyka z lekkim szumem decyzji. Bez pamięci kart."),
         ],
-        ["hard", "Wzorcowa gra stolika — bez taryfy ulgowej."],
+        ["hard", t("Wzorcowa gra stolika — bez taryfy ulgowej.")],
         [
           "master",
-          "Ostrzejsza licytacja, pamięć rozegranych kart, chłodna decyzja o bombie.",
+          t("Ostrzejsza licytacja, pamięć rozegranych kart, chłodna decyzja o bombie."),
         ],
         [
           "random",
-          "Każdy przeciwnik dostaje poziom wylosowany przy nowej grze.",
+          t("Każdy przeciwnik dostaje poziom wylosowany przy nowej grze."),
         ],
       ] as const
     );
@@ -748,14 +711,14 @@ export default function Dialogs({
       (gameDifficulty ?? "hard") !== settings.difficulty;
     return (
       <Modal
-        title="Jak mocno grają przeciwnicy?"
-        subtitle="Poziom obowiązuje od nowej gry. Bieżące rozdanie dogrywasz po staremu."
+        title={t("Jak mocno grają przeciwnicy?")}
+        subtitle={t("Poziom obowiązuje od nowej gry. Bieżące rozdanie dogrywasz po staremu.")}
         onClose={onClose}
       >
         <div
           className="difficulty-options"
           role="radiogroup"
-          aria-label="Poziom przeciwników"
+          aria-label={t("Poziom przeciwników")}
         >
           {options.map(([value, description]) => (
             <button
@@ -781,7 +744,7 @@ export default function Dialogs({
         <p className="settings-note">
           {pending ? (
             <>
-              <strong>Zmiana zadziała od nowej gry.</strong>{" "}
+              <strong>{t("Zmiana zadziała od nowej gry.")}</strong>{" "}
               {gameLevels && gameDifficulty === "random"
                 ? `Teraz stolik gra: ${gameLevels
                     .slice(1)
@@ -790,11 +753,11 @@ export default function Dialogs({
                 : null}
             </>
           ) : (
-            "Poziom zapisujemy w tej przeglądarce razem z pozostałymi ustawieniami."
+            t("Poziom zapisujemy w tej przeglądarce razem z pozostałymi ustawieniami.")
           )}
         </p>
         <button className="button button-green modal-primary" onClick={onClose}>
-          Wracam do stolika <ArrowRight size={16} />
+           {t("Wracam do stolika")} <ArrowRight size={16} />
         </button>
       </Modal>
     );
@@ -802,23 +765,23 @@ export default function Dialogs({
   if (kind === "settings")
     return (
       <Modal
-        title="Graj po swojemu."
-        subtitle="Drobne ustawienia, większa przyjemność z gry."
+        title={t("Graj po swojemu.")}
+        subtitle={t("Drobne ustawienia, większa przyjemność z gry.")}
         onClose={onClose}
       >
         <div className="setting-row">
           <div className="setting-label">
             <Volume2 size={20} />
             <div>
-              <h3>Dźwięki gry</h3>
-              <p>Subtelny dźwięk przy Twoich ruchach</p>
+              <h3>{t("Dźwięki gry")}</h3>
+              <p>{t("Subtelny dźwięk przy Twoich ruchach")}</p>
             </div>
           </div>
           <button
             className={`toggle ${settings.sound ? "on" : ""}`}
             role="switch"
             aria-checked={settings.sound}
-            aria-label="Dźwięki gry"
+            aria-label={t("Dźwięki gry")}
             onClick={() => onSettings({ ...settings, sound: !settings.sound })}
           >
             <span />
@@ -828,16 +791,16 @@ export default function Dialogs({
           <div className="setting-label">
             <Zap size={20} />
             <div>
-              <h3>Tempo przeciwników</h3>
-              <p>Dopasuj czas na zastanowienie</p>
+              <h3>{t("Tempo przeciwników")}</h3>
+              <p>{t("Dopasuj czas na zastanowienie")}</p>
             </div>
           </div>
           <div className="speed-options">
             {(
               [
-                ["slow", "Spokojne"],
-                ["normal", "Klasyczne"],
-                ["fast", "Szybkie"],
+                ["slow", t("Spokojne")],
+                ["normal", t("Klasyczne")],
+                ["fast", t("Szybkie")],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -855,8 +818,8 @@ export default function Dialogs({
           <div className="setting-label">
             <Ruler size={20} />
             <div>
-              <h3>Wielkość kart</h3>
-              <p>Rozmiar Twoich kart na stole</p>
+              <h3>{t("Wielkość kart")}</h3>
+              <p>{t("Rozmiar Twoich kart na stole")}</p>
             </div>
             <span className="slider-value">
               {Math.round(settings.cardScale * 100)}%
@@ -869,7 +832,7 @@ export default function Dialogs({
             max={1.2}
             step={0.05}
             value={settings.cardScale}
-            aria-label="Wielkość kart"
+            aria-label={t("Wielkość kart")}
             onChange={(event) =>
               onSettings({
                 ...settings,
@@ -879,11 +842,9 @@ export default function Dialogs({
           />
         </div>
         <p className="settings-note">
-          Ustawienia i stan stolika zapisujemy tylko w Twojej przeglądarce.
-          Otwarte okno wstrzymuje ruchy przeciwników.
-        </p>
+           {t("Ustawienia i stan stolika zapisujemy tylko w Twojej przeglądarce. Otwarte okno wstrzymuje ruchy przeciwników.")} </p>
         <button className="button button-green modal-primary" onClick={onClose}>
-          Wracam do stolika <ArrowRight size={16} />
+           {t("Wracam do stolika")} <ArrowRight size={16} />
         </button>
       </Modal>
     );
@@ -901,8 +862,8 @@ export default function Dialogs({
     };
     return (
       <Modal
-        title="Wybierz grę."
-        subtitle="Nowa partia albo powrót do stolika, przy którym przerwałeś."
+        title={t("Wybierz grę.")}
+        subtitle={t("Nowa partia albo powrót do stolika, przy którym przerwałeś.")}
         onClose={onClose}
         wide
       >
@@ -924,33 +885,29 @@ export default function Dialogs({
                   <span
                     className={`game-tile-status ${soon ? "is-soon" : "is-ready"}`}
                   >
-                    {soon ? "wkrótce" : active ? "tu jesteś" : "gotowa"}
+                    {soon ? t("wkrótce") : active ? t("tu jesteś") : "gotowa"}
                   </span>
                 </span>
-                <p>{entry.tagline}</p>
+                <p>{t(entry.tagline as MessageKey)}</p>
               </button>
             );
           })}
         </div>
         {switchBlocked && (
           <p className="settings-note" role="status">
-            Trwa sesja gry przez WiFi — wybór gry wróci po zakończeniu
-            połączenia.
-          </p>
+             {t("Trwa sesja gry przez WiFi — wybór gry wróci po zakończeniu połączenia.")} </p>
         )}
         {pendingGame && (
           <div className="game-select-confirm" role="alert">
             <p>
-              Trwa nierozstrzygnięte rozdanie. Nowa gra otworzy stolik na nowo.
-            </p>
+               {t("Trwa nierozstrzygnięte rozdanie. Nowa gra otworzy stolik na nowo.")} </p>
             <div className="modal-actions">
               <button
                 type="button"
                 className="button button-outline"
                 onClick={() => setPendingGame(null)}
               >
-                Zostaję przy stole
-              </button>
+                 {t("Zostaję przy stole")} </button>
               <button
                 type="button"
                 className="button button-green"
@@ -960,7 +917,7 @@ export default function Dialogs({
                   onSelectGame?.(id);
                 }}
               >
-                Przełącz grę <ArrowRight size={16} />
+                 {t("Przełącz grę")} <ArrowRight size={16} />
               </button>
             </div>
           </div>
@@ -973,11 +930,11 @@ export default function Dialogs({
     const manual = panAdvanced;
     return (
       <Modal
-        title="Gra przez Wi-Fi"
+        title={t("Gra przez Wi-Fi")}
         subtitle={
           panConnected
-            ? `Połączono — stolik gry Pan: gospodarz, gość i AI.`
-            : "Krótki kod pokoju łączy Was automatycznie. Bez konta i bez serwera gier."
+            ? t("Połączono — stolik gry Pan: gospodarz, gość i AI.")
+            : t("Krótki kod pokoju łączy Was automatycznie. Bez konta i bez serwera gier.")
         }
         onClose={onClose}
       >
@@ -987,8 +944,7 @@ export default function Dialogs({
           {!joined && !manual && panMode === "host" && (
             <div className="mp-section">
               <label htmlFor="pan-host-name" className="mp-label">
-                Twoje imię (gospodarz)
-              </label>
+                 {t("Twoje imię (gospodarz)")} </label>
               <input
                 id="pan-host-name"
                 type="text"
@@ -996,7 +952,7 @@ export default function Dialogs({
                 className="mp-input"
                 value={panNameInput}
                 onChange={(event) => setPanNameInput(event.target.value)}
-                placeholder="np. Jan"
+                placeholder={t("np. Jan")}
               />
               <button
                 type="button"
@@ -1005,20 +961,17 @@ export default function Dialogs({
                 onClick={() => onPanHostCreate?.(panNameInput)}
               >
                 <Server size={16} />
-                <span>Utwórz stół</span>
+                <span>{t("Utwórz stół")}</span>
               </button>
               <p className="mp-hint">
-                Dostaniesz 6-znakowy kod pokoju. Wolne miejsce przy stole
-                zajmie AI.
-              </p>
+                 {t("Dostaniesz 6-znakowy kod pokoju. Wolne miejsce przy stole zajmie AI.")} </p>
             </div>
           )}
 
           {!joined && !manual && panMode === "join" && (
             <div className="mp-section">
               <label htmlFor="pan-join-name" className="mp-label">
-                Twoje imię
-              </label>
+                 {t("Twoje imię")} </label>
               <input
                 id="pan-join-name"
                 type="text"
@@ -1026,11 +979,10 @@ export default function Dialogs({
                 className="mp-input"
                 value={panNameInput}
                 onChange={(event) => setPanNameInput(event.target.value)}
-                placeholder="np. Anna"
+                placeholder={t("np. Anna")}
               />
               <label htmlFor="pan-room-code" className="mp-label">
-                Kod pokoju
-              </label>
+                 {t("Kod pokoju")} </label>
               <input
                 id="pan-room-code"
                 type="text"
@@ -1040,7 +992,7 @@ export default function Dialogs({
                 onChange={(event) =>
                   setPanJoinInput(normalizeRoomCode(event.target.value))
                 }
-                placeholder="np. K7QW3P"
+                placeholder={t("np. K7QW3P")}
                 autoCapitalize="characters"
                 spellCheck={false}
               />
@@ -1049,8 +1001,7 @@ export default function Dialogs({
                 className="mp-scan-link"
                 onClick={() => peerQrInputRef.current?.click()}
               >
-                Zeskanuj QR z kodem
-              </button>
+                 {t("Zeskanuj QR z kodem")} </button>
               <input
                 ref={peerQrInputRef}
                 type="file"
@@ -1065,7 +1016,7 @@ export default function Dialogs({
                 onClick={() => onPanJoin?.(panNameInput, panJoinInput)}
               >
                 <UserPlus size={16} />
-                <span>Dołącz</span>
+                <span>{t("Dołącz")}</span>
               </button>
             </div>
           )}
@@ -1073,8 +1024,7 @@ export default function Dialogs({
           {!joined && manual && panMode === "host" && (
             <div className="mp-section">
               <label htmlFor="pan-host-name-manual" className="mp-label">
-                Twoje imię (gospodarz)
-              </label>
+                 {t("Twoje imię (gospodarz)")} </label>
               <input
                 id="pan-host-name-manual"
                 type="text"
@@ -1082,7 +1032,7 @@ export default function Dialogs({
                 className="mp-input"
                 value={panNameInput}
                 onChange={(event) => setPanNameInput(event.target.value)}
-                placeholder="np. Jan"
+                placeholder={t("np. Jan")}
               />
               <button
                 type="button"
@@ -1091,7 +1041,7 @@ export default function Dialogs({
                 onClick={() => onPanHostCreateManual?.(panNameInput)}
               >
                 <Server size={16} />
-                <span>Utwórz stół (kod ręczny)</span>
+                <span>{t("Utwórz stół (kod ręczny)")}</span>
               </button>
             </div>
           )}
@@ -1099,8 +1049,7 @@ export default function Dialogs({
           {!joined && manual && panMode === "join" && (
             <div className="mp-section">
               <label htmlFor="pan-join-name-manual" className="mp-label">
-                Twoje imię
-              </label>
+                 {t("Twoje imię")} </label>
               <input
                 id="pan-join-name-manual"
                 type="text"
@@ -1108,18 +1057,17 @@ export default function Dialogs({
                 className="mp-input"
                 value={panNameInput}
                 onChange={(event) => setPanNameInput(event.target.value)}
-                placeholder="np. Anna"
+                placeholder={t("np. Anna")}
               />
               <label htmlFor="pan-join-code-manual" className="mp-label">
-                Kod stołu od gospodarza
-              </label>
+                 {t("Kod stołu od gospodarza")} </label>
               <textarea
                 id="pan-join-code-manual"
                 className="mp-code-input"
                 rows={3}
                 value={panJoinInput}
                 onChange={(event) => setPanJoinInput(event.target.value)}
-                placeholder="WKLEJ KOD STOŁU"
+                placeholder={t("WKLEJ KOD STOŁU")}
               />
               <button
                 type="button"
@@ -1128,7 +1076,7 @@ export default function Dialogs({
                 onClick={() => onPanJoinManual?.(panNameInput, panJoinInput)}
               >
                 <UserPlus size={16} />
-                <span>Dołącz (kod ręczny)</span>
+                <span>{t("Dołącz (kod ręczny)")}</span>
               </button>
             </div>
           )}
@@ -1136,20 +1084,19 @@ export default function Dialogs({
           {panRole === "host" && panLinkKind === "peer" && (
             <div className="mp-section">
               <div className="mp-code-display">
-                <strong>Kod pokoju — podaj go drugiemu graczowi:</strong>
+                <strong>{t("Kod pokoju — podaj go drugiemu graczowi:")}</strong>
                 {panRoomQr && (
                   <div className="mp-qr-container">
                     <img
                       src={panRoomQr}
-                      alt="QR z kodem pokoju"
+                      alt={t("QR z kodem pokoju")}
                       className="mp-qr-image"
                     />
                     <p className="mp-qr-hint">
-                      Drugi gracz może zeskanować ten kod
-                    </p>
+                       {t("Drugi gracz może zeskanować ten kod")} </p>
                   </div>
                 )}
-                <div className="mp-room-code" aria-label="Kod pokoju">
+                <div className="mp-room-code" aria-label={t("Kod pokoju")}>
                   {panHostCode || "••••••"}
                 </div>
                 <button
@@ -1159,13 +1106,11 @@ export default function Dialogs({
                   disabled={!panHostCode}
                 >
                   <Copy size={16} />
-                  <span>Kopiuj kod</span>
+                  <span>{t("Kopiuj kod")}</span>
                 </button>
                 {!panConnected && (
                   <p className="mp-hint">
-                    Czekam, aż drugi gracz wpisze ten kod. Połączenie nawiąże
-                    się samo.
-                  </p>
+                     {t("Czekam, aż drugi gracz wpisze ten kod. Połączenie nawiąże się samo.")} </p>
                 )}
               </div>
             </div>
@@ -1174,22 +1119,22 @@ export default function Dialogs({
           {panRole === "host" && panLinkKind === "manual" && (
             <div className="mp-section">
               <div className="mp-code-display">
-                <strong>Kod pokoju (wyślij drugiemu graczowi):</strong>
+                <strong>{t("Kod pokoju (wyślij drugiemu graczowi):")}</strong>
                 <div className="mp-code-row">
                   <textarea
                     className="mp-code-textarea"
                     readOnly
                     rows={4}
                     value={panHostCode}
-                    aria-label="Kod pokoju"
-                    placeholder="Tworzę pokój…"
+                    aria-label={t("Kod pokoju")}
+                    placeholder={t("Tworzę pokój…")}
                   />
                   <button
                     type="button"
                     className="icon-button mp-copy-btn"
                     onClick={() => onPanCopy?.(panHostCode)}
                     disabled={!panHostCode}
-                    aria-label="Kopiuj kod pokoju"
+                    aria-label={t("Kopiuj kod pokoju")}
                   >
                     <Copy size={16} />
                   </button>
@@ -1197,13 +1142,13 @@ export default function Dialogs({
               </div>
               {!panConnected && (
                 <div className="mp-code-display">
-                  <strong>Kod odpowiedzi od gracza (wklej tutaj):</strong>
+                  <strong>{t("Kod odpowiedzi od gracza (wklej tutaj):")}</strong>
                   <textarea
                     className="mp-code-input"
                     rows={3}
                     value={panAnswerInput}
                     onChange={(event) => setPanAnswerInput(event.target.value)}
-                    placeholder="WKLEJ KOD ODPOWIEDZI"
+                    placeholder={t("WKLEJ KOD ODPOWIEDZI")}
                   />
                   <button
                     type="button"
@@ -1211,8 +1156,7 @@ export default function Dialogs({
                     disabled={!panAnswerInput.trim()}
                     onClick={() => onPanSignalResponse?.(panAnswerInput)}
                   >
-                    Połącz
-                  </button>
+                     {t("Połącz")} </button>
                 </div>
               )}
             </div>
@@ -1222,32 +1166,31 @@ export default function Dialogs({
             <div className="mp-section">
               {panGuestAnswer ? (
                 <div className="mp-code-display">
-                  <strong>Twój kod odpowiedzi (wyślij gospodarzowi):</strong>
+                  <strong>{t("Twój kod odpowiedzi (wyślij gospodarzowi):")}</strong>
                   <div className="mp-code-row">
                     <textarea
                       className="mp-code-textarea"
                       readOnly
                       rows={4}
                       value={panGuestAnswer}
-                      aria-label="Kod odpowiedzi"
+                      aria-label={t("Kod odpowiedzi")}
                     />
                     <button
                       type="button"
                       className="icon-button mp-copy-btn"
                       onClick={() => onPanCopy?.(panGuestAnswer)}
-                      aria-label="Kopiuj kod odpowiedzi"
+                      aria-label={t("Kopiuj kod odpowiedzi")}
                     >
                       <Copy size={16} />
                     </button>
                   </div>
                   <p className="mp-hint">
-                    Gdy gospodarz wklei ten kod, stół ruszy automatycznie.
-                  </p>
+                     {t("Gdy gospodarz wklei ten kod, stół ruszy automatycznie.")} </p>
                 </div>
               ) : (
                 <div className="mp-status connecting">
                   <Loader2 size={24} className="spin" />
-                  <span>Przygotowuję kod odpowiedzi…</span>
+                  <span>{t("Przygotowuję kod odpowiedzi…")}</span>
                 </div>
               )}
             </div>
@@ -1256,26 +1199,24 @@ export default function Dialogs({
           {panRole === "guest" && panLinkKind === "peer" && !panConnected && (
             <div className="mp-status connecting">
               <Loader2 size={24} className="spin" />
-              <span>Łączę z pokojem {panHostCode || ""}…</span>
+              <span>{t("Łączę z pokojem")} {panHostCode || ""}…</span>
             </div>
           )}
 
           {panRole !== null && !panConnected && !panError && connectTimeout && (
             <p className="mp-hint">
-              Łączenie trwa dłużej niż minutę — sprawdź kod pokoju albo użyj
-              ręcznego połączenia.
-            </p>
+               {t("Łączenie trwa dłużej niż minutę — sprawdź kod pokoju albo użyj ręcznego połączenia.")} </p>
           )}
 
           {panConnected && (
             <div className="mp-section">
               <div className="mp-status connected">
                 <Check size={20} />
-                <span>Połączono</span>
+                <span>{t("Połączono")}</span>
               </div>
               {panPlayerNames.length > 0 && (
                 <div className="mp-players">
-                  <strong>Przy stoliku:</strong>
+                  <strong>{t("Przy stoliku:")}</strong>
                   <ul>
                     {panPlayerNames.map((name, index) => (
                       <li key={index}>{name}</li>
@@ -1297,8 +1238,8 @@ export default function Dialogs({
                 }}
               >
                 {panMode === "host"
-                  ? "Mam kod — dołączam"
-                  : "Nie mam kodu — tworzę stół"}
+                  ? t("Mam kod — dołączam")
+                  : t("Nie mam kodu — tworzę stół")}
               </button>
             </div>
           )}
@@ -1310,8 +1251,8 @@ export default function Dialogs({
               onClick={() => setPanAdvanced(!panAdvanced)}
             >
               {manual
-                ? "Wróć do kodu pokoju"
-                : "Ręczne połączenie (zaawansowane)"}
+                ? t("Wróć do kodu pokoju")
+                : t("Ręczne połączenie (zaawansowane)")}
             </button>
           )}
 
@@ -1321,7 +1262,7 @@ export default function Dialogs({
               className="button button-outline"
               onClick={panConnected ? (onPanLeave ?? onClose) : onClose}
             >
-              {panConnected ? "Zakończ grę" : "Wróć"}
+              {panConnected ? t("Zakończ grę") : t("Wróć")}
             </button>
           </div>
         </div>
@@ -1332,52 +1273,50 @@ export default function Dialogs({
   if (kind === "stats")
     return (
       <Modal
-        title="Każde rozdanie się liczy."
-        subtitle="Twoja historia przy tym stoliku, zapisana lokalnie."
+        title={t("Każde rozdanie się liczy.")}
+        subtitle={t("Twoja historia przy tym stoliku, zapisana lokalnie.")}
         onClose={onClose}
       >
         <div className="stats-overview">
           <div>
             <Trophy size={24} />
             <strong>{stats.wins}</strong>
-            <span>Wygrane gry</span>
+            <span>{t("Wygrane gry")}</span>
           </div>
           <div>
             <Crown size={24} />
             <strong>{stats.best}</strong>
-            <span>Najlepszy wynik</span>
+            <span>{t("Najlepszy wynik")}</span>
           </div>
         </div>
         <div className="stat-line">
-          <span>Ukończone gry</span>
+          <span>{t("Ukończone gry")}</span>
           <strong>{stats.games}</strong>
         </div>
         <div className="stat-line">
-          <span>Rozegrane rozdania</span>
+          <span>{t("Rozegrane rozdania")}</span>
           <strong>{stats.rounds}</strong>
         </div>
         <div className="stat-line">
-          <span>Skuteczność</span>
+          <span>{t("Skuteczność")}</span>
           <strong>
             {stats.games ? Math.round((stats.wins / stats.games) * 100) : 0}%
           </strong>
         </div>
         {!stats.rounds && (
           <p className="settings-note">
-            Pierwsze rozdanie przed Tobą. Spokojnie, każdy mistrz od czegoś
-            zaczyna.
-          </p>
+             {t("Pierwsze rozdanie przed Tobą. Spokojnie, każdy mistrz od czegoś zaczyna.")} </p>
         )}
         <button className="button button-green modal-primary" onClick={onClose}>
-          Gramy dalej <ArrowRight size={16} />
+           {t("Gramy dalej")} <ArrowRight size={16} />
         </button>
       </Modal>
     );
   if (kind === "history")
     return (
       <Modal
-        title="Tak to się rozegrało."
-        subtitle="Ostatnie 100 wydarzeń z Twojej gry. Najnowsze na górze."
+        title={t("Tak to się rozegrało.")}
+        subtitle={t("Ostatnie 100 wydarzeń z Twojej gry. Najnowsze na górze.")}
         onClose={onClose}
       >
         <div className="full-history">
@@ -1385,7 +1324,7 @@ export default function Dialogs({
             <div key={event.id} className={`history-item event-${event.kind}`}>
               <span className="history-bullet" />
               <div>
-                <small>ROZDANIE {event.round}</small>
+                <small>{t("ROZDANIE")} {event.round}</small>
                 <p>{event.text}</p>
               </div>
             </div>
@@ -1396,14 +1335,16 @@ export default function Dialogs({
   if (kind === "bomb")
     return (
       <Modal
-        title="Rzucić bombę?"
-        subtitle="Zrezygnujesz z rozdania, zanim zagrasz pierwszą kartę."
+        title={t("Rzucić bombę?")}
+        subtitle={t("Zrezygnujesz z rozdania, zanim zagrasz pierwszą kartę.")}
         onClose={onClose}
       >
         <p className="settings-note">
           {game.bombsUsed === 0
-            ? "To pierwsza bomba w tej partii: rozdanie kończy się bez punktów dla nikogo."
-            : `To kolejna bomba w tej partii: kara -${game.bid} pkt dla Ciebie. Przeciwnicy dostają 0 pkt.`}
+            ? t("To pierwsza bomba w tej partii: rozdanie kończy się bez punktów dla nikogo.")
+            : t("To kolejna bomba w tej partii: kara -{bid} pkt dla Ciebie. Przeciwnicy dostają 0 pkt.", {
+                bid: game.bid,
+              })}
         </p>
         <div className="modal-actions">
           <button
@@ -1411,10 +1352,9 @@ export default function Dialogs({
             className="button button-outline"
             onClick={onClose}
           >
-            Zostaję przy kontrakcie
-          </button>
+             {t("Zostaję przy kontrakcie")} </button>
           <button type="button" className="button button-gold" onClick={onBomb}>
-            Rzucam bombę <Bomb size={16} />
+             {t("Rzucam bombę")} <Bomb size={16} />
           </button>
         </div>
       </Modal>
@@ -1422,8 +1362,8 @@ export default function Dialogs({
   if (kind === "lastTrick")
     return (
       <Modal
-        title="Ostatnia lewa."
-        subtitle="Takie karty pojawiły się na stole w poprzedniej lewie."
+        title={t("Ostatnia lewa.")}
+        subtitle={t("Takie karty pojawiły się na stole w poprzedniej lewie.")}
         onClose={onClose}
       >
         <div className="last-trick-cards">
@@ -1435,7 +1375,7 @@ export default function Dialogs({
           ))}
         </div>
         <button className="button button-green modal-primary" onClick={onClose}>
-          Wracam do gry <ArrowRight size={16} />
+           {t("Wracam do gry")} <ArrowRight size={16} />
         </button>
       </Modal>
     );
@@ -1455,22 +1395,35 @@ export default function Dialogs({
         title={
           over
             ? game.winner === 0
-              ? "Ten tysiąc należy do Ciebie."
-              : `${game.playerNames[game.winner!]} wygrywa tę partię.`
+              ? t("Ten tysiąc należy do Ciebie.")
+              : t("{name} wygrywa tę partię.", {
+                  name: game.playerNames[game.winner!] ?? "",
+                })
             : bombed
-              ? "Rozdanie przerwane bombą."
+              ? t("Rozdanie przerwane bombą.")
               : game.result.fulfilled
-                ? "Słowo się rzekło. I udało!"
-                : "Nie każde rozdanie jest nasze."
+                ? t("Słowo się rzekło. I udało!")
+                : t("Nie każde rozdanie jest nasze.")
         }
         subtitle={
           over
-            ? "Dziękujemy za dobrą grę. Masz ochotę na rewanż?"
+            ? t("Dziękujemy za dobrą grę. Masz ochotę na rewanż?")
             : bombed
               ? bombPenalty < 0
-                ? `Rozdanie ${game.round} zakończone bombą: ${game.playerNames[game.bidder]} kara ${bombPenalty} pkt, przeciwnicy 0 pkt.`
-                : `Rozdanie ${game.round} zakończone bombą: bez punktów dla nikogo.`
-              : `Rozdanie ${game.round} zakończone. ${game.playerNames[game.bidder]}: ${game.result.points[game.bidder]} z zadeklarowanych ${game.bid} punktów.`
+                ? t("Rozdanie {round} zakończone bombą: {name} kara {penalty} pkt, przeciwnicy 0 pkt.", {
+                    round: game.round,
+                    name: game.playerNames[game.bidder],
+                    penalty: bombPenalty,
+                  })
+                : t("Rozdanie {round} zakończone bombą: bez punktów dla nikogo.", {
+                    round: game.round,
+                  })
+              : t("Rozdanie {round} zakończone. {name}: {points} z zadeklarowanych {bid} punktów.", {
+                  round: game.round,
+                  name: game.playerNames[game.bidder],
+                  points: game.result.points[game.bidder],
+                  bid: game.bid,
+                })
         }
         onClose={onClose}
       >
@@ -1487,10 +1440,10 @@ export default function Dialogs({
         </div>
         <div className="round-table">
           <div className="round-table-head">
-            <span>Gracz</span>
-            <span>W rozdaniu</span>
-            <span>Zmiana</span>
-            <span>Wynik</span>
+            <span>{t("Gracz")}</span>
+            <span>{t("W rozdaniu")}</span>
+            <span>{t("Zmiana")}</span>
+            <span>{t("Wynik")}</span>
           </div>
           {game.playerNames.map((name, player) => (
             <div
@@ -1514,7 +1467,7 @@ export default function Dialogs({
                 <strong className="trophy-row-name">
                   {name}
                   {player === game.bidder && (
-                    <span className="bidder-marker" title="Grający">
+                    <span className="bidder-marker" title={t("Grający")}>
                       <Crown size={12} />
                     </span>
                   )}
@@ -1537,7 +1490,7 @@ export default function Dialogs({
           className="button button-green modal-primary"
           onClick={over ? onRequestNewGame : onNextRound}
         >
-          {over ? "Zagrajmy jeszcze raz" : "Następne rozdanie"}
+          {over ? t("Zagrajmy jeszcze raz") : t("Następne rozdanie")}
           <ArrowUpRight size={17} />
         </button>
       </Modal>
@@ -1549,8 +1502,8 @@ export default function Dialogs({
     if (!mpAdvanced && !isMultiplayer) {
       return (
         <Modal
-          title="Gra przez Wi-Fi"
-          subtitle="Podaj kod pokoju — bez konta i bez wklejania długich kodów."
+          title={t("Gra przez Wi-Fi")}
+          subtitle={t("Podaj kod pokoju — bez konta i bez wklejania długich kodów.")}
           onClose={onClose}
         >
           <div className="multiplayer-dialog">
@@ -1558,8 +1511,7 @@ export default function Dialogs({
             {mpMode === "host" && (
               <div className="mp-section">
                 <label htmlFor="mp-peer-name" className="mp-label">
-                  Twoje imię (gospodarz)
-                </label>
+                   {t("Twoje imię (gospodarz)")} </label>
                 <input
                   id="mp-peer-name"
                   type="text"
@@ -1567,7 +1519,7 @@ export default function Dialogs({
                   className="mp-input"
                   value={mpPlayerName}
                   onChange={(event) => setMpPlayerName(event.target.value)}
-                  placeholder="np. Jan"
+                  placeholder={t("np. Jan")}
                 />
                 <button
                   type="button"
@@ -1576,19 +1528,16 @@ export default function Dialogs({
                   onClick={() => onHostCreatePeer?.(mpPlayerName)}
                 >
                   <Server size={16} />
-                  <span>Utwórz pokój</span>
+                  <span>{t("Utwórz pokój")}</span>
                 </button>
                 <p className="mp-hint">
-                  Dostaniesz 6-znakowy kod. Wystarczy, że podasz go drugiemu
-                  graczowi.
-                </p>
+                   {t("Dostaniesz 6-znakowy kod. Wystarczy, że podasz go drugiemu graczowi.")} </p>
               </div>
             )}
             {mpMode === "join" && (
               <div className="mp-section">
                 <label htmlFor="mp-peer-join-name" className="mp-label">
-                  Twoje imię
-                </label>
+                   {t("Twoje imię")} </label>
                 <input
                   id="mp-peer-join-name"
                   type="text"
@@ -1596,11 +1545,10 @@ export default function Dialogs({
                   className="mp-input"
                   value={mpPlayerName}
                   onChange={(event) => setMpPlayerName(event.target.value)}
-                  placeholder="np. Anna"
+                  placeholder={t("np. Anna")}
                 />
                 <label htmlFor="mp-peer-code" className="mp-label">
-                  Kod pokoju
-                </label>
+                   {t("Kod pokoju")} </label>
                 <input
                   id="mp-peer-code"
                   type="text"
@@ -1610,7 +1558,7 @@ export default function Dialogs({
                   onChange={(event) =>
                     setMpJoinCode(normalizeRoomCode(event.target.value))
                   }
-                  placeholder="np. K7QW3P"
+                  placeholder={t("np. K7QW3P")}
                   autoCapitalize="characters"
                   spellCheck={false}
                 />
@@ -1619,8 +1567,7 @@ export default function Dialogs({
                   className="mp-scan-link"
                   onClick={() => peerQrInputRef.current?.click()}
                 >
-                  Zeskanuj QR z kodem
-                </button>
+                   {t("Zeskanuj QR z kodem")} </button>
                 <input
                   ref={peerQrInputRef}
                   type="file"
@@ -1635,11 +1582,10 @@ export default function Dialogs({
                   onClick={() => onJoinPeer?.(mpPlayerName, mpJoinCode)}
                 >
                   <UserPlus size={16} />
-                  <span>Dołącz</span>
+                  <span>{t("Dołącz")}</span>
                 </button>
                 <p className="mp-hint">
-                  6 znaków wielkimi literami. Litery 0/O i 1/I nie występują.
-                </p>
+                   {t("6 znaków wielkimi literami. Litery 0/O i 1/I nie występują.")} </p>
               </div>
             )}
             <div className="mp-mode-switch">
@@ -1652,8 +1598,8 @@ export default function Dialogs({
                 }}
               >
                 {mpMode === "host"
-                  ? "Mam kod — dołączam"
-                  : "Nie mam kodu — tworzę pokój"}
+                  ? t("Mam kod — dołączam")
+                  : t("Nie mam kodu — tworzę pokój")}
               </button>
             </div>
             <button
@@ -1661,8 +1607,7 @@ export default function Dialogs({
               className="mp-advanced-toggle"
               onClick={() => setMpAdvanced(true)}
             >
-              Ręczne połączenie (zaawansowane)
-            </button>
+               {t("Ręczne połączenie (zaawansowane)")} </button>
           </div>
         </Modal>
       );
@@ -1672,38 +1617,38 @@ export default function Dialogs({
     if (isMultiplayer && mpConnected) {
       return (
         <Modal
-          title="Gra przez WiFi"
-          subtitle="Jesteś połączony z salonikiem."
+          title={t("Gra przez WiFi")}
+          subtitle={t("Jesteś połączony z salonikiem.")}
           onClose={onClose}
         >
           <div className="multiplayer-dialog">
             <div className="mp-section mp-connected">
               <div className="mp-status connected">
                 <Wifi size={24} />
-                <span>Połączono — gra w toku</span>
+                <span>{t("Połączono — gra w toku")}</span>
               </div>
               <div className="mp-players">
-                <strong>Przy stoliku:</strong>
+                <strong>{t("Przy stoliku:")}</strong>
                 <ul>
                   {mpPlayerNames.map((name, idx) => (
                     <li key={idx}>
-                      {name} {idx === 0 && "(Gospodarz)"}
-                      {idx === (isHost ? 0 : (mpPlayerId ?? 1)) && " (Ty)"}
+                      {name} {idx === 0 && t("(Gospodarz)")}
+                      {idx === (isHost ? 0 : (mpPlayerId ?? 1)) && t(" (Ty)")}
                     </li>
                   ))}
                 </ul>
               </div>
               <p className="mp-hint">
                 {isHost
-                  ? "Jesteś gospodarzem. Gra się rozpocznie, gdy dołączą pozostali."
-                  : "Oczekujesz na start gry od gospodarza."}
+                  ? t("Jesteś gospodarzem. Gra się rozpocznie, gdy dołączą pozostali.")
+                  : t("Oczekujesz na start gry od gospodarza.")}
               </p>
               <button
                 className="button button-outline mp-button"
                 onClick={onLeaveMultiplayer ?? onClose}
               >
                 <RotateCcw size={16} />
-                <span>Opuść salonik</span>
+                <span>{t("Opuść salonik")}</span>
               </button>
             </div>
           </div>
@@ -1716,22 +1661,22 @@ export default function Dialogs({
       const connectingSubtitle = mpError
         ? mpError
         : isHost
-        ? "Oczekiwanie na dołączenie gracza..."
-        : "Łączenie z salonikiem...";
+        ? t("Oczekiwanie na dołączenie gracza...")
+        : t("Łączenie z salonikiem...");
       const connectingStatus = mpError
-        ? "Błąd połączenia"
+        ? t("Błąd połączenia")
         : isHost
-        ? "Oczekiwanie na gracza..."
-        : "Łączenie...";
+        ? t("Oczekiwanie na gracza...")
+        : t("Łączenie...");
       // Human count selector for host only
       const humanOptions = [
-        { value: 1, label: "1 człowiek (2 AI)" },
-        { value: 2, label: "2 ludzie (1 AI)" },
+        { value: 1, label: t("1 człowiek (2 AI)") },
+        { value: 2, label: t("2 ludzie (1 AI)") },
         // { value: 3, label: "3 ludzie (0 AI)" }, // wymaga Fazy 5: własny serwer sygnalizacji WebRTC
       ];
       return (
         <Modal
-          title="Gra przez WiFi"
+          title={t("Gra przez WiFi")}
           subtitle={connectingSubtitle}
           onClose={onLeaveMultiplayer ?? onClose}
         >
@@ -1746,21 +1691,24 @@ export default function Dialogs({
               )}
               {connectTimeout && !mpError && (
                 <p className="mp-hint">
-                  Łączenie trwa dłużej niż minutę — sprawdź kod pokoju albo
-                  użyj ręcznego połączenia.
-                </p>
+                   {t("Łączenie trwa dłużej niż minutę — sprawdź kod pokoju albo użyj ręcznego połączenia.")} </p>
               )}
               {/* Stan połączenia */}
               {isHost && (
                 <div className="mp-connection-hint">
-                  <strong>Stan:</strong> {mpConnected ? "Połączono" : "Łączono..."}
-                  {mpPendingSignal && !mpConnected && `<br/><small>Oczekujesz na kod odpowiedzi</small>`}
+                  <strong>{t("Stan:")}</strong> {mpConnected ? t("Połączono") : t("Łączono...")}
+                  {mpPendingSignal && !mpConnected && (
+                    <>
+                      <br />
+                      <small>{t("Oczekujesz na kod odpowiedzi")}</small>
+                    </>
+                  )}
                 </div>
               )}
               {/* Human count selector (host only) */}
               {isHost && (
                 <div className="mp-human-count">
-                  <strong>Liczba graczy:</strong>
+                  <strong>{t("Liczba graczy:")}</strong>
                   <select
                     value={mpHumanCount}
                     onChange={(e) => setMpHumanCount?.(Number(e.target.value))}
@@ -1771,27 +1719,26 @@ export default function Dialogs({
                         {opt.label}
                       </option>
                     ))}
-                    <span className="mp-human-note">⚠ Tryb 3 ludzie wymaga Fazy 5 (prywatny serwer sygnalizacji)</span>
+                    <span className="mp-human-note">{t("⚠ Tryb 3 ludzie wymaga Fazy 5 (prywatny serwer sygnalizacji)")}</span>
                   </select>
-                  <span className="mp-human-hint">⚠ Tryb 3 ludzie wymaga Fazy 5 (serwer sygnalizacji)</span>
+                  <span className="mp-human-hint">{t("⚠ Tryb 3 ludzie wymaga Fazy 5 (serwer sygnalizacji)")}</span>
                 </div>
               )}
               {mpRoomCode && (
                 <div className="mp-code-display">
-                  <strong>Kod pokoju — podaj go drugiemu graczowi:</strong>
+                  <strong>{t("Kod pokoju — podaj go drugiemu graczowi:")}</strong>
                   {mpRoomQr && (
                     <div className="mp-qr-container">
                       <img
                         src={mpRoomQr}
-                        alt="QR z kodem pokoju"
+                        alt={t("QR z kodem pokoju")}
                         className="mp-qr-image"
                       />
                       <p className="mp-qr-hint">
-                        Drugi gracz może zeskanować ten kod
-                      </p>
+                         {t("Drugi gracz może zeskanować ten kod")} </p>
                     </div>
                   )}
-                  <div className="mp-room-code" aria-label="Kod pokoju">
+                  <div className="mp-room-code" aria-label={t("Kod pokoju")}>
                     {mpRoomCode}
                   </div>
                   <button
@@ -1800,24 +1747,23 @@ export default function Dialogs({
                     onClick={() => onCopyRoomCode?.(mpRoomCode)}
                   >
                     <Copy size={16} />
-                    <span>Kopiuj kod</span>
+                    <span>{t("Kopiuj kod")}</span>
                   </button>
                   <p className="mp-hint">
-                    Drugi gracz: „Gra przez Wi-Fi" → „Dołącz" i wpisuje ten kod.
-                  </p>
+                     {t("Drugi gracz: „Gra przez Wi-Fi\" → „Dołącz\" i wpisuje ten kod.")} </p>
                 </div>
               )}
               {isHost && mpPendingSignal && (
                 <div className="mp-code-display">
-                  <strong>Twój kod salonika (kopiuj lub zeskanuj QR):</strong>
+                  <strong>{t("Twój kod salonika (kopiuj lub zeskanuj QR):")}</strong>
                   {mpOfferQr && (
                     <div className="mp-qr-container">
-                      <img src={mpOfferQr} alt="QR kod zaproszenia" className="mp-qr-image" />
-                      <p className="mp-qr-hint">Zeskanuj telefonem drugiego gracza</p>
+                      <img src={mpOfferQr} alt={t("QR kod zaproszenia")} className="mp-qr-image" />
+                      <p className="mp-qr-hint">{t("Zeskanuj telefonem drugiego gracza")}</p>
                     </div>
                   )}
                   {mpOfferQr && !mpConnected && (
-                    <p className="mp-qr-status">Kod ważny do połączenia się z drugim graczem</p>
+                    <p className="mp-qr-status">{t("Kod ważny do połączenia się z drugim graczem")}</p>
                   )}
                   <div className="mp-code-row">
                     <textarea
@@ -1825,29 +1771,28 @@ export default function Dialogs({
                       readOnly
                       value={JSON.stringify(mpPendingSignal)}
                       rows={4}
-                      aria-label="Kod salonika do skopiowania"
+                      aria-label={t("Kod salonika do skopiowania")}
                     />
                     <button
                       className="icon-button mp-copy-btn"
                       onClick={onCopyOffer}
-                      aria-label="Kopiuj kod"
+                      aria-label={t("Kopiuj kod")}
                     >
                       <Copy size={16} />
                     </button>
                   </div>
                   <p className="mp-hint">
-                    Prześlij ten kod drugiemu graczowi. On wklei go u siebie i wyśle kod odpowiedzi.
-                  </p>
+                     {t("Prześlij ten kod drugiemu graczowi. On wklei go u siebie i wyśle kod odpowiedzi.")} </p>
                 </div>
               )}
               {isHost && mpPendingSignal && !mpConnected && (
                 <div className="mp-code-display">
-                  <strong>Kod odpowiedzi od gracza (wklej tutaj):</strong>
+                  <strong>{t("Kod odpowiedzi od gracza (wklej tutaj):")}</strong>
                   <textarea
                     className="mp-code-input"
                     value={mpAnswerCode}
                     onChange={(e) => setMpAnswerCode(e.target.value)}
-                    placeholder="WKLEJ KOD ODPOWIEDZI TUTAJ"
+                    placeholder={t("WKLEJ KOD ODPOWIEDZI TUTAJ")}
                     rows={3}
                     style={{ width: "100%", fontFamily: "monospace", fontSize: "12px" }}
                   />
@@ -1857,17 +1802,16 @@ export default function Dialogs({
                     disabled={!mpAnswerCode.trim()}
                     style={{ marginTop: "8px" }}
                   >
-                    Przetwórz odpowiedź
-                  </button>
+                     {t("Przetwórz odpowiedź")} </button>
                 </div>
               )}
               {!isHost && mpPendingSignal?.type === "answer" && !mpConnected && (
                 <div className="mp-code-display">
-                  <strong>Twój kod odpowiedzi (kopiuj lub zeskanuj QR):</strong>
+                  <strong>{t("Twój kod odpowiedzi (kopiuj lub zeskanuj QR):")}</strong>
                   {mpAnswerQr && (
                     <div className="mp-qr-container">
-                      <img src={mpAnswerQr} alt="QR kod odpowiedzi" className="mp-qr-image" />
-                      <p className="mp-qr-hint">Zeskanuj telefonem gospodarza</p>
+                      <img src={mpAnswerQr} alt={t("QR kod odpowiedzi")} className="mp-qr-image" />
+                      <p className="mp-qr-hint">{t("Zeskanuj telefonem gospodarza")}</p>
                     </div>
                   )}
                   <div className="mp-code-row">
@@ -1876,19 +1820,18 @@ export default function Dialogs({
                       readOnly
                       value={JSON.stringify(mpPendingSignal)}
                       rows={4}
-                      aria-label="Kod odpowiedzi do skopiowania"
+                      aria-label={t("Kod odpowiedzi do skopiowania")}
                     />
                     <button
                       className="icon-button mp-copy-btn"
                       onClick={onCopyAnswer}
-                      aria-label="Kopiuj kod odpowiedzi"
+                      aria-label={t("Kopiuj kod odpowiedzi")}
                     >
                       <Copy size={16} />
                     </button>
                   </div>
                   <p className="mp-hint">
-                    Prześlij ten kod gospodarzu salonika. Po wklejeniu u niego połączenie zostanie nawiązane.
-                  </p>
+                     {t("Prześlij ten kod gospodarzu salonika. Po wklejeniu u niego połączenie zostanie nawiązane.")} </p>
                 </div>
               )}
               <button
@@ -1897,15 +1840,15 @@ export default function Dialogs({
                 onClick={() => setMpAdvanced(!mpAdvanced)}
               >
                 {mpAdvanced
-                  ? "Wróć do kodu pokoju"
-                  : "Ręczne połączenie (zaawansowane)"}
+                  ? t("Wróć do kodu pokoju")
+                  : t("Ręczne połączenie (zaawansowane)")}
               </button>
               <button
                 className="button button-outline mp-button"
                 onClick={onLeaveMultiplayer ?? onClose}
               >
                 <RotateCcw size={16} />
-                <span>Anuluj</span>
+                <span>{t("Anuluj")}</span>
               </button>
             </div>
           </div>
@@ -1916,16 +1859,15 @@ export default function Dialogs({
     // Initial mode selection (host/join)
     return (
       <Modal
-        title="Gra przez WiFi"
-        subtitle="Połącz się z innym graczem w tej samej sieci lub przez internet."
+        title={t("Gra przez WiFi")}
+        subtitle={t("Połącz się z innym graczem w tej samej sieci lub przez internet.")}
         onClose={onClose}
       >
         <div className="multiplayer-dialog">
           {mpMode === "host" && (
             <div className="mp-section">
               <label htmlFor="mp-host-name" className="mp-label">
-                Twoje imię (jako gospodarz)
-              </label>
+                 {t("Twoje imię (jako gospodarz)")} </label>
               <input
                 id="mp-host-name"
                 type="text"
@@ -1933,7 +1875,7 @@ export default function Dialogs({
                 value={mpPlayerName}
                 onChange={(e) => setMpPlayerName(e.target.value)}
                 className="mp-input"
-                placeholder="np. Jan"
+                placeholder={t("np. Jan")}
                 autoFocus
               />
               <button
@@ -1942,19 +1884,17 @@ export default function Dialogs({
                 disabled={!mpPlayerName.trim()}
               >
                 <Server size={16} />
-                <span>Utwórz salonik</span>
+                <span>{t("Utwórz salonik")}</span>
               </button>
               <p className="mp-hint">
-                Po utworzeniu otrzymasz kod do podzielenia się z graczem.
-              </p>
+                 {t("Po utworzeniu otrzymasz kod do podzielenia się z graczem.")} </p>
             </div>
           )}
 
           {mpMode === "join" && (
             <div className="mp-section">
               <label htmlFor="mp-join-name" className="mp-label">
-                Twoje imię
-              </label>
+                 {t("Twoje imię")} </label>
               <input
                 id="mp-join-name"
                 type="text"
@@ -1962,12 +1902,11 @@ export default function Dialogs({
                 value={mpPlayerName}
                 onChange={(e) => setMpPlayerName(e.target.value)}
                 className="mp-input"
-                placeholder="np. Anna"
+                placeholder={t("np. Anna")}
                 autoFocus
               />
               <label htmlFor="mp-join-code" className="mp-label">
-                Kod salonika
-              </label>
+                 {t("Kod salonika")} </label>
               <div className="mp-join-code-row">
                 <input
                   id="mp-join-code"
@@ -1975,15 +1914,15 @@ export default function Dialogs({
                   value={mpJoinCode}
                   onChange={(e) => setMpJoinCode(e.target.value)}
                   className="mp-input mp-code-input"
-                  placeholder="WKLEJ KOD TUTAJ"
+                  placeholder={t("WKLEJ KOD TUTAJ")}
                   maxLength={4000}
                 />
                 <button
                   type="button"
                   className="icon-button mp-qr-scan-btn"
                   onClick={() => qrFileInputRef.current?.click()}
-                  aria-label="Zeskanuj QR z pliku"
-                  title="Zeskanuj QR z obrazka"
+                  aria-label={t("Zeskanuj QR z pliku")}
+                  title={t("Zeskanuj QR z obrazka")}
                 >
                   <Scan size={16} />
                 </button>
@@ -1991,8 +1930,8 @@ export default function Dialogs({
                   type="button"
                   className="icon-button mp-qr-scan-btn"
                   onClick={handleCameraScan}
-                  aria-label="Zeskanuj QR kamerą"
-                  title="Zeskanuj QR kamerą"
+                  aria-label={t("Zeskanuj QR kamerą")}
+                  title={t("Zeskanuj QR kamerą")}
                 >
                   <Camera size={16} />
                 </button>
@@ -2011,11 +1950,10 @@ export default function Dialogs({
                 disabled={!mpPlayerName.trim() || !mpJoinCode.trim()}
               >
                 <UserPlus size={16} />
-                <span>Dołącz do salonika</span>
+                <span>{t("Dołącz do salonika")}</span>
               </button>
               <p className="mp-hint">
-                Wklej kod otrzymany od gospodarza lub zeskanuj QR.
-              </p>
+                 {t("Wklej kod otrzymany od gospodarza lub zeskanuj QR.")} </p>
             </div>
           )}
 
@@ -2030,8 +1968,7 @@ export default function Dialogs({
                 }}
               >
                 <Server size={16} />
-                Chcę stworzyć salonik
-              </button>
+                 {t("Chcę stworzyć salonik")} </button>
             )}
             {mpMode !== "join" && (
               <button
@@ -2042,8 +1979,7 @@ export default function Dialogs({
                 }}
               >
                 <UserPlus size={16} />
-                Chcę dołączyć do salonika
-              </button>
+                 {t("Chcę dołączyć do salonika")} </button>
             )}
           </div>
         </div>

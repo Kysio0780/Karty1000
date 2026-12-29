@@ -2,6 +2,8 @@ import { type KeyboardEvent, type ReactNode } from "react";
 import { Avatar } from "../utils/avatars";
 import { UnifiedHiddenHand } from "./UnifiedHiddenHand";
 import { type AIDifficulty } from "../game";
+import { t } from "../i18n";
+
 
 export interface OpponentBadgeProps {
   /** Identyfikator miejsca (1, 2, 3) — do stabilnego key i ARIA */
@@ -80,9 +82,9 @@ export function OpponentBadge({
 
   const typeLabel =
     type === "remote"
-      ? "Wi‑Fi"
+      ? t("Wi‑Fi")
       : type === "human"
-        ? "Gracz"
+        ? t("Gracz")
         : difficulty
           ? `AI · ${difficultyLabel(difficulty)}`
           : "AI";
@@ -90,15 +92,15 @@ export function OpponentBadge({
   // Status text pod nazwą
   const statusText =
     status === "playing"
-      ? "Twój ruch"
+      ? t("Twój ruch")
       : status === "thinking"
-      ? "Myśli…"
+      ? t("Myśli…")
       : status === "declared"
-      ? "Zadeklarował!"
+      ? t("Zadeklarował!")
       : status === "pass"
-      ? "Pas"
+      ? t("Pas")
       : status === "bid"
-      ? "Licytuje…"
+      ? t("Licytuje…")
       : null;
 
   return (
@@ -106,9 +108,13 @@ export function OpponentBadge({
       className={className}
       aria-label={
         (showCards
-          ? `${name}: ${cards} kart, ${typeLabel}`
-          : `${name}: ${typeLabel}`) +
-        (onSelect ? ", wybierz jako odbiorcę karty" : "")
+          ? t("{name}: {cards} kart, {type}", {
+              name,
+              cards,
+              type: typeLabel,
+            })
+          : t("{name}: {type}", { name, type: typeLabel })) +
+        (onSelect ? t(", wybierz jako odbiorcę karty") : "")
       }
       {...(onSelect
         ? {
@@ -136,7 +142,7 @@ export function OpponentBadge({
           <span className="opponent-status">{statusText ?? ""}</span>
         </div>
         {showCards && (
-          <span className="seat-score" title="Liczba kart">
+          <span className="seat-score" title={t("Liczba kart")}>
             {cards}
           </span>
         )}
@@ -149,8 +155,7 @@ export function OpponentBadge({
       )}
       {status === "declared" && (
         <span className="declaration-badge">
-          PAN!
-        </span>
+           {t("PAN!")} </span>
       )}
       {extra && <div className="opponent-extra">{extra}</div>}
       {recipient && (
@@ -166,9 +171,9 @@ export function OpponentBadge({
 function difficultyLabel(difficulty?: AIDifficulty): string {
   if (!difficulty) return "AI";
   const labels: Record<AIDifficulty, string> = {
-    easy: "łatwy",
-    medium: "średni",
-    hard: "trudny",
+    easy: t("łatwy"),
+    medium: t("średni"),
+    hard: t("trudny"),
     master: "master",
   };
   return labels[difficulty] ?? "AI";

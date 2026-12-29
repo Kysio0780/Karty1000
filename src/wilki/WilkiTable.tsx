@@ -51,6 +51,8 @@ import {
   type WilkiSeat,
 } from "./wilki";
 import { loadWilkiGame, saveWilkiGame } from "./storage";
+import { t, tr } from "../i18n";
+
 
 function prefersReducedMotion(): boolean {
   return (
@@ -125,7 +127,7 @@ function RoleChip({ role }: { role: WilkiRole }) {
       <span className="warcaby-mini-piece wilki-mini-role" aria-hidden="true">
         {light ? <Cloud size={8} strokeWidth={2.6} /> : <WilkGlyph />}
       </span>
-      {wilkiRoleLabel(role)}
+      {tr(wilkiRoleLabel(role))}
     </span>
   );
 }
@@ -444,35 +446,45 @@ export default function WilkiTable({
 
   const recentEvents = [...state.log].slice(-8).reverse();
   const turnRole = state.turn;
-  const turnLabel = wilkiRoleLabel(turnRole);
+  const turnLabel = tr(wilkiRoleLabel(turnRole));
 
   let statusText: string;
   if (gameOver) {
     statusText = draw
-      ? "Koniec partii — remis"
-      : `Koniec partii — wygrywa ${state.playerNames[state.winner!]} (${wilkiRoleLabel(
-          wilkiRoleOfSeat(state, state.winner!),
-        )})`;
+      ? t("Koniec partii — remis")
+      : t("Koniec partii — wygrywa {name} ({role})", {
+          name: state.playerNames[state.winner!],
+          role: tr(wilkiRoleLabel(wilkiRoleOfSeat(state, state.winner!))),
+        });
   } else if (link && !online) {
-    statusText = "Łączenie przez Wi-Fi…";
+    statusText = t("Łączenie przez Wi-Fi…");
   } else if (myTurn) {
     const who = hotSeat
-      ? `${state.playerNames[seatToMove]} (${turnLabel})`
-      : `Twój ruch (${turnLabel})`;
-    statusText = selected !== null ? `${who} — wybierz pole` : who;
+      ? t("{name} ({role})", {
+          name: state.playerNames[seatToMove],
+          role: turnLabel,
+        })
+      : t("Twój ruch ({role})", { role: turnLabel });
+    statusText =
+      selected !== null ? t("{who} — wybierz pole", { who }) : who;
   } else {
     statusText = opponentIsAi
-      ? `AI myśli… (${turnLabel})`
-      : `Ruch przeciwnika (${state.playerNames[seatToMove]})`;
+      ? t("AI myśli… ({role})", { role: turnLabel })
+      : t("Ruch przeciwnika ({name})", {
+          name: state.playerNames[seatToMove],
+        });
   }
 
   const humanStatus = gameOver
-    ? "Koniec gry"
+    ? t("Koniec gry")
     : localTurn
-      ? "Twój ruch"
+      ? t("Twój ruch")
       : hotSeat
-        ? `Ruch: ${state.playerNames[seatToMove]} (${turnLabel})`
-        : "Ruch przeciwnika";
+        ? t("Ruch: {name} ({role})", {
+            name: state.playerNames[seatToMove],
+            role: turnLabel,
+          })
+        : t("Ruch przeciwnika");
 
   const resignerSeat: WilkiSeat = (link
     ? humanSeat
@@ -485,14 +497,15 @@ export default function WilkiTable({
   const rowOrder =
     winnerSeat !== null ? [winnerSeat, 1 - winnerSeat] : ([0, 1] as number[]);
 
-  let resultTitle = "Remis";
+  let resultTitle = t("Remis");
   let resultSubtitle = "";
   if (gameOver) {
     if (winnerSeat !== null) {
-      const roleLabel = wilkiRoleLabel(wilkiRoleOfSeat(state, winnerSeat));
-      const reason = wilkiWinReasonText(state.winReason);
-      if (hotSeat) resultTitle = `Wygrywa ${state.playerNames[winnerSeat]}`;
-      else resultTitle = winnerSeat === humanSeat ? "Wygrana" : "Przegrana";
+      const roleLabel = tr(wilkiRoleLabel(wilkiRoleOfSeat(state, winnerSeat)));
+      const reason = tr(wilkiWinReasonText(state.winReason));
+      if (hotSeat)
+        resultTitle = t("Wygrywa {name}", { name: state.playerNames[winnerSeat] });
+      else resultTitle = winnerSeat === humanSeat ? t("Wygrana") : t("Przegrana");
       if (
         state.winReason === "resigned" ||
         state.winReason === "abandoned"
@@ -500,17 +513,30 @@ export default function WilkiTable({
         // FIX UI: po własnym poddaniu „przeciwnik poddał partię” myliło
         // poddającego się — wskazujemy, kto faktycznie kończy partię.
         const loserSeat = (1 - winnerSeat) as WilkiSeat;
-        const loserLabel = wilkiRoleLabel(
-          wilkiRoleOfSeat(state, loserSeat),
+        const loserLabel = tr(
+          wilkiRoleLabel(wilkiRoleOfSeat(state, loserSeat)),
         );
         const verb =
-          state.winReason === "resigned" ? "poddaje partię" : "opuszcza grę";
-        resultSubtitle = `${state.playerNames[loserSeat]} (${loserLabel}) ${verb} — wygrywa ${state.playerNames[winnerSeat]} (${roleLabel}).`;
+          state.winReason === "resigned" ? t("poddaje partię") : t("opuszcza grę");
+        resultSubtitle = t(
+          "{loser} ({loserRole}) {verb} — wygrywa {winner} ({role}).",
+          {
+            loser: state.playerNames[loserSeat],
+            loserRole: loserLabel,
+            verb,
+            winner: state.playerNames[winnerSeat],
+            role: roleLabel,
+          },
+        );
       } else {
-        resultSubtitle = `${state.playerNames[winnerSeat]} (${roleLabel}) — ${reason}.`;
+        resultSubtitle = t("{name} ({role}) — {reason}.", {
+          name: state.playerNames[winnerSeat],
+          role: roleLabel,
+          reason,
+        });
       }
     } else {
-      resultSubtitle = `${wilkiWinReasonText(state.winReason)}.`;
+      resultSubtitle = `${tr(wilkiWinReasonText(state.winReason))}.`;
     }
   }
 
@@ -573,12 +599,12 @@ export default function WilkiTable({
     <div className="game-layout warcaby-layout wilki-layout">
       <section
         className="play-column"
-        aria-label="Stół do gry w Wilki i owcę"
+        aria-label={t("Stół do gry w Wilki i owcę")}
       >
         <div className="section-heading warcaby-heading">
-          <h2 className="sr-only">Twój stolik — Wilki i owca</h2>
+          <h2 className="sr-only">{t("Twój stolik — Wilki i owca")}</h2>
           <span className="round-number">
-            Partia {String(state.gameNumber).padStart(2, "0")}
+             {t("Partia")} {String(state.gameNumber).padStart(2, "0")}
           </span>
         </div>
 
@@ -605,7 +631,7 @@ export default function WilkiTable({
             },
           ]}
           status={statusLine}
-          bottomLeftLabel="PLANSZA 8 × 8"
+          bottomLeftLabel={t("PLANSZA 8 × 8")}
           tableClassName="warcaby-table wilki-table"
           center={
             <div className="warcaby-center">
@@ -615,7 +641,7 @@ export default function WilkiTable({
                     gameOver ? " is-over" : ""
                   }${nudge ? " is-nudge" : ""}`}
                   role="grid"
-                  aria-label="Plansza gry Wilki i owca — 8 na 8"
+                  aria-label={t("Plansza gry Wilki i owca — 8 na 8")}
                   onKeyDown={handleBoardKeyDown}
                 >
                   {Array.from({ length: WILKI_CELLS }, (_, index) => {
@@ -633,14 +659,18 @@ export default function WilkiTable({
                     const square = wilkiSquareName(index);
                     const pieceDesc = piece
                       ? piece === "O"
-                        ? "Owca"
-                        : "Wilk"
+                        ? t("Owca")
+                        : t("Wilk")
                       : playable
-                        ? "puste"
-                        : "jasne pole";
-                    const label = `pole ${square}, ${pieceDesc}${
-                      isTarget ? " — ruch, wybierz to pole" : ""
-                    }`;
+                        ? t("puste")
+                        : t("jasne pole");
+                    const label = t("pole {square}, {piece}{target}", {
+                      square,
+                      piece: pieceDesc,
+                      target: isTarget
+                        ? t(" — ruch, wybierz to pole")
+                        : "",
+                    });
                     const cellClass = [
                       "warcaby-cell",
                       "wilki-cell",
@@ -701,11 +731,12 @@ export default function WilkiTable({
                     type="button"
                     className="warcaby-resign-button"
                     onClick={() => setResignArmed(true)}
-                    aria-label={`Poddaj partię — ${state.playerNames[resignerSeat]}`}
+                    aria-label={t("Poddaj partię — {name}", {
+            name: state.playerNames[resignerSeat],
+          })}
                   >
                     <Flag size={12} aria-hidden="true" />
-                    Poddaj partię
-                  </button>
+                     {t("Poddaj partię")} </button>
                 )}
               </div>
             </div>
@@ -735,27 +766,26 @@ export default function WilkiTable({
             <Check size={13} />
             {link
               ? link.connected
-                ? "Gra przez Wi-Fi — partia nie zapisuje się lokalnie"
-                : "Łączenie przez Wi-Fi…"
+                ? t("Gra przez Wi-Fi — partia nie zapisuje się lokalnie")
+                : t("Łączenie przez Wi-Fi…")
               : saved
-                ? "Twoja partia zapisuje się automatycznie"
-                : "Zapis niedostępny w tej przeglądarce"}
+                ? t("Twoja partia zapisuje się automatycznie")
+                : t("Zapis niedostępny w tej przeglądarce")}
           </span>
           <span>
-            Wilki i owca: 4 Wilki kontra 1 Owca, tylko ciemne pola 8×8.
-          </span>
+             {t("Wilki i owca: 4 Wilki kontra 1 Owca, tylko ciemne pola 8×8.")} </span>
         </footer>
       </section>
 
-      <aside className="game-aside" aria-label="Przebieg partii Wilki i owca">
+      <aside className="game-aside" aria-label={t("Przebieg partii Wilki i owca")}>
         <section className="score-section">
           <div className="aside-heading">
-            <h2>Przy stoliku</h2>
+            <h2>{t("Przy stoliku")}</h2>
             <UsersRound size={16} />
           </div>
           <div className="score-caption">
-            <span>GRACZ</span>
-            <span>BIERKI</span>
+            <span>{t("GRACZ")}</span>
+            <span>{t("BIERKI")}</span>
           </div>
           <div className="score-list">
             {state.playerNames.map((name, seat) => {
@@ -774,7 +804,7 @@ export default function WilkiTable({
                   <div className="score-name">
                     <strong>
                       {name}
-                      {!hotSeat && seat === humanSeat && <span> to Ty</span>}
+                      {!hotSeat && seat === humanSeat && <span>  {t("to Ty")}</span>}
                     </strong>
                     <span className="warcaby-aside-meta">
                       <RoleChip role={role} />
@@ -787,16 +817,14 @@ export default function WilkiTable({
           </div>
           <div className="score-goal">
             <span>
-              Owca zaczyna. Wolne drogi Owcy: <strong>{owcaFreedom}</strong>.
-              Bez postępu: <strong>{state.quietPlies}</strong>/
-              {WILKI_DRAW_QUIET_PLIES} półruchów.
-            </span>
+               {t("Owca zaczyna. Wolne drogi Owcy:")} <strong>{owcaFreedom}</strong>{t(". Bez postępu:")} <strong>{state.quietPlies}</strong>/
+              {WILKI_DRAW_QUIET_PLIES}  {t("półruchów.")} </span>
           </div>
         </section>
 
         <section className="activity-section activity-open">
           <div className="aside-heading">
-            <h2>Przebieg partii</h2>
+            <h2>{t("Przebieg partii")}</h2>
           </div>
           <div className="activity-list" aria-live="polite">
             {recentEvents.map((event, index) => (
@@ -809,32 +837,33 @@ export default function WilkiTable({
                 key={event.id}
               >
                 <span className="activity-bullet" />
-                <p>{event.text}</p>
+                <p>{tr(event.text)}</p>
               </div>
             ))}
           </div>
         </section>
 
         <section className="table-tip warcaby-tip wilki-tip">
-          <span className="eyebrow">JAK GRAĆ</span>
-          <h3>Owca ucieka w górę, Wilki zamykają linię.</h3>
+          <span className="eyebrow">{t("JAK GRAĆ")}</span>
+          <h3>{t("Owca ucieka w górę, Wilki zamykają linię.")}</h3>
           <p>
-            Kliknij swoją bierkę, potem podświetlone pole. Owca chodzi o jedno
-            pole po skosie w każdą stronę, Wilki tylko w dół. Owca wygrywa na
-            górnej krawędzi albo gdy Wilki nie mają ruchu; Wilki wygrywają,
-            blokując Owcę. Remis: trzecie powtórzenie pozycji albo{" "}
-            {WILKI_DRAW_QUIET_PLIES} półruchów bez postępu (
-            {WILKI_DRAW_REPETITIONS}. raz ta sama pozycja).
-          </p>
+             {t("Kliknij swoją bierkę, potem podświetlone pole. Owca chodzi o jedno pole po skosie w każdą stronę, Wilki tylko w dół. Owca wygrywa na górnej krawędzi albo gdy Wilki nie mają ruchu; Wilki wygrywają, blokując Owcę. Remis: trzecie powtórzenie pozycji albo")}{" "}
+            {WILKI_DRAW_QUIET_PLIES}  {t("półruchów bez postępu (")} {WILKI_DRAW_REPETITIONS}{t(". raz ta sama pozycja).")} </p>
         </section>
       </aside>
 
       {resignArmed && state.phase === "playing" && (
         <Modal
-          title="Poddaj partię?"
-          subtitle={`${state.playerNames[resignerSeat]} (${wilkiRoleLabel(
-            wilkiRoleOfSeat(state, resignerSeat),
-          )}) traci partię — przeciwnik wygrywa.`}
+          title={t("Poddaj partię?")}
+          subtitle={t(
+            "{name} ({role}) traci partię — przeciwnik wygrywa.",
+            {
+              name: state.playerNames[resignerSeat],
+              role: tr(
+                wilkiRoleLabel(wilkiRoleOfSeat(state, resignerSeat)),
+              ),
+            },
+          )}
           onClose={() => setResignArmed(false)}
         >
           <div className="kolko-modal-actions warcaby-modal-actions">
@@ -846,15 +875,13 @@ export default function WilkiTable({
                 dispatchAction({ type: "RESIGN", seat: resignerSeat });
               }}
             >
-              Poddaję partię
-            </button>
+               {t("Poddaję partię")} </button>
             <button
               type="button"
               className="button button-outline modal-primary"
               onClick={() => setResignArmed(false)}
             >
-              Wracam do gry
-            </button>
+               {t("Wracam do gry")} </button>
           </div>
         </Modal>
       )}
@@ -883,18 +910,17 @@ export default function WilkiTable({
                   <span className="warcaby-result-stats">
                     {pieces}{" "}
                     {role === "O"
-                      ? "Owca"
+                      ? t("Owca")
                       : pieces === 1
-                        ? "Wilk"
+                        ? t("Wilk")
                         : "Wilki"}{" "}
-                    · wolne drogi Owcy: {owcaFreedom}
+                     {t("· wolne drogi Owcy:")} {owcaFreedom}
                   </span>
                 </div>
               );
             })}
             <p className="kolko-result-note">
-              „Zagraj ponownie” losuje role od nowa — Owca zawsze zaczyna.
-            </p>
+               {t("„Zagraj ponownie” losuje role od nowa — Owca zawsze zaczyna.")} </p>
           </div>
           <div className="kolko-modal-actions warcaby-modal-actions">
             <button
@@ -903,14 +929,14 @@ export default function WilkiTable({
               className="button button-green modal-primary"
               onClick={onNewGame}
             >
-              Zagraj ponownie <RotateCcw size={15} />
+               {t("Zagraj ponownie")} <RotateCcw size={15} />
             </button>
             <button
               type="button"
               className="button button-outline modal-primary"
               onClick={onMenu ?? onNewGame}
             >
-              Menu <Settings2 size={15} />
+               {t("Menu")} <Settings2 size={15} />
             </button>
           </div>
         </Modal>

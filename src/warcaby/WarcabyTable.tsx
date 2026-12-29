@@ -41,6 +41,8 @@ import {
   type WarcabySeat,
 } from "./warcaby";
 import { loadWarcabyGame, saveWarcabyGame } from "./storage";
+import { t, tr } from "../i18n";
+
 
 function prefersReducedMotion(): boolean {
   return (
@@ -105,7 +107,7 @@ function ColorChip({ color }: { color: "white" | "black" }) {
   return (
     <span className={`warcaby-color-chip is-${color}`}>
       <span className="warcaby-mini-piece" aria-hidden="true" />
-      {color === "white" ? "białe" : "czarne"}
+      {color === "white" ? t("białe") : t("czarne")}
     </span>
   );
 }
@@ -464,47 +466,55 @@ export default function WarcabyTable({
   }
 
   const recentEvents = [...state.log].slice(-8).reverse();
-  const turnColorLabel = warcabyColorLabel(
-    warcabyColorForSeat(state, state.turn),
+  const turnColorLabel = tr(
+    warcabyColorLabel(warcabyColorForSeat(state, state.turn)),
   );
 
   let statusText: string;
   if (gameOver) {
     statusText = draw
-      ? "Koniec partii — remis"
-      : `Koniec partii — wygrywa ${state.playerNames[state.winner!]} (${warcabyColorLabel(
-          warcabyColorForSeat(state, state.winner!),
-        )})`;
+      ? t("Koniec partii — remis")
+      : t("Koniec partii — wygrywa {name} ({color})", {
+          name: state.playerNames[state.winner!],
+          color: tr(warcabyColorLabel(warcabyColorForSeat(state, state.winner!))),
+        });
   } else if (link && !online) {
-    statusText = "Łączenie przez Wi-Fi…";
+    statusText = t("Łączenie przez Wi-Fi…");
   } else if (myTurn) {
     const who = hotSeat
       ? `${state.playerNames[state.turn]} (${turnColorLabel})`
-      : "Twój ruch";
+      : t("Twój ruch");
     if (selected && selected.prefix.length > 1) {
-      statusText = `Kontynuuj bicie — ${who}`;
+      statusText = t("Kontynuuj bicie — {who}", { who });
     } else if (forcedCapture) {
       statusText = hotSeat
-        ? `Bicie obowiązkowe — ${state.playerNames[state.turn]}`
-        : "Bicie obowiązkowe — wybierz pion";
+        ? t("Bicie obowiązkowe — {name}", {
+            name: state.playerNames[state.turn],
+          })
+        : t("Bicie obowiązkowe — wybierz pion");
     } else {
       statusText = hotSeat
-        ? `Ruch: ${state.playerNames[state.turn]} (${turnColorLabel})`
-        : "Twój ruch";
+        ? t("Ruch: {name} ({color})", {
+            name: state.playerNames[state.turn],
+            color: turnColorLabel,
+          })
+        : t("Twój ruch");
     }
   } else {
     statusText = opponentIsAi
-      ? "AI myśli…"
-      : `Ruch przeciwnika (${state.playerNames[state.turn]})`;
+      ? t("AI myśli…")
+      : t("Ruch przeciwnika ({name})", {
+          name: state.playerNames[state.turn],
+        });
   }
 
   const humanStatus = gameOver
-    ? "Koniec gry"
+    ? t("Koniec gry")
     : localTurn
-      ? "Twój ruch"
+      ? t("Twój ruch")
       : hotSeat
-        ? `Ruch: ${state.playerNames[state.turn]}`
-        : "Ruch przeciwnika";
+        ? t("Ruch: {name}", { name: state.playerNames[state.turn] })
+        : t("Ruch przeciwnika");
 
   const resignerSeat: WarcabySeat = (link
     ? humanSeat
@@ -517,14 +527,15 @@ export default function WarcabyTable({
   const rowOrder =
     winnerSeat !== null ? [winnerSeat, 1 - winnerSeat] : ([0, 1] as number[]);
 
-  let resultTitle = "Remis";
+  let resultTitle = t("Remis");
   let resultSubtitle = "";
   if (gameOver) {
     if (winnerSeat !== null) {
-      const color = warcabyColorLabel(warcabyColorForSeat(state, winnerSeat));
-      const reason = warcabyWinReasonText(state.winReason);
-      if (hotSeat) resultTitle = `Wygrywa ${state.playerNames[winnerSeat]}`;
-      else resultTitle = winnerSeat === humanSeat ? "Wygrana" : "Przegrana";
+      const color = tr(warcabyColorLabel(warcabyColorForSeat(state, winnerSeat)));
+      const reason = tr(warcabyWinReasonText(state.winReason));
+      if (hotSeat)
+        resultTitle = t("Wygrywa {name}", { name: state.playerNames[winnerSeat] });
+      else resultTitle = winnerSeat === humanSeat ? t("Wygrana") : t("Przegrana");
       if (
         state.winReason === "resigned" ||
         state.winReason === "abandoned"
@@ -532,17 +543,27 @@ export default function WarcabyTable({
         // FIX UI: po własnym poddaniu „przeciwnik poddał partię” myliło
         // poddającego się — wskazujemy, kto faktycznie kończy partię.
         const loserSeat = (1 - winnerSeat) as WarcabySeat;
-        const loserColor = warcabyColorLabel(
-          warcabyColorForSeat(state, loserSeat),
+        const loserColor = tr(
+          warcabyColorLabel(warcabyColorForSeat(state, loserSeat)),
         );
         const verb =
-          state.winReason === "resigned" ? "poddaje partię" : "opuszcza grę";
-        resultSubtitle = `${state.playerNames[loserSeat]} (${loserColor}) ${verb} — wygrywa ${state.playerNames[winnerSeat]} (${color}).`;
+          state.winReason === "resigned" ? t("poddaje partię") : t("opuszcza grę");
+        resultSubtitle = t("{loser} ({loserColor}) {verb} — wygrywa {winner} ({color}).", {
+          loser: state.playerNames[loserSeat],
+          loserColor,
+          verb,
+          winner: state.playerNames[winnerSeat],
+          color,
+        });
       } else {
-        resultSubtitle = `${state.playerNames[winnerSeat]} (${color}) — ${reason}.`;
+        resultSubtitle = t("{name} ({color}) — {reason}.", {
+          name: state.playerNames[winnerSeat],
+          color,
+          reason,
+        });
       }
     } else {
-      resultSubtitle = `${warcabyWinReasonText(state.winReason)}.`;
+      resultSubtitle = `${tr(warcabyWinReasonText(state.winReason))}.`;
     }
   }
 
@@ -608,11 +629,11 @@ export default function WarcabyTable({
 
   return (
     <div className="game-layout warcaby-layout">
-      <section className="play-column" aria-label="Stół do gry w Warcaby">
+      <section className="play-column" aria-label={t("Stół do gry w Warcaby")}>
         <div className="section-heading warcaby-heading">
-          <h2 className="sr-only">Twój stolik — Warcaby</h2>
+          <h2 className="sr-only">{t("Twój stolik — Warcaby")}</h2>
           <span className="round-number">
-            Partia {String(state.gameNumber).padStart(2, "0")}
+             {t("Partia")} {String(state.gameNumber).padStart(2, "0")}
           </span>
         </div>
 
@@ -639,7 +660,7 @@ export default function WarcabyTable({
             },
           ]}
           status={statusLine}
-          bottomLeftLabel="PLANSZA 8 × 8"
+          bottomLeftLabel={t("PLANSZA 8 × 8")}
           tableClassName="warcaby-table"
           center={
             <div className="warcaby-center">
@@ -649,7 +670,7 @@ export default function WarcabyTable({
                     gameOver ? " is-over" : ""
                   }${nudge ? " is-nudge" : ""}`}
                   role="grid"
-                  aria-label="Plansza Warcabów — 8 na 8"
+                  aria-label={t("Plansza Warcabów — 8 na 8")}
                   onKeyDown={handleBoardKeyDown}
                 >
                   {Array.from({ length: WARCABY_CELLS }, (_, index) => {
@@ -673,20 +694,24 @@ export default function WarcabyTable({
                       sources.has(index);
                     const square = warcabySquareName(index);
                     const pieceDesc = piece
-                      ? warcabyPieceLabel(
-                          piece.seat === state.whiteSeat,
-                          piece.king,
+                      ? tr(
+                          warcabyPieceLabel(
+                            piece.seat === state.whiteSeat,
+                            piece.king,
+                          ),
                         )
                       : playable
-                        ? "puste"
-                        : "jasne pole";
-                    const label = `pole ${square}, ${pieceDesc}${
-                      target
+                        ? t("puste")
+                        : t("jasne pole");
+                    const label = t("pole {square}, {piece}{target}", {
+                      square,
+                      piece: pieceDesc,
+                      target: target
                         ? target.capture
-                          ? " — bicie, wybierz to pole"
-                          : " — ruch, wybierz to pole"
-                        : ""
-                    }`;
+                          ? t(" — bicie, wybierz to pole")
+                          : t(" — ruch, wybierz to pole")
+                        : "",
+                    });
                     const cellClass = [
                       "warcaby-cell",
                       playable ? "is-dark" : "is-light",
@@ -770,11 +795,12 @@ export default function WarcabyTable({
                     type="button"
                     className="warcaby-resign-button"
                     onClick={() => setResignArmed(true)}
-                    aria-label={`Poddaj partię — ${state.playerNames[resignerSeat]}`}
+                    aria-label={t("Poddaj partię — {name}", {
+                  name: state.playerNames[resignerSeat],
+                })}
                   >
                     <Flag size={12} aria-hidden="true" />
-                    Poddaj partię
-                  </button>
+                     {t("Poddaj partię")} </button>
                 )}
               </div>
             </div>
@@ -804,25 +830,25 @@ export default function WarcabyTable({
             <Check size={13} />
             {link
               ? link.connected
-                ? "Gra przez Wi-Fi — partia nie zapisuje się lokalnie"
-                : "Łączenie przez Wi-Fi…"
+                ? t("Gra przez Wi-Fi — partia nie zapisuje się lokalnie")
+                : t("Łączenie przez Wi-Fi…")
               : saved
-                ? "Twoja partia zapisuje się automatycznie"
-                : "Zapis niedostępny w tej przeglądarce"}
+                ? t("Twoja partia zapisuje się automatycznie")
+                : t("Zapis niedostępny w tej przeglądarce")}
           </span>
-          <span>Warcaby klasyczne 8×8: bicie obowiązkowe, lotne damki.</span>
+          <span>{t("Warcaby klasyczne 8×8: bicie obowiązkowe, lotne damki.")}</span>
         </footer>
       </section>
 
-      <aside className="game-aside" aria-label="Przebieg partii Warcaby">
+      <aside className="game-aside" aria-label={t("Przebieg partii Warcaby")}>
         <section className="score-section">
           <div className="aside-heading">
-            <h2>Przy stoliku</h2>
+            <h2>{t("Przy stoliku")}</h2>
             <UsersRound size={16} />
           </div>
           <div className="score-caption">
-            <span>GRACZ</span>
-            <span>BIERKI</span>
+            <span>{t("GRACZ")}</span>
+            <span>{t("BIERKI")}</span>
           </div>
           <div className="score-list">
             {state.playerNames.map((name, seat) => {
@@ -839,7 +865,7 @@ export default function WarcabyTable({
                   <div className="score-name">
                     <strong>
                       {name}
-                      {!hotSeat && seat === humanSeat && <span> to Ty</span>}
+                      {!hotSeat && seat === humanSeat && <span>  {t("to Ty")}</span>}
                     </strong>
                     <span className="warcaby-aside-meta">
                       <ColorChip color={color} />
@@ -858,15 +884,14 @@ export default function WarcabyTable({
           </div>
           <div className="score-goal">
             <span>
-              Bicie obowiązkowe i maksymalne. Partia {state.gameNumber}: białe
-              gra {state.playerNames[state.whiteSeat]}.
+               {t("Bicie obowiązkowe i maksymalne. Partia")} {state.gameNumber}{t(": białe gra")} {state.playerNames[state.whiteSeat]}.
             </span>
           </div>
         </section>
 
         <section className="activity-section activity-open">
           <div className="aside-heading">
-            <h2>Przebieg partii</h2>
+            <h2>{t("Przebieg partii")}</h2>
           </div>
           <div className="activity-list" aria-live="polite">
             {recentEvents.map((event, index) => (
@@ -882,30 +907,34 @@ export default function WarcabyTable({
                 key={event.id}
               >
                 <span className="activity-bullet" />
-                <p>{event.text}</p>
+                <p>{tr(event.text)}</p>
               </div>
             ))}
           </div>
         </section>
 
         <section className="table-tip warcaby-tip">
-          <span className="eyebrow">JAK GRAĆ</span>
-          <h3>Bij obowiązkowo i bierz jak najwięcej.</h3>
+          <span className="eyebrow">{t("JAK GRAĆ")}</span>
+          <h3>{t("Bij obowiązkowo i bierz jak najwięcej.")}</h3>
           <p>
-            Kliknij swój pion, potem podświetlone pole. Piony biją w przód i w
-            tył, łańcuch bić wykonujesz jednym ruchem. Pion, który skończy ruch
-            na ostatnim rzędzie, zostaje lotną damką. Remis: 15 ruchów damkami
-            każdego gracza bez bicia albo trzecie powtórzenie pozycji.
-          </p>
+             {t("Kliknij swój pion, potem podświetlone pole. Piony biją w przód i w tył, łańcuch bić wykonujesz jednym ruchem. Pion, który skończy ruch na ostatnim rzędzie, zostaje lotną damką. Remis: 15 ruchów damkami każdego gracza bez bicia albo trzecie powtórzenie pozycji.")} </p>
         </section>
       </aside>
 
       {resignArmed && state.phase === "playing" && (
         <Modal
-          title="Poddaj partię?"
-          subtitle={`${state.playerNames[resignerSeat]} (${warcabyColorLabel(
-            warcabyColorForSeat(state, resignerSeat),
-          )}) traci partię — przeciwnik wygrywa.`}
+          title={t("Poddaj partię?")}
+          subtitle={t(
+            "{name} ({color}) traci partię — przeciwnik wygrywa.",
+            {
+              name: state.playerNames[resignerSeat],
+              color: tr(
+                warcabyColorLabel(
+                  warcabyColorForSeat(state, resignerSeat),
+                ),
+              ),
+            },
+          )}
           onClose={() => setResignArmed(false)}
         >
           <div className="kolko-modal-actions warcaby-modal-actions">
@@ -917,15 +946,13 @@ export default function WarcabyTable({
                 dispatchAction({ type: "RESIGN", seat: resignerSeat });
               }}
             >
-              Poddaję partię
-            </button>
+               {t("Poddaję partię")} </button>
             <button
               type="button"
               className="button button-outline modal-primary"
               onClick={() => setResignArmed(false)}
             >
-              Wracam do gry
-            </button>
+               {t("Wracam do gry")} </button>
           </div>
         </Modal>
       )}
@@ -961,8 +988,8 @@ export default function WarcabyTable({
             })}
             <p className="kolko-result-note">
               {winnerSeat === null
-                ? "Partia zakończona remisem. „Zagraj ponownie” zamienia kolory."
-                : "„Zagraj ponownie” zamienia kolory — w kolejnej partii białe gra przeciwnik."}
+                ? t("Partia zakończona remisem. „Zagraj ponownie” zamienia kolory.")
+                : t("„Zagraj ponownie” zamienia kolory — w kolejnej partii białe gra przeciwnik.")}
             </p>
           </div>
           <div className="kolko-modal-actions warcaby-modal-actions">
@@ -972,14 +999,14 @@ export default function WarcabyTable({
               className="button button-green modal-primary"
               onClick={onNewGame}
             >
-              Zagraj ponownie <RotateCcw size={15} />
+               {t("Zagraj ponownie")} <RotateCcw size={15} />
             </button>
             <button
               type="button"
               className="button button-outline modal-primary"
               onClick={onMenu ?? onNewGame}
             >
-              Menu <Settings2 size={15} />
+               {t("Menu")} <Settings2 size={15} />
             </button>
           </div>
         </Modal>

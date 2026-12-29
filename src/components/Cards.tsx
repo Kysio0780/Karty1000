@@ -8,6 +8,8 @@ import {
   normalizeCardBackPattern,
   useCardBackStyle,
 } from "../themes";
+import { t, tr } from "../i18n";
+
 
 // Rangi, które mają pliki graficzne w public/cards (9, 10, J, Q, K, A + Joker ma swój plik ale też 404)
 const HAS_CARD_IMAGE: Record<Rank, boolean> = {
@@ -110,7 +112,7 @@ function CardFallback({ card }: { card: Card }) {
   if (card.rank === "Joker") {
     return (
       <span className="card-fallback is-joker" aria-hidden="true">
-        <strong className="card-fallback-joker">JOKER</strong>
+        <strong className="card-fallback-joker">{t("JOKER")}</strong>
       </span>
     );
   }
@@ -298,13 +300,13 @@ export function PlayingCard({
     total > 1 ? (index - (total - 1) / 2) * Math.min(3.3, 19 / total) : 0;
   const offset =
     total > 1 ? Math.abs(index - (total - 1) / 2) ** 1.7 * 1.55 : 0;
-  const label = `${cardLabel(card)}${meld ? ", dostępny meldunek" : ""}${
+  const label = `${tr(cardLabel(card))}${meld ? t(", dostępny meldunek") : ""}${
     selected && recipient
       ? recipient === "w ręce"
-        ? ", zostaje w ręce"
-        : `, dla ${recipient}`
+        ? t(", zostaje w ręce")
+        : t(", dla {recipient}", { recipient })
       : ""
-  };`;
+  }`;
   // Brak grafiki — czytelna karta rysowana w CSS/SVG.
   const [imageFailed, setImageFailed] = useState(false);
   return (
@@ -338,7 +340,7 @@ export function PlayingCard({
       {HAS_CARD_IMAGE[card.rank] && !imageFailed ? (
         <img
           src={cardImage(card)}
-          alt={cardLabel(card)}
+          alt={tr(cardLabel(card))}
           draggable="false"
           onError={() => setImageFailed(true)}
         />
@@ -346,7 +348,7 @@ export function PlayingCard({
         <CardFallback card={card} />
       )}
       {meld && (
-        <span className="meld-dot" title="Możliwy meldunek">
+        <span className="meld-dot" title={t("Możliwy meldunek")}>
           <SuitIcon suit={card.suit} size={10} />
         </span>
       )}

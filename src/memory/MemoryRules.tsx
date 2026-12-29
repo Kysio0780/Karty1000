@@ -6,6 +6,8 @@ import {
   MEMORY_PAIR_COUNT,
   MEMORY_RANKS,
 } from "./memory";
+import { t } from "../i18n";
+
 
 const RANKS_TEXT = MEMORY_RANKS.map((rank) =>
   rank === "J"
@@ -13,7 +15,7 @@ const RANKS_TEXT = MEMORY_RANKS.map((rank) =>
     : rank === "Q"
       ? "damy"
       : rank === "K"
-        ? "króle"
+        ? t("króle")
         : rank === "A"
           ? "asy"
           : rank,
@@ -34,15 +36,13 @@ export function MemoryRulesBody({ onClose }: { onClose: () => void }) {
           className={tab === "game" ? "active" : ""}
           onClick={() => setTab("game")}
         >
-          Jak grać
-        </button>
+           {t("Jak grać")} </button>
         <button
           type="button"
           className={tab === "solo" ? "active" : ""}
           onClick={() => setTab("solo")}
         >
-          Solo i koniec
-        </button>
+           {t("Solo i koniec")} </button>
       </div>
 
       {tab === "game" ? (
@@ -50,48 +50,33 @@ export function MemoryRulesBody({ onClose }: { onClose: () => void }) {
           <section>
             <span>01</span>
             <div>
-              <h3>Cel gry</h3>
+              <h3>{t("Cel gry")}</h3>
               <p>
-                Na stole leży {MEMORY_CARD_COUNT} zakrytych kart: {RANKS_TEXT} w
-                czterech kolorach. Parę tworzą dwie karty tej samej rangi i
-                tego samego koloru: czerwone (kiery i karo) albo czarne (piki i
-                trefle). Do zebrania jest {MEMORY_PAIR_COUNT} par, a każda
-                znaleziona para to punkt dla gracza, który ją odkrył.
-              </p>
+                 {t("Na stole leży")} {MEMORY_CARD_COUNT}  {t("zakrytych kart:")} {RANKS_TEXT}  {t("w czterech kolorach. Parę tworzą dwie karty tej samej rangi i tego samego koloru: czerwone (kiery i karo) albo czarne (piki i trefle). Do zebrania jest")} {MEMORY_PAIR_COUNT}  {t("par, a każda znaleziona para to punkt dla gracza, który ją odkrył.")} </p>
             </div>
           </section>
           <section>
             <span>02</span>
             <div>
-              <h3>Tura</h3>
+              <h3>{t("Tura")}</h3>
               <p>
-                Na swojej turze odkrywasz dwie karty. Jeśli nie tworzą pary,
-                obie zostają przez chwilę jawne, a potem zakrywają się i kolej
-                przechodzi do następnego gracza. Wszyscy widzą odkryte karty,
-                więc warto zapamiętywać, gdzie leżą.
-              </p>
+                 {t("Na swojej turze odkrywasz dwie karty. Jeśli nie tworzą pary, obie zostają przez chwilę jawne, a potem zakrywają się i kolej przechodzi do następnego gracza. Wszyscy widzą odkryte karty, więc warto zapamiętywać, gdzie leżą.")} </p>
             </div>
           </section>
           <section>
             <span>03</span>
             <div>
-              <h3>Para</h3>
+              <h3>{t("Para")}</h3>
               <p>
-                Trafiona para zostaje na stole jako przygaszona i należy do
-                gracza, który ją odkrył. Nie da się jej już wybrać ani oddać
-                innemu graczowi.
-              </p>
+                 {t("Trafiona para zostaje na stole jako przygaszona i należy do gracza, który ją odkrył. Nie da się jej już wybrać ani oddać innemu graczowi.")} </p>
             </div>
           </section>
           <section>
             <span>04</span>
             <div>
-              <h3>Dodatkowa tura</h3>
+              <h3>{t("Dodatkowa tura")}</h3>
               <p>
-                Po znalezieniu pary ten sam gracz odkrywa dalej. Tura kończy
-                się dopiero po pierwszym chybieniu. Dzięki temu jedna dobra
-                passa może oddać kilka par pod rząd.
-              </p>
+                 {t("Po znalezieniu pary ten sam gracz odkrywa dalej. Tura kończy się dopiero po pierwszym chybieniu. Dzięki temu jedna dobra passa może oddać kilka par pod rząd.")} </p>
             </div>
           </section>
         </div>
@@ -100,42 +85,30 @@ export function MemoryRulesBody({ onClose }: { onClose: () => void }) {
           <section>
             <span>05</span>
             <div>
-              <h3>Solo</h3>
+              <h3>{t("Solo")}</h3>
               <p>
-                W trybie solo grasz sam, bez przeciwników i AI. Liczą się pary
-                oraz próby: jedna próba to jedno odkrycie dwóch kart. Wynikiem
-                jest liczba par (wszystkie {MEMORY_PAIR_COUNT}) i liczba prób,
-                których potrzebowałeś na ich znalezienie.
-              </p>
+                 {t("W trybie solo grasz sam, bez przeciwników i AI. Liczą się pary oraz próby: jedna próba to jedno odkrycie dwóch kart. Wynikiem jest liczba par (wszystkie")} {MEMORY_PAIR_COUNT}{t(") i liczba prób, których potrzebowałeś na ich znalezienie.")} </p>
             </div>
           </section>
           <section>
             <span>06</span>
             <div>
-              <h3>Koniec i remis</h3>
+              <h3>{t("Koniec i remis")}</h3>
               <p>
-                Gra kończy się, gdy wszystkie {MEMORY_PAIR_COUNT} par zostaną
-                znalezione (wieloosobowo) albo wyczerpiesz pary (solo). W grze
-                na {MEMORY_MAX_PLAYERS} osoby wygrywa gracz z największą liczbą
-                par, a przy równej liczbie par jest remis. W Memory można grać
-                od 1 do {MEMORY_MAX_PLAYERS} osób: offline z AI albo w saloniku
-                przez Wi-Fi. Partia przez Wi-Fi nie zapisuje się na urządzeniu.
-              </p>
+                 {t("Gra kończy się, gdy wszystkie")} {MEMORY_PAIR_COUNT}  {t("par zostaną znalezione (wieloosobowo) albo wyczerpiesz pary (solo). W grze na")} {MEMORY_MAX_PLAYERS}  {t("osoby wygrywa gracz z największą liczbą par, a przy równej liczbie par jest remis. W Memory można grać od 1 do")} {MEMORY_MAX_PLAYERS}  {t("osób: offline z AI albo w saloniku przez Wi-Fi. Partia przez Wi-Fi nie zapisuje się na urządzeniu.")} </p>
             </div>
           </section>
         </div>
       )}
 
       <p className="rules-footnote">
-        Zasady gry Memory zmieniają się tylko w tym oknie. Tysiąc, Pan i Kierki
-        mają osobne zasady.
-      </p>
+         {t("Zasady gry Memory zmieniają się tylko w tym oknie. Tysiąc, Pan i Kierki mają osobne zasady.")} </p>
       <button
         type="button"
         className="button button-green modal-primary"
         onClick={onClose}
       >
-        Wszystko jasne. Do gry <ArrowRight size={16} />
+         {t("Wszystko jasne. Do gry")} <ArrowRight size={16} />
       </button>
     </>
   );

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { motion } from "motion/react";
 import { CardBack } from "./Cards";
+import { t } from "../i18n";
 
 interface UnifiedHiddenHandProps {
   /** Liczba kart do pokazania (0–13+) */
@@ -52,7 +53,7 @@ export function UnifiedHiddenHand({
   return (
     <div
       className={`hidden-hand unified ${size}`}
-      aria-label={`${count} zakrytych kart`}
+      aria-label={t("{count} zakrytych kart", { count })}
       style={
         {
           "--hh-step": `${step}px`,

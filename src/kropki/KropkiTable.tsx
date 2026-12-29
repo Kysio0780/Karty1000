@@ -41,6 +41,8 @@ import {
   type KropkiSeat,
 } from "./kropki";
 import { loadKropkiGame, saveKropkiGame } from "./storage";
+import { t, tr } from "../i18n";
+
 
 function prefersReducedMotion(): boolean {
   return (
@@ -73,7 +75,7 @@ function ColorChip({ color }: { color: KropkiColor }) {
         className={`warcaby-mini-piece kropki-mini-dot is-${color}`}
         aria-hidden="true"
       />
-      {kropkiColorLabel(color)}
+      {tr(kropkiColorLabel(color))}
     </span>
   );
 }
@@ -166,7 +168,7 @@ export default function KropkiTable({
   const humanColor = kropkiColorForSeat(humanSeat);
   const opponentColor = kropkiColorForSeat(opponentSeat);
   const turnColor = state.turn;
-  const turnLabel = kropkiColorLabel(turnColor);
+  const turnLabel = tr(kropkiColorLabel(turnColor));
 
   const capturedSet = useMemo(() => {
     const set = new Set<string>();
@@ -312,33 +314,47 @@ export default function KropkiTable({
   let statusText: string;
   if (gameOver) {
     statusText = draw
-      ? `Koniec partii — remis ${state.score.red}:${state.score.blue}`
-      : `Koniec partii — wygrywa ${state.playerNames[state.winner!]} (${kropkiColorLabel(
-          kropkiColorForSeat(state.winner!),
-        )}) ${state.score.red}:${state.score.blue}`;
+      ? t("Koniec partii — remis {red}:{blue}", {
+          red: state.score.red,
+          blue: state.score.blue,
+        })
+      : t("Koniec partii — wygrywa {name} ({color}) {red}:{blue}", {
+          name: state.playerNames[state.winner!],
+          color: tr(kropkiColorLabel(kropkiColorForSeat(state.winner!))),
+          red: state.score.red,
+          blue: state.score.blue,
+        });
   } else if (link && !online) {
-    statusText = "Łączenie przez Wi-Fi…";
+    statusText = t("Łączenie przez Wi-Fi…");
   } else if (myTurn) {
     const who = hotSeat
-      ? `${state.playerNames[seatToMove]} (${turnLabel})`
-      : `Twój ruch (${turnLabel})`;
+      ? t("{name} ({color})", {
+          name: state.playerNames[seatToMove],
+          color: turnLabel,
+        })
+      : t("Twój ruch ({color})", { color: turnLabel });
     statusText =
       selected !== null
-        ? `${who} — kliknij ponownie, aby potwierdzić`
-        : `${who} — wybierz skrzyżowanie`;
+        ? t("{who} — kliknij ponownie, aby potwierdzić", { who })
+        : t("{who} — wybierz skrzyżowanie", { who });
   } else {
     statusText = opponentIsAi
-      ? `AI myśli… (${turnLabel})`
-      : `Ruch przeciwnika (${state.playerNames[seatToMove]})`;
+      ? t("AI myśli… ({color})", { color: turnLabel })
+      : t("Ruch przeciwnika ({name})", {
+          name: state.playerNames[seatToMove],
+        });
   }
 
   const humanStatus = gameOver
-    ? "Koniec gry"
+    ? t("Koniec gry")
     : localTurn
-      ? "Twój ruch"
+      ? t("Twój ruch")
       : hotSeat
-        ? `Ruch: ${state.playerNames[seatToMove]} (${turnLabel})`
-        : "Ruch przeciwnika";
+        ? t("Ruch: {name} ({color})", {
+            name: state.playerNames[seatToMove],
+            color: turnLabel,
+          })
+        : t("Ruch przeciwnika");
 
   const resignerSeat: KropkiSeat = (link
     ? humanSeat
@@ -351,32 +367,46 @@ export default function KropkiTable({
   const rowOrder =
     winnerSeat !== null ? [winnerSeat, 1 - winnerSeat] : ([0, 1] as number[]);
 
-  let resultTitle = "Remis";
+  let resultTitle = t("Remis");
   let resultSubtitle = "";
   if (gameOver) {
     if (winnerSeat !== null) {
-      const colorLabel = kropkiColorLabel(kropkiColorForSeat(winnerSeat));
-      const reason = kropkiWinReasonText(state.winReason);
-      if (hotSeat) resultTitle = `Wygrywa ${state.playerNames[winnerSeat]}`;
-      else resultTitle = winnerSeat === humanSeat ? "Wygrana" : "Przegrana";
+      const colorLabel = tr(kropkiColorLabel(kropkiColorForSeat(winnerSeat)));
+      const reason = tr(kropkiWinReasonText(state.winReason));
+      if (hotSeat)
+        resultTitle = t("Wygrywa {name}", { name: state.playerNames[winnerSeat] });
+      else resultTitle = winnerSeat === humanSeat ? t("Wygrana") : t("Przegrana");
       if (
         state.winReason === "resigned" ||
         state.winReason === "abandoned"
       ) {
         const loserSeat = (1 - winnerSeat) as KropkiSeat;
-        const loserLabel = kropkiColorLabel(kropkiColorForSeat(loserSeat));
+        const loserLabel = tr(kropkiColorLabel(kropkiColorForSeat(loserSeat)));
         const verb =
-          state.winReason === "resigned" ? "poddaje partię" : "opuszcza grę";
-        resultSubtitle = `${state.playerNames[loserSeat]} (${loserLabel}) ${verb} — wygrywa ${state.playerNames[winnerSeat]} (${colorLabel}).`;
+          state.winReason === "resigned" ? t("poddaje partię") : t("opuszcza grę");
+        resultSubtitle = t("{loser} ({loserColor}) {verb} — wygrywa {winner} ({color}).", {
+          loser: state.playerNames[loserSeat],
+          loserColor: loserLabel,
+          verb,
+          winner: state.playerNames[winnerSeat],
+          color: colorLabel,
+        });
       } else {
-        resultSubtitle = `${state.playerNames[winnerSeat]} (${colorLabel}) — ${reason}.`;
+        resultSubtitle = t("{name} ({color}) — {reason}.", {
+          name: state.playerNames[winnerSeat],
+          color: colorLabel,
+          reason,
+        });
       }
     } else {
-      resultSubtitle = `${
+      const reasonText =
         state.winReason === "agreed"
-          ? "Uzgodniony koniec partii"
-          : kropkiWinReasonText(state.winReason)
-      } — remis ${state.score.red}:${state.score.blue}.`;
+          ? t("Uzgodniony koniec partii")
+          : tr(kropkiWinReasonText(state.winReason));
+      resultSubtitle = `${reasonText} — ${t("remis {red}:{blue}", {
+        red: state.score.red,
+        blue: state.score.blue,
+      })}.`;
     }
   }
 
@@ -468,12 +498,12 @@ export default function KropkiTable({
     <div className="game-layout warcaby-layout kropki-layout">
       <section
         className="play-column"
-        aria-label="Stół do gry w Kropki"
+        aria-label={t("Stół do gry w Kropki")}
       >
         <div className="section-heading warcaby-heading">
-          <h2 className="sr-only">Twój stolik — Kropki</h2>
+          <h2 className="sr-only">{t("Twój stolik — Kropki")}</h2>
           <span className="round-number">
-            Partia {String(state.gameNumber).padStart(2, "0")}
+             {t("Partia")} {String(state.gameNumber).padStart(2, "0")}
           </span>
         </div>
 
@@ -500,7 +530,7 @@ export default function KropkiTable({
             },
           ]}
           status={statusLine}
-          bottomLeftLabel={`PLANSZA ${size} × ${size}`}
+          bottomLeftLabel={t("PLANSZA {size} × {size}", { size })}
           tableClassName="warcaby-table kropki-table"
           center={
             <div className="warcaby-center kropki-center">
@@ -510,7 +540,10 @@ export default function KropkiTable({
                     nudge ? " is-nudge" : ""
                   }`}
                   role="grid"
-                  aria-label={`Plansza gry Kropki — ${size} na ${size}, łączenie na ${linkDistanceLabel}`}
+                  aria-label={t("Plansza gry Kropki — {size} na {size}, łączenie na {link}", {
+                    size,
+                    link: tr(linkDistanceLabel),
+                  })}
                   onKeyDown={handleBoardKeyDown}
                 >
                   <svg
@@ -556,13 +589,24 @@ export default function KropkiTable({
                         state.lastMove.x === col &&
                         state.lastMove.y === row;
                       const dotDesc = dot
-                        ? `kropka ${kropkiColorLabel(dot).toLowerCase()}${
-                            capturedSet.has(key) ? " (otoczona)" : ""
-                          }`
-                        : "puste skrzyżowanie";
-                      const label = `skrzyżowanie ${col + 1}, ${row + 1}, ${dotDesc}${
-                        isSelected ? " — kliknij ponownie, aby potwierdzić" : ""
-                      }`;
+                        ? t("kropka {color}{captured}", {
+                            color: tr(kropkiColorLabel(dot)).toLowerCase(),
+                            captured: capturedSet.has(key)
+                              ? t(" (otoczona)")
+                              : "",
+                          })
+                        : t("puste skrzyżowanie");
+                      const label = t(
+                        "skrzyżowanie {col}, {row}, {desc}{selected}",
+                        {
+                          col: col + 1,
+                          row: row + 1,
+                          desc: dotDesc,
+                          selected: isSelected
+                            ? t(" — kliknij ponownie, aby potwierdzić")
+                            : "",
+                        },
+                      );
                       const cellClass = [
                         "kropki-cell",
                         isSelected ? "is-selected" : "",
@@ -610,11 +654,12 @@ export default function KropkiTable({
                     type="button"
                     className="warcaby-resign-button"
                     onClick={() => setResignArmed(true)}
-                    aria-label={`Poddaj partię — ${state.playerNames[resignerSeat]}`}
+                    aria-label={t("Poddaj partię — {name}", {
+            name: state.playerNames[resignerSeat],
+          })}
                   >
                     <Flag size={12} aria-hidden="true" />
-                    Poddaj partię
-                  </button>
+                     {t("Poddaj partię")} </button>
                 )}
               </div>
             </div>
@@ -644,27 +689,26 @@ export default function KropkiTable({
             <Check size={13} />
             {link
               ? link.connected
-                ? "Gra przez Wi-Fi — partia nie zapisuje się lokalnie"
-                : "Łączenie przez Wi-Fi…"
+                ? t("Gra przez Wi-Fi — partia nie zapisuje się lokalnie")
+                : t("Łączenie przez Wi-Fi…")
               : saved
-                ? "Twoja partia zapisuje się automatycznie"
-                : "Zapis niedostępny w tej przeglądarce"}
+                ? t("Twoja partia zapisuje się automatycznie")
+                : t("Zapis niedostępny w tej przeglądarce")}
           </span>
           <span>
-            Kropki: otocz kropki przeciwnika zamkniętą pętlą własnych kropek.
-          </span>
+             {t("Kropki: otocz kropki przeciwnika zamkniętą pętlą własnych kropek.")} </span>
         </footer>
       </section>
 
-      <aside className="game-aside" aria-label="Przebieg partii Kropki">
+      <aside className="game-aside" aria-label={t("Przebieg partii Kropki")}>
         <section className="score-section">
           <div className="aside-heading">
-            <h2>Przy stoliku</h2>
+            <h2>{t("Przy stoliku")}</h2>
             <UsersRound size={16} />
           </div>
           <div className="score-caption">
-            <span>GRACZ</span>
-            <span>OTOCZONE</span>
+            <span>{t("GRACZ")}</span>
+            <span>{t("OTOCZONE")}</span>
           </div>
           <div className="score-list">
             {state.playerNames.map((name, seat) => {
@@ -683,7 +727,7 @@ export default function KropkiTable({
                   <div className="score-name">
                     <strong>
                       {name}
-                      {!hotSeat && seat === humanSeat && <span> to Ty</span>}
+                      {!hotSeat && seat === humanSeat && <span>  {t("to Ty")}</span>}
                     </strong>
                     <span className="warcaby-aside-meta">
                       <ColorChip color={color} />
@@ -696,11 +740,10 @@ export default function KropkiTable({
           </div>
           <div className="score-goal">
             <span>
-              Plansza <strong>{size}×{size}</strong>, łączenie na{" "}
-              <strong>{linkDistanceLabel}</strong>. Otoczone kropki:{" "}
+               {t("Plansza")} <strong>{size}×{size}</strong>{t(", łączenie na")}{" "}
+              <strong>{linkDistanceLabel}</strong>{t(". Otoczone kropki:")}{" "}
               <strong>
-                Czerwony {state.score.red} : {state.score.blue} Niebieski
-              </strong>
+                 {t("Czerwony")} {state.score.red} : {state.score.blue}  {t("Niebieski")} </strong>
               .
             </span>
           </div>
@@ -708,7 +751,7 @@ export default function KropkiTable({
 
         <section className="activity-section activity-open">
           <div className="aside-heading">
-            <h2>Przebieg partii</h2>
+            <h2>{t("Przebieg partii")}</h2>
           </div>
           <div className="activity-list" aria-live="polite">
             {recentEvents.map((event, index) => (
@@ -723,31 +766,30 @@ export default function KropkiTable({
                 key={event.id}
               >
                 <span className="activity-bullet" />
-                <p>{event.text}</p>
+                <p>{tr(event.text)}</p>
               </div>
             ))}
           </div>
         </section>
 
         <section className="table-tip warcaby-tip kropki-tip">
-          <span className="eyebrow">JAK GRAĆ</span>
-          <h3>Otocz kropki przeciwnika własną pętlą.</h3>
+          <span className="eyebrow">{t("JAK GRAĆ")}</span>
+          <h3>{t("Otocz kropki przeciwnika własną pętlą.")}</h3>
           <p>
-            Kliknij skrzyżowanie, potem kliknij je ponownie, aby postawić
-            kropkę. Własne kropki łączą się na {linkDistanceLabel} (pion,
-            poziom, ukos); zamknięta pętla wokół kropek przeciwnika tworzy
-            bazę i daje +1 za każdą otoczoną kropkę. Wewnątrz istniejącej bazy
-            nie wolno stawiać kropek.
-          </p>
+             {t("Kliknij skrzyżowanie, potem kliknij je ponownie, aby postawić kropkę. Własne kropki łączą się na")} {linkDistanceLabel}  {t("(pion, poziom, ukos); zamknięta pętla wokół kropek przeciwnika tworzy bazę i daje +1 za każdą otoczoną kropkę. Wewnątrz istniejącej bazy nie wolno stawiać kropek.")} </p>
         </section>
       </aside>
 
       {resignArmed && state.phase === "playing" && (
         <Modal
-          title="Poddaj partię?"
-          subtitle={`${state.playerNames[resignerSeat]} (${kropkiColorLabel(
-            kropkiColorForSeat(resignerSeat),
-          )}) traci partię — przeciwnik wygrywa.`}
+          title={t("Poddaj partię?")}
+          subtitle={t(
+            "{name} ({color}) traci partię — przeciwnik wygrywa.",
+            {
+              name: state.playerNames[resignerSeat],
+              color: tr(kropkiColorLabel(kropkiColorForSeat(resignerSeat))),
+            },
+          )}
           onClose={() => setResignArmed(false)}
         >
           <div className="kolko-modal-actions warcaby-modal-actions">
@@ -759,15 +801,13 @@ export default function KropkiTable({
                 dispatchAction({ type: "RESIGN", seat: resignerSeat });
               }}
             >
-              Poddaję partię
-            </button>
+               {t("Poddaję partię")} </button>
             <button
               type="button"
               className="button button-outline modal-primary"
               onClick={() => setResignArmed(false)}
             >
-              Wracam do gry
-            </button>
+               {t("Wracam do gry")} </button>
           </div>
         </Modal>
       )}
@@ -800,9 +840,7 @@ export default function KropkiTable({
               );
             })}
             <p className="kolko-result-note">
-              „Zagraj ponownie” zaczyna nową partię na pustej planszy — Czerwony
-              znów wykonuje pierwszy ruch.
-            </p>
+               {t("„Zagraj ponownie” zaczyna nową partię na pustej planszy — Czerwony znów wykonuje pierwszy ruch.")} </p>
           </div>
           <div className="kolko-modal-actions warcaby-modal-actions">
             <button
@@ -811,14 +849,14 @@ export default function KropkiTable({
               className="button button-green modal-primary"
               onClick={onNewGame}
             >
-              Zagraj ponownie <RotateCcw size={15} />
+               {t("Zagraj ponownie")} <RotateCcw size={15} />
             </button>
             <button
               type="button"
               className="button button-outline modal-primary"
               onClick={onMenu ?? onNewGame}
             >
-              Menu <Settings2 size={15} />
+               {t("Menu")} <Settings2 size={15} />
             </button>
           </div>
         </Modal>

@@ -27,6 +27,8 @@ import {
   type KolkoMark,
 } from "./kolko";
 import { loadKolkoGame, saveKolkoGame } from "./storage";
+import { t, tr } from "../i18n";
+
 
 const speedDelay = { slow: 1300, normal: 800, fast: 380 };
 /** Czas widoczności zapowiedzi rundy (ms) — zgodnie z CSS `.kolko-banner`. */
@@ -67,7 +69,7 @@ function MarkChip({ mark }: { mark: KolkoMark }) {
   return (
     <span
       className={`kolko-mark-chip kolko-mark-${mark === "X" ? "x" : "o"}`}
-      aria-label={`Znak: ${mark}`}
+      aria-label={t("Znak: {mark}", { mark })}
     >
       {mark}
     </span>
@@ -282,8 +284,11 @@ export default function KolkoTable({
     }
     prevRoundRef.current = state.round;
     const text = lastRoundWasDrawRef.current
-      ? "Remis — nowa runda, wynik bez zmian"
-      : `Runda ${state.round} — zaczyna ${kolkoMarkForSeat(state, state.starter)}`;
+      ? t("Remis — nowa runda, wynik bez zmian")
+      : t("Runda {round} — zaczyna {mark}", {
+          round: state.round,
+          mark: kolkoMarkForSeat(state, state.starter),
+        });
     lastRoundWasDrawRef.current = false;
     setBanner(text);
     if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
@@ -348,30 +353,32 @@ export default function KolkoTable({
   }
 
   const statusText = gameOver
-    ? `Koniec meczu: ${state.playerNames[matchWinnerSeat]}`
+    ? t("Koniec meczu: {name}", { name: state.playerNames[matchWinnerSeat] })
     : roundOver
       ? state.roundDraw
-        ? "Remis w rundzie"
-        : `Rundę wygrywa ${state.playerNames[state.roundWinner ?? 0]}`
+        ? t("Remis w rundzie")
+        : t("Rundę wygrywa {name}", {
+            name: state.playerNames[state.roundWinner ?? 0],
+          })
       : activeSeatIsHuman && online
         ? hotSeat
-          ? `Twój ruch: ${state.playerNames[state.turn]}`
-          : "Twój ruch"
-        : "Ruch przeciwnika";
+          ? t("Twój ruch: {name}", { name: state.playerNames[state.turn] })
+          : t("Twój ruch")
+        : t("Ruch przeciwnika");
 
   const humanStatus = gameOver
-    ? "Koniec meczu"
+    ? t("Koniec meczu")
     : roundOver
       ? state.roundDraw
-        ? "Remis"
+        ? t("Remis")
         : state.roundWinner === humanSeat
-          ? "Wygrana runda"
-          : "Runda dla przeciwnika"
+          ? t("Wygrana runda")
+          : t("Runda dla przeciwnika")
       : localTurn
-        ? "Twój ruch"
+        ? t("Twój ruch")
         : hotSeat
-          ? `Ruch: ${state.playerNames[state.turn]}`
-          : "Ruch przeciwnika";
+          ? t("Ruch: {name}", { name: state.playerNames[state.turn] })
+          : t("Ruch przeciwnika");
 
   const statusLine = (
     <span className="kolko-hud-status">{statusText}</span>
@@ -388,13 +395,19 @@ export default function KolkoTable({
 
   return (
     <div className="game-layout kolko-layout">
-      <section className="play-column" aria-label="Stół do gry w Kółko i Krzyżyk">
+      <section className="play-column" aria-label={t("Stół do gry w Kółko i Krzyżyk")}>
         <div className="section-heading kolko-heading">
-          <h2 className="sr-only">Twój stolik — Kółko i Krzyżyk</h2>
+          <h2 className="sr-only">{t("Twój stolik — Kółko i Krzyżyk")}</h2>
           <div
             className="kolko-scorebar"
             role="group"
-            aria-label={`Wynik serii: ${state.playerNames[0]} ${wins[0]}, ${state.playerNames[1]} ${wins[1]}. Seria do ${targetWins} wygranych.`}
+            aria-label={t("Wynik serii: {p1} {w1}, {p2} {w2}. Seria do {target} wygranych.", {
+              p1: state.playerNames[0],
+              w1: wins[0],
+              p2: state.playerNames[1],
+              w2: wins[1],
+              target: targetWins,
+            })}
           >
             <span className="kolko-dots" aria-hidden="true">
               {Array.from({ length: targetWins }, (_, dot) => (
@@ -417,7 +430,7 @@ export default function KolkoTable({
             </span>
           </div>
           <span className="round-number">
-            Runda {String(state.round).padStart(2, "0")}
+             {t("Runda")} {String(state.round).padStart(2, "0")}
           </span>
         </div>
 
@@ -444,7 +457,7 @@ export default function KolkoTable({
             },
           ]}
           status={statusLine}
-          bottomLeftLabel="PLANSZA 3 × 3"
+          bottomLeftLabel={t("PLANSZA 3 × 3")}
           tableClassName="kolko-table"
           center={
             <div className="ttt-center">
@@ -454,20 +467,29 @@ export default function KolkoTable({
                   liveWin ? " is-win-live" : ""
                 }`}
                 role="grid"
-                aria-label="Plansza Kółko i Krzyżyk — 3 na 3"
+                aria-label={t("Plansza Kółko i Krzyżyk — 3 na 3")}
               >
                 {Array.from({ length: KOLKO_CELLS }, (_, index) => {
                   const row = kolkoRowOf(index);
                   const col = kolkoColOf(index);
                   const value = state.board[index];
                   const isWinning = over && winningOrder.includes(index);
-                  const cellName = `Pole ${row + 1}×${col + 1}`;
+                  const cellName = t("Pole {row}×{col}", {
+                    row: row + 1,
+                    col: col + 1,
+                  });
                   const label =
                     value !== null
-                      ? `${cellName}: ${kolkoMarkForSeat(state, value)}`
+                      ? t("{cell}: {mark}", {
+                          cell: cellName,
+                          mark: kolkoMarkForSeat(state, value),
+                        })
                       : canPlay
-                        ? `${cellName}, puste — postaw ${humanMark}`
-                        : `${cellName}, puste`;
+                        ? t("{cell}, puste — postaw {mark}", {
+                            cell: cellName,
+                            mark: humanMark,
+                          })
+                        : t("{cell}, puste", { cell: cellName });
                   const cellClass = [
                     "ttt-cell",
                     value !== null ? "is-filled" : "is-empty",
@@ -577,25 +599,25 @@ export default function KolkoTable({
             <Check size={13} />
             {link
               ? link.connected
-                ? "Gra przez Wi-Fi — partia nie zapisuje się lokalnie"
-                : "Łączenie przez Wi-Fi…"
+                ? t("Gra przez Wi-Fi — partia nie zapisuje się lokalnie")
+                : t("Łączenie przez Wi-Fi…")
               : saved
-                ? "Twoja partia zapisuje się automatycznie"
-                : "Zapis niedostępny w tej przeglądarce"}
+                ? t("Twoja partia zapisuje się automatycznie")
+                : t("Zapis niedostępny w tej przeglądarce")}
           </span>
-          <span>Kółko i Krzyżyk: trzy znaki w linii wygrywają rundę.</span>
+          <span>{t("Kółko i Krzyżyk: trzy znaki w linii wygrywają rundę.")}</span>
         </footer>
       </section>
 
-      <aside className="game-aside" aria-label="Przebieg partii Kółko i Krzyżyk">
+      <aside className="game-aside" aria-label={t("Przebieg partii Kółko i Krzyżyk")}>
         <section className="score-section">
           <div className="aside-heading">
-            <h2>Przy stoliku</h2>
+            <h2>{t("Przy stoliku")}</h2>
             <UsersRound size={16} />
           </div>
           <div className="score-caption">
-            <span>GRACZ</span>
-            <span>WYGRANE</span>
+            <span>{t("GRACZ")}</span>
+            <span>{t("WYGRANE")}</span>
           </div>
           <div className="score-list">
             {state.playerNames.map((name, seat) => (
@@ -609,7 +631,7 @@ export default function KolkoTable({
                 <div className="score-name">
                   <strong>
                     {name}
-                    {!hotSeat && seat === humanSeat && <span> to Ty</span>}
+                    {!hotSeat && seat === humanSeat && <span>  {t("to Ty")}</span>}
                   </strong>
                   <span className="kolko-result-mark">
                     <MarkChip mark={kolkoMarkForSeat(state, seat)} />
@@ -621,14 +643,13 @@ export default function KolkoTable({
           </div>
           <div className="score-goal">
             <span>
-              Seria do {targetWins} wygranych. Remis bez punktu.
-            </span>
+               {t("Seria do")} {targetWins}  {t("wygranych. Remis bez punktu.")} </span>
           </div>
         </section>
 
         <section className="activity-section activity-open">
           <div className="aside-heading">
-            <h2>Przebieg partii</h2>
+            <h2>{t("Przebieg partii")}</h2>
           </div>
           <div className="activity-list" aria-live="polite">
             {recentEvents.map((event, index) => (
@@ -643,31 +664,28 @@ export default function KolkoTable({
                 key={event.id}
               >
                 <span className="activity-bullet" />
-                <p>{event.text}</p>
+                <p>{tr(event.text)}</p>
               </div>
             ))}
           </div>
         </section>
 
         <section className="table-tip kolko-tip">
-          <span className="eyebrow">JAK GRAĆ</span>
-          <h3>Ustaw trzy znaki w linii.</h3>
+          <span className="eyebrow">{t("JAK GRAĆ")}</span>
+          <h3>{t("Ustaw trzy znaki w linii.")}</h3>
           <p>
-            Kliknij wolne pole planszy 3×3, żeby postawić swój znak. Trzy
-            znaki w rzędzie, kolumnie albo po przekątnej wygrywają rundę.
-            Pierwszą rundę zaczyna gracz 1 jako X; po każdej rundzie zaczynający
-            i znaki się zamieniają. Pierwszy z {targetWins} wygranych rund
-            zwycięża cały mecz.
-          </p>
+             {t("Kliknij wolne pole planszy 3×3, żeby postawić swój znak. Trzy znaki w rzędzie, kolumnie albo po przekątnej wygrywają rundę. Pierwszą rundę zaczyna gracz 1 jako X; po każdej rundzie zaczynający i znaki się zamieniają. Pierwszy z")} {targetWins}  {t("wygranych rund zwycięża cały mecz.")} </p>
         </section>
       </aside>
 
       {gameOver && modalShown && (
         <Modal
-          title="Zwycięstwo w meczu"
-          subtitle={`${state.playerNames[matchWinnerSeat]} wygrywa serię do ${targetWins} ${
-            targetWins === 1 ? "wygranej" : "wygranych"
-          }.`}
+          title={t("Zwycięstwo w meczu")}
+          subtitle={t("{name} wygrywa serię do {target} {word}.", {
+            name: state.playerNames[matchWinnerSeat],
+            target: targetWins,
+            word: targetWins === 1 ? t("wygranej") : t("wygranych"),
+          })}
           onClose={onNewGame}
         >
           <div className="kolko-result">
@@ -678,9 +696,10 @@ export default function KolkoTable({
               </span>
               <strong
                 className="kolko-result-score"
-                aria-label={`Wynik serii ${wins[matchWinnerSeat]} do ${
-                  wins[1 - matchWinnerSeat]
-                }`}
+                aria-label={t("Wynik serii {winner} do {loser}", {
+                  winner: wins[matchWinnerSeat],
+                  loser: wins[1 - matchWinnerSeat],
+                })}
               >
                 {wins[matchWinnerSeat]} : {wins[1 - matchWinnerSeat]}
               </strong>
@@ -690,10 +709,8 @@ export default function KolkoTable({
               </span>
             </div>
             <p className="kolko-result-note">
-              Seria do {targetWins}{" "}
-              {targetWins === 1 ? "wygranej" : "wygranych"} rund. Kolejny mecz
-              zaczyna się od nowa — w pierwszej rundzie X należy do gracza 1.
-            </p>
+               {t("Seria do")} {targetWins}{" "}
+              {targetWins === 1 ? "wygranej" : "wygranych"}  {t("rund. Kolejny mecz zaczyna się od nowa — w pierwszej rundzie X należy do gracza 1.")} </p>
           </div>
           <div className="kolko-modal-actions">
             <button
@@ -701,14 +718,14 @@ export default function KolkoTable({
               className="button button-green modal-primary"
               onClick={onNewGame}
             >
-              Jeszcze raz <RotateCcw size={15} />
+               {t("Jeszcze raz")} <RotateCcw size={15} />
             </button>
             <button
               type="button"
               className="button button-outline modal-primary"
               onClick={onMenu ?? onNewGame}
             >
-              Zmień ustawienia <Settings2 size={15} />
+               {t("Zmień ustawienia")} <Settings2 size={15} />
             </button>
           </div>
         </Modal>

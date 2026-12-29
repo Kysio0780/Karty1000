@@ -15,10 +15,12 @@ import {
   WIFI_UNAVAILABLE_MESSAGE,
   type WifiAvailability,
 } from "../network/useWifiAvailable";
+import { t, type MessageKey } from "../i18n";
+
 
 /** SPEC 27 (korekta): Wi-Fi w konfiguracji gry działa tylko z istniejącego saloniku. */
 export const WIFI_NO_SALONIK_MESSAGE =
-  "Utwórz Salonik albo dołącz do istniejącego w menu Wi-Fi";
+  "Utwórz Salonik albo dołącz do istniejącego w menu Wi-Fi" as const;
 
 export interface GameModeMenuProps {
   value: PlayMode;
@@ -34,7 +36,7 @@ export interface GameModeMenuProps {
   komputerDescription?: string;
 }
 
-const MODE_COPY: Record<PlayMode, { label: string; description: string }> = {
+const MODE_COPY: Record<PlayMode, { label: MessageKey; description: MessageKey }> = {
   komputer: {
     label: "Komputer",
     description: "Grasz sam przeciw AI.",
@@ -70,11 +72,11 @@ export default function GameModeMenu({
   const effectiveWifi: WifiAvailability = hostLocked ? "available" : wifiState;
   const wifiDisabled = noSalonik || effectiveWifi !== "available";
   const wifiTitle = noSalonik
-    ? WIFI_NO_SALONIK_MESSAGE
+    ? t(WIFI_NO_SALONIK_MESSAGE)
     : wifiDisabled
       ? effectiveWifi === "unavailable"
-        ? WIFI_UNAVAILABLE_MESSAGE
-        : WIFI_CHECKING_MESSAGE
+        ? t(WIFI_UNAVAILABLE_MESSAGE)
+        : t(WIFI_CHECKING_MESSAGE)
       : undefined;
   const statusNote = noSalonik
     ? WIFI_NO_SALONIK_MESSAGE
@@ -83,7 +85,7 @@ export default function GameModeMenu({
       : effectiveWifi === "unavailable"
         ? WIFI_UNAVAILABLE_MESSAGE
         : null;
-  const displayNote = statusNote;
+  const displayNote = statusNote ? t(statusNote) : null;
 
   function isDisabled(mode: PlayMode): boolean {
     if (hostLocked) return mode !== "salonik";
@@ -121,11 +123,11 @@ export default function GameModeMenu({
 
   return (
     <div className="config-field game-mode-menu-field">
-      <span className="config-label">Z kim grasz?</span>
+      <span className="config-label">{t("Z kim grasz?")}</span>
       <div
         className="game-mode-cards"
         role="radiogroup"
-        aria-label="Tryb gry"
+        aria-label={t("Tryb gry")}
         aria-describedby={displayNote ? noteId : undefined}
       >
         {visibleModes.map((mode) => {
@@ -134,8 +136,8 @@ export default function GameModeMenu({
           const wifi = mode === "salonik";
           const description =
             mode === "komputer"
-              ? (komputerDescription ?? MODE_COPY.komputer.description)
-              : MODE_COPY[mode].description;
+              ? (komputerDescription ?? t(MODE_COPY.komputer.description))
+              : t(MODE_COPY[mode].description);
           const describedBy =
             wifi && disabled && displayNote ? noteId : undefined;
           return (
@@ -172,7 +174,7 @@ export default function GameModeMenu({
                     ) : (
                       <Wifi size={16} aria-hidden="true" />
                     ))}
-                  <strong>{MODE_COPY[mode].label}</strong>
+                  <strong>{t(MODE_COPY[mode].label)}</strong>
                 </span>
                 <span className="game-mode-desc">{description}</span>
               </span>

@@ -8,6 +8,8 @@ import type {
   LobbySnapshot,
 } from "../network/lobbySession";
 import type { WifiEntry } from "./StartPage";
+import { t } from "../i18n";
+
 
 export interface OnlineJoinRequest {
   id: string;
@@ -17,18 +19,18 @@ export interface OnlineJoinRequest {
 function statusLabel(status: LobbySnapshot["status"]): string {
   switch (status) {
     case "connecting":
-      return "Łączenie…";
+      return t("Łączenie…");
     case "connected":
-      return "Połączono";
+      return t("Połączono");
     case "playing":
-      return "Gra w toku";
+      return t("Gra w toku");
     default:
-      return "Rozłączono";
+      return t("Rozłączono");
   }
 }
 
 function seatLabel(seat: number): string {
-  return seat >= 0 ? `Miejsce ${seat + 1}` : "W saloniku";
+  return seat >= 0 ? t("Miejsce {number}", { number: seat + 1 }) : t("W saloniku");
 }
 
 function playerStatus(
@@ -36,15 +38,15 @@ function playerStatus(
   snapshot: LobbySnapshot,
 ): string {
   if (!player.connected) {
-    return snapshot.status === "disconnected" ? "Rozłączono" : "Łączenie…";
+    return snapshot.status === "disconnected" ? t("Rozłączono") : t("Łączenie…");
   }
   if (snapshot.status === "playing") {
-    return player.seat >= 0 ? "Gra w toku" : "Obserwator";
+    return player.seat >= 0 ? t("Gra w toku") : t("Obserwator");
   }
   if (snapshot.match) {
-    return player.seat >= 0 ? "Poczekalnia meczu" : "W saloniku";
+    return player.seat >= 0 ? t("Poczekalnia meczu") : t("W saloniku");
   }
-  return "Połączony";
+  return t("Połączony");
 }
 
 /**
@@ -117,18 +119,18 @@ export default function OnlinePanel({
     function connect() {
       if (role === "join" && !codeValid) return;
       const clean =
-        name.trim().slice(0, 24) || (role === "host" ? "Gospodarz" : "Gość");
+        name.trim().slice(0, 24) || (role === "host" ? t("Gospodarz") : t("Gość"));
       onConnect(role, clean, role === "join" ? normalizeRoomCode(code) : "");
     }
     return (
-      <section className="start-online" aria-label="Online">
+      <section className="start-online" aria-label={t("Online")}>
         <div className="start-online-head">
-          <h2>Online</h2>
+          <h2>{t("Online")}</h2>
         </div>
         <div
           className="start-online-roles"
           role="group"
-          aria-label="Rola w salonie"
+          aria-label={t("Rola w salonie")}
         >
           <button
             type="button"
@@ -136,32 +138,30 @@ export default function OnlinePanel({
             aria-pressed={role === "host"}
             onClick={() => setRole("host")}
           >
-            Utwórz stół (gospodarz)
-          </button>
+             {t("Utwórz stół (gospodarz)")} </button>
           <button
             type="button"
             className={`config-option ${role === "join" ? "is-active" : ""}`}
             aria-pressed={role === "join"}
             onClick={() => setRole("join")}
           >
-            Dołącz kodem
-          </button>
+             {t("Dołącz kodem")} </button>
         </div>
         <label className="multi-field start-online-field">
           <span>
-            {role === "host" ? "Twoje imię (gospodarz)" : "Twoje imię"}
+            {role === "host" ? t("Twoje imię (gospodarz)") : t("Twoje imię")}
           </span>
           <input
             type="text"
             maxLength={24}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder={role === "host" ? "np. Jan" : "np. Anna"}
+            placeholder={role === "host" ? t("np. Jan") : t("np. Anna")}
           />
         </label>
         {role === "join" && (
           <label className="multi-field start-online-field">
-            <span>Kod pokoju</span>
+            <span>{t("Kod pokoju")}</span>
             <input
               type="text"
               maxLength={6}
@@ -169,7 +169,7 @@ export default function OnlinePanel({
               onChange={(event) =>
                 setCode(normalizeRoomCode(event.target.value))
               }
-              placeholder="np. K7QW3P"
+              placeholder={t("np. K7QW3P")}
               autoCapitalize="characters"
               spellCheck={false}
             />
@@ -181,29 +181,25 @@ export default function OnlinePanel({
           disabled={role === "join" && !codeValid}
           onClick={connect}
         >
-          {role === "host" ? "Utwórz salonik" : "Dołącz"}
+          {role === "host" ? t("Utwórz salonik") : t("Dołącz")}
         </button>
         <p className="multi-note">
-          Po połączeniu grę i warianty wybiera gospodarz. Salonik z czatem jest
-          też dostępny w trakcie gry.
-        </p>
+           {t("Po połączeniu grę i warianty wybiera gospodarz. Salonik z czatem jest też dostępny w trakcie gry.")} </p>
         {onOpenManual && (
           <div className="start-online-manual">
-            <span>Ręczne kody SDP (awaryjnie):</span>
+            <span>{t("Ręczne kody SDP (awaryjnie):")}</span>
             <button
               type="button"
               className="text-link"
               onClick={() => onOpenManual("tysiac")}
             >
-              Tysiąc
-            </button>
+               {t("Tysiąc")} </button>
             <button
               type="button"
               className="text-link"
               onClick={() => onOpenManual("pan")}
             >
-              Pan
-            </button>
+               {t("Pan")} </button>
           </div>
         )}
       </section>
@@ -213,9 +209,9 @@ export default function OnlinePanel({
   const isHost = snapshot.isHost;
   const players = snapshot.players;
   return (
-    <section className="start-online is-lobby" aria-label="Online">
+    <section className="start-online is-lobby" aria-label={t("Online")}>
       <div className="start-online-head">
-        <h2>Online</h2>
+        <h2>{t("Online")}</h2>
         <span className={`multi-status is-${snapshot.status}`}>
           {statusLabel(snapshot.status)}
         </span>
@@ -224,10 +220,10 @@ export default function OnlinePanel({
       {isHost && snapshot.code && !snapshot.started && (
         <div className="multi-code">
           <div>
-            <span className="multi-code-label">Kod pokoju</span>
+            <span className="multi-code-label">{t("Kod pokoju")}</span>
             <strong>{snapshot.code}</strong>
           </div>
-          {qr && <img src={qr} alt="QR z kodem pokoju" />}
+          {qr && <img src={qr} alt={t("QR z kodem pokoju")} />}
           <button
             type="button"
             className="multi-copy"
@@ -238,7 +234,7 @@ export default function OnlinePanel({
             }}
           >
             <Copy size={14} />
-            {copied ? "Skopiowano" : "Kopiuj"}
+            {copied ? t("Skopiowano") : t("Kopiuj")}
           </button>
         </div>
       )}
@@ -247,7 +243,7 @@ export default function OnlinePanel({
 
       {isHost && !snapshot.started && pendingJoins.length > 0 && (
         <div className="start-online-requests">
-          <span className="multi-section-label">Prośby o wejście</span>
+          <span className="multi-section-label">{t("Prośby o wejście")}</span>
           {pendingJoins.map((request) => (
             <div key={request.id} className="start-online-request">
               <strong>{request.name}</strong>
@@ -257,15 +253,13 @@ export default function OnlinePanel({
                   className="button button-green"
                   onClick={() => onResolveJoin(request.id, true)}
                 >
-                  Wpuść
-                </button>
+                   {t("Wpuść")} </button>
                 <button
                   type="button"
                   className="button button-outline"
                   onClick={() => onResolveJoin(request.id, false)}
                 >
-                  Odrzuć
-                </button>
+                   {t("Odrzuć")} </button>
               </div>
             </div>
           ))}
@@ -274,10 +268,10 @@ export default function OnlinePanel({
 
       <div className="multi-players">
         <span className="multi-section-label">
-          Gracze ({players.length}/4)
+           {t("Gracze (")}{players.length}/4)
         </span>
         {players.length === 0 ? (
-          <p className="multi-note">Łączenie z gospodarzem…</p>
+          <p className="multi-note">{t("Łączenie z gospodarzem…")}</p>
         ) : (
           <ul>
             {players.map((player) => (
@@ -285,10 +279,10 @@ export default function OnlinePanel({
                 <strong>{player.name}</strong>
                 <small>
                   {player.role === "host"
-                    ? "Gospodarz"
+                    ? t("Gospodarz")
                     : player.id === snapshot.selfId
-                      ? "Gość (Ty)"
-                      : "Gość"}
+                      ? t("Gość (Ty)")
+                      : t("Gość")}
                   {" · "}
                   {playerStatus(player, snapshot)}
                   {" · "}
@@ -302,28 +296,24 @@ export default function OnlinePanel({
 
       {snapshot.match ? (
         <p className="multi-note" role="status">
-          Trwa odliczanie startu (30 s). Przypisani gracze potwierdzają
-          „Gotowy” na stronie startowej; niegotowych zastąpi AI.
-        </p>
+           {t("Trwa odliczanie startu (30 s). Przypisani gracze potwierdzają „Gotowy” na stronie startowej; niegotowych zastąpi AI.")} </p>
       ) : snapshot.spectating ? (
         <p className="multi-note" role="status">
-          Gra w toku — jesteś w saloniku jako obserwator. Po zakończeniu partii
-          wracacie razem do saloniku.
-        </p>
+           {t("Gra w toku — jesteś w saloniku jako obserwator. Po zakończeniu partii wracacie razem do saloniku.")} </p>
       ) : !isHost && !snapshot.started ? (
-        <p className="multi-note">Gospodarz wybiera grę i warianty.</p>
+        <p className="multi-note">{t("Gospodarz wybiera grę i warianty.")}</p>
       ) : null}
 
       <div className="multi-chat">
-        <span className="multi-section-label">Czat</span>
+        <span className="multi-section-label">{t("Czat")}</span>
         <div
           className="multi-chat-log"
           ref={chatRef}
           role="log"
-          aria-label="Czat saloniku"
+          aria-label={t("Czat saloniku")}
         >
           {snapshot.chat.length === 0 && (
-            <p className="multi-chat-empty">Brak wiadomości.</p>
+            <p className="multi-chat-empty">{t("Brak wiadomości.")}</p>
           )}
           {snapshot.chat.map((entry) => (
             <p
@@ -333,7 +323,7 @@ export default function OnlinePanel({
               }
             >
               {entry.kind === "chat" && (
-                <strong>{entry.from ?? "Gracz"}: </strong>
+                <strong>{entry.from ?? t("Gracz")}: </strong>
               )}
               {entry.text}
             </p>
@@ -356,10 +346,10 @@ export default function OnlinePanel({
           maxLength={300}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder="Napisz wiadomość…"
-          aria-label="Wiadomość czatu"
+          placeholder={t("Napisz wiadomość…")}
+          aria-label={t("Wiadomość czatu")}
         />
-        <button type="submit" className="button button-green" aria-label="Wyślij">
+        <button type="submit" className="button button-green" aria-label={t("Wyślij")}>
           <Send size={15} />
         </button>
       </form>
@@ -370,8 +360,7 @@ export default function OnlinePanel({
         onClick={onLeave}
       >
         <LogOut size={15} />
-        Opuść salonik
-      </button>
+         {t("Opuść salonik")} </button>
     </section>
   );
 }

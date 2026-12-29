@@ -239,10 +239,24 @@ export default function PanTable({
   const roundHitMoveLimit =
     state.result?.letter === null &&
     (state.roundMoves ?? 0) >= PAN_MAX_MOVES_PER_ROUND;
+  // Kolejność ekranowa zgodna ze wskazówkami zegara od gracza na dole:
+  // +1 = lewo, +2 = góra (przy 4 graczach), +3 = prawo. TableLayout
+  // przypisuje kolejno górę, lewo, prawo, więc dla 4 graczy lista idzie
+  // jako [+2, +1, +3] (wzór Kierki).
   const opponentSeats = Array.from(
     { length: state.playerCount },
     (_, seat) => seat,
-  ).filter((seat) => seat !== humanSeat);
+  )
+    .filter((seat) => seat !== humanSeat)
+    .sort(
+      (a, b) =>
+        ((a - humanSeat + state.playerCount) % state.playerCount) -
+        ((b - humanSeat + state.playerCount) % state.playerCount),
+    );
+  const opponentDisplaySeats =
+    opponentSeats.length === 3
+      ? [opponentSeats[1], opponentSeats[0], opponentSeats[2]]
+      : opponentSeats;
 
   function onCardClick(cardId: string) {
     if (!myTurn) return;
@@ -295,7 +309,7 @@ export default function PanTable({
       : `Rozdanie ${state.round} skończyło się bez litery — wszyscy wyszli z kart.`;
 
   // Build opponents array for TableLayout
-  const opponents = opponentSeats.map((seat) => {
+  const opponents = opponentDisplaySeats.map((seat) => {
     // Sala Wi-Fi: „Wi-Fi" tylko dla realnie połączonego człowieka; brakujące
     // miejsce (albo po rozłączeniu gościa) zajmuje AI.
     const remote = Boolean(link && humanSeats.includes(seat));

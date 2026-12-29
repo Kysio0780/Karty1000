@@ -303,11 +303,13 @@ export const CHINCZYK_HOME_POINTS: Record<ChinczykColor, ChinczykPoint[]> = {
   ],
 };
 
-/** Kolory według liczby graczy: kolejność tur = kolejność miejsc. */
+/** Kolory według liczby graczy: kolejność tur zgodna ze wskazówkami
+ *  zegara od czerwonego (lewy górny róg): czerwony → zielony (górny
+ *  prawy) → żółty (dolny prawy) → niebieski (dolny lewy). */
 const SEAT_COLORS: Record<number, ChinczykColor[]> = {
   2: ["red", "yellow"],
-  3: ["red", "blue", "yellow"],
-  4: ["red", "blue", "yellow", "green"],
+  3: ["red", "yellow", "blue"],
+  4: ["red", "green", "yellow", "blue"],
 };
 
 export function normalizeChinczykPlayerCount(value: unknown): 2 | 3 | 4 {

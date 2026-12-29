@@ -3177,7 +3177,10 @@ export default function App() {
   }
 
   // Opponent player IDs for UI (the two players who are not the human)
-  const opponentIds = [0, 1, 2].filter((id) => id !== humanPlayerId);
+  // Przeciwnicy w kolejności wskazówek zegara od gracza na dole:
+  // +1 = lewo (następny ruch), +2 = prawo (poprzedni). TableLayout dla
+  // dwóch przeciwników przypisuje slot 0 = lewo, slot 1 = prawo.
+  const opponentIds = [1, 2].map((step) => (humanPlayerId + step) % 3);
 
   let actionTitle = "Licytacja";
   let actionDescription =

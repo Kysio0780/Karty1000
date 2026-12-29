@@ -72,7 +72,6 @@ import s4L from "../assets/statki/ksztalty/k4-L.svg";
 import s4LSunk from "../assets/statki/ksztalty/k4-L-zatopiony.svg";
 import s4S from "../assets/statki/ksztalty/k4-S.svg";
 import s4SSunk from "../assets/statki/ksztalty/k4-S-zatopiony.svg";
-import fxDym from "../assets/statki/efekty/dym-2.svg";
 import fxOgien1 from "../assets/statki/efekty/ogien-1.svg";
 import fxOgien2 from "../assets/statki/efekty/ogien-2.svg";
 import imgKolo from "../assets/statki/efekty/kolo-ratunkowe.svg";
@@ -365,18 +364,9 @@ function StatkiShipSprite({ visual }: { visual: StatkiShipVisual }) {
   );
 }
 
-/** Dym nad trafionym, jeszcze żywym polem statku (klatka dym-2 + delikatne
-    unoszenie w CSS; przy prefers-reduced-motion stoi nieruchomo). */
-function StatkiFxDym() {
-  return (
-    <img
-      className="statki-fx statki-fx-dym"
-      src={fxDym}
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-    />
-  );
+/** Trafienie 2D: pomarańczowy wybuch (SVG w tle .statki-mark-hit). */
+function StatkiWybuch() {
+  return <span className="statki-mark statki-mark-hit" aria-hidden="true" />;
 }
 
 /** Pulsujące płomienie na zatopionym polu (naprzemienne klatki ogien-1/2). */
@@ -1113,13 +1103,14 @@ export default function StatkiTable({
                 .filter(Boolean)
                 .join(" ");
               const label = statkiLabel(index);
-              // Na polach statku trafienie pokazuje dym (żywу okręt) albo
-              // płomienie (zatopiony); na pustej wodzie — koło lub kropkę pudła.
+              // Na polach statku trafienie pokazuje pomarańczowy wybuch (żywу
+              // okręt) albo płomienie (zatopiony); na pustej wodzie — koło lub
+              // kółko pudła.
               const content = ship ? (
                 ship.sunk ? (
                   <StatkiFxOgien />
                 ) : shot?.hit ? (
-                  <StatkiFxDym />
+                  <StatkiWybuch />
                 ) : null
               ) : showBuoy ? (
                 <StatkiKolo />
@@ -1327,17 +1318,14 @@ export default function StatkiTable({
                 >
                   {shipHere && !shipHere.sunk ? (
                     shot?.hit ? (
-                      <StatkiFxDym />
+                      <StatkiWybuch />
                     ) : null
                   ) : sunkHere ? (
                     <StatkiFxOgien />
                   ) : showBuoy ? (
                     <StatkiKolo />
                   ) : shot?.hit ? (
-                    <span
-                      className="statki-mark statki-mark-hit"
-                      aria-hidden="true"
-                    />
+                    <StatkiWybuch />
                   ) : shot ? (
                     <StatkiPudlo />
                   ) : null}

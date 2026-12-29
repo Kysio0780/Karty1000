@@ -7253,14 +7253,15 @@ button.connect-cell:focus-visible {
 .statki-legend-swatch {
   width: 26px;
   height: 12px;
-  border-radius: 4px;
-  border: 1.5px solid var(--gold-text);
-  background: linear-gradient(180deg, #ecd9a8, #c3a058);
+  border-radius: 6px 2px 2px 6px;
+  border: 1.5px solid #c9a86a;
+  background: linear-gradient(180deg, #8a6b45, #3d2c1c);
 }
 
 .statki-legend-swatch.is-water {
-  border-color: var(--border-control);
-  background: var(--table-gradient);
+  border-radius: 2px;
+  border-color: rgba(127, 179, 200, 0.6);
+  background: linear-gradient(180deg, #135a7a, #0f4f6e);
 }
 
 .statki-boards {
@@ -7293,12 +7294,13 @@ button.connect-cell:focus-visible {
   position: relative;
   overflow: visible;
   padding: 10px 12px 12px;
-  border: 3px solid var(--gold);
+  /* Styl 2D: ciemnozielona rama stołu + złota obwódka (statki-2d.png). */
+  border: 2px solid #c9a86a;
   border-radius: 14px;
-  background: var(--table-gradient);
+  background: linear-gradient(180deg, #17503a 0%, #0e3827 55%, #082418 100%);
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-    0 14px 30px rgba(8, 20, 14, 0.28);
+    inset 0 0 0 1px rgba(232, 207, 154, 0.32),
+    0 14px 30px rgba(4, 14, 10, 0.42);
 }
 
 .statki-board-columns {
@@ -7312,7 +7314,8 @@ button.connect-cell:focus-visible {
 .statki-board-columns span {
   font-family: var(--serif);
   font-size: 14px;
-  color: var(--gold-soft);
+  font-weight: 700;
+  color: #e8cf9a;
   text-align: center;
 }
 
@@ -7336,7 +7339,8 @@ button.connect-cell:focus-visible {
   justify-content: center;
   font-family: var(--serif);
   font-size: 14px;
-  color: var(--gold-soft);
+  font-weight: 700;
+  color: #e8cf9a;
 }
 
 .statki-grid {
@@ -7347,13 +7351,14 @@ button.connect-cell:focus-visible {
   position: relative;
   min-width: 0;
   border-radius: 8px;
-  /* Tło pól to wyłącznie kolor stołu (rama .statki-board) + opcjonalna
-     delikatna tekstura fal 5% bieli na całą planszę naraz. */
-  background-color: transparent;
-  background-image: url("./assets/statki/efekty/morze-tlo-calej-planszy.svg");
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: 100% 100%;
+  /* Styl 2D: głęboka woda pod polami (przerwy między polami to linie kraty);
+     szachownica jaśniejszych i ciemniejszych pól leży na komórkach. */
+  --statki-water: #135a7a;
+  --statki-water-dark: #0f4f6e;
+  --statki-water-deep: #0b3f59;
+  --statki-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 16'%3E%3Cpath d='M3 10 q5.5 -6 11 0 q5.5 6 11 0 q5.5 -6 11 0' fill='none' stroke='%239fd3e8' stroke-opacity='.5' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-color: var(--statki-water-deep);
+  background-image: none;
 }
 
 /* Warstwa kadłubów pod polami. Kontener zapytań: 100cqw = szerokość siatki,
@@ -7403,16 +7408,6 @@ button.connect-cell:focus-visible {
   user-select: none;
 }
 
-/* Dym nad trafionym, żywym polem statku: 1,1 × 1,18 kratki, unosi się nad pole. */
-.statki-fx-dym {
-  left: -5%;
-  top: -50%;
-  z-index: 3;
-  width: 110%;
-  height: 118%;
-  filter: drop-shadow(0 1px 1px rgba(8, 20, 14, 0.25));
-}
-
 /* Płomień na zatopionym polu: 1,15 × 1,45 kratki, wyśrodkowany na polu.
    Klatki ogien-1 / ogien-2 podmieniane naprzemiennie co 0,3 s (cykl 0,6 s). */
 .statki-fx-ogien {
@@ -7428,29 +7423,11 @@ button.connect-cell:focus-visible {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .statki-fx-dym {
-    animation: statki-dym 0.9s ease-in-out infinite;
-  }
   .statki-fx-ogien-a {
     animation: statki-ogien-a 0.6s steps(1, end) infinite;
   }
   .statki-fx-ogien-b {
     animation: statki-ogien-b 0.6s steps(1, end) infinite;
-  }
-}
-
-@keyframes statki-dym {
-  0% {
-    transform: translateY(2px) scale(0.96);
-    opacity: 0.75;
-  }
-  50% {
-    transform: translateY(-3px) scale(1.02);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(2px) scale(0.96);
-    opacity: 0.75;
   }
 }
 
@@ -7906,6 +7883,8 @@ button.connect-cell:focus-visible {
   user-select: none;
 }
 
+/* Styl 2D (statki-2d.png): woda w szachownicę #135a7a / #0f4f6e z cienką
+   jasnoniebieską siatką; na części pustych pól delikatne fale. */
 .statki-cell {
   position: relative;
   z-index: 2;
@@ -7918,14 +7897,40 @@ button.connect-cell:focus-visible {
   aspect-ratio: 1 / 1;
   padding: 0;
   border: none;
-  border-radius: 6px;
-  /* Tło w pełni przezroczyste (widzi kolor stołu), obrys równy z każdej
-     strony — bez jaśniejszych dolnych krawędzi i cieni inset. */
-  background: transparent;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  border-radius: 0;
+  background-color: var(--statki-water, #135a7a);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 58% auto;
+  /* Obrys równy z każdej strony — bez jaśniejszych dolnych krawędzi. */
+  box-shadow: inset 0 0 0 1px rgba(127, 179, 200, 0.42);
   font: inherit;
   color: inherit;
   touch-action: manipulation;
+}
+/* Szachownica: .statki-ships jest pierwszym dzieckiem siatki, więc parzysty
+   numer dziecka = parzysty indeks pola (wiersz + kolumna). */
+.statki-cell:nth-child(even) {
+  background-color: var(--statki-water, #135a7a);
+}
+.statki-cell:nth-child(odd) {
+  background-color: var(--statki-water-dark, #0f4f6e);
+}
+/* Fale na części pustych pól (dekoracja wody, nie na polach statków). */
+.statki-cell:not(.has-ship):nth-child(7n + 4),
+.statki-cell:not(.has-ship):nth-child(11n + 9) {
+  background-image: var(--statki-wave);
+}
+/* Pola pod kadłubami są przezroczyste — statek rysuje warstwa .statki-ships. */
+.statki-cell.has-ship {
+  background-color: transparent;
+  background-image: none;
+}
+/* Plansza odsłoniętej floty (finał): pola przezroczyste, żeby było widać
+   kadłuby spod warstwy statków. */
+.statki-reveal-board .statki-cell {
+  background-color: transparent;
+  background-image: none;
 }
 
 .statki-cell::after {
@@ -7947,59 +7952,55 @@ button.statki-cell:disabled {
   cursor: default;
 }
 
+/* Podświetlenie celu (hover) — tylko kolor tła, bez zdejmowania fal. */
 .statki-cell-target:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
+  background-color: #1b6a8c;
 }
 
 .statki-cell.is-preview {
-  background: rgba(246, 232, 190, 0.42);
+  background-color: rgba(246, 232, 190, 0.42);
   box-shadow: inset 0 0 0 2px var(--gold-text);
 }
 
 .statki-cell.is-preview-invalid {
-  background: rgba(164, 67, 47, 0.36);
+  background-color: rgba(164, 67, 47, 0.5);
   box-shadow: inset 0 0 0 2px var(--danger);
 }
 
+/* Trafienie: pomarańczowy wybuch (trafienie.svg) na polu statku lub wody. */
 .statki-mark {
   position: relative;
   z-index: 2;
   display: block;
-  border-radius: 50%;
+  border-radius: 0;
 }
 
-
 .statki-mark-hit {
-  width: 62%;
-  height: 62%;
-  background: radial-gradient(
-    circle at 50% 45%,
-    #ffe08a 0%,
-    #ffb020 28%,
-    #e85d1f 56%,
-    rgba(232, 93, 31, 0) 76%
-  );
-  box-shadow: 0 0 8px 1px rgba(232, 93, 31, 0.5);
+  width: 100%;
+  height: 100%;
+  background: url("./assets/statki/efekty/trafienie.svg") center / contain
+    no-repeat;
+  filter: drop-shadow(0 1px 2px rgba(60, 20, 0, 0.45));
 }
 
 .statki-cell.is-hit {
   box-shadow:
-    inset 0 0 0 1.5px rgba(255, 226, 180, 0.5),
-    inset 0 0 10px rgba(232, 93, 31, 0.4);
+    inset 0 0 0 1.5px rgba(255, 154, 84, 0.75),
+    inset 0 0 10px rgba(232, 93, 31, 0.38);
 }
 
-/* Trafiony, żywy statek własnej floty: delikatna obwódka, tło bez zmian
-   (trafienie pokazuje dym nad kadłubem). */
+/* Trafiony, żywy statek własnej floty: delikatna pomarańczowa obwódka. */
 .statki-board-own .statki-cell.has-ship.is-hit {
   box-shadow:
-    inset 0 0 0 1.5px rgba(255, 214, 170, 0.4),
-    inset 0 0 8px rgba(232, 93, 31, 0.26);
+    inset 0 0 0 1.5px rgba(255, 154, 84, 0.65),
+    inset 0 0 8px rgba(232, 93, 31, 0.3);
 }
 
-/* Zatopione pola: brak tła i cienia, pod spodem wrak z płomieniami. */
+/* Zatopione pola: bez obwódki i cienia, pod spodem wrak z płomieniami. */
 .statki-board-own .statki-cell.is-sunk,
 .statki-board-tracking .statki-cell.is-sunk {
-  background: transparent;
+  background-color: transparent;
+  background-image: none;
   box-shadow: none;
   opacity: 1;
 }
@@ -8008,24 +8009,17 @@ button.statki-cell:disabled {
   display: none;
 }
 
-/* Na polach statków i zatopionych okrętów trafienie pokazuje dym lub ogień
-   (nakładki nad kadłubem), więc duży znacznik trafienia jest ukryty. */
-.statki-board-own .statki-cell.has-ship .statki-mark-hit,
-.statki-board-tracking .statki-cell.has-ship .statki-mark-hit,
-.statki-board-tracking .statki-cell.is-sunk .statki-mark-hit {
-  display: none;
-}
-
 /* Ujawniona po gameOver flota przeciwnika na planszy strzałów: trafiony,
    ocalały okręt dostaje taką samą delikatną obwódkę jak własny. */
 .statki-board-tracking .statki-cell.has-ship.is-hit {
   box-shadow:
-    inset 0 0 0 1.5px rgba(255, 214, 170, 0.4),
-    inset 0 0 8px rgba(232, 93, 31, 0.26);
+    inset 0 0 0 1.5px rgba(255, 154, 84, 0.65),
+    inset 0 0 8px rgba(232, 93, 31, 0.3);
 }
 
 .statki-board-tracking .statki-cell.has-ship.is-sunk {
-  background: transparent;
+  background-color: transparent;
+  background-image: none;
   box-shadow: none;
 }
 
@@ -8228,9 +8222,9 @@ button.statki-cell:disabled {
   flex: none;
   width: calc(14px + (var(--ship-len) - 2) * 12px);
   height: 12px;
-  border: 1.5px solid var(--gold-text);
-  border-radius: 4px;
-  background: linear-gradient(180deg, #ecd9a8, #c3a058);
+  border: 1.5px solid #c9a86a;
+  border-radius: 2px 6px 6px 2px;
+  background: linear-gradient(180deg, #a38254 0%, #8a6b45 45%, #3d2c1c 100%);
 }
 
 .statki-fleet-row:not(.is-placed) .statki-fleet-bar {
@@ -8444,11 +8438,11 @@ button.statki-cell:disabled {
 }
 
 .statki-board.is-idle {
-  filter: brightness(0.7) saturate(0.72);
-  opacity: 0.82;
+  filter: brightness(0.86) saturate(0.86);
+  opacity: 0.9;
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 6px 14px rgba(15, 35, 27, 0.2);
+    inset 0 0 0 1px rgba(232, 207, 154, 0.16),
+    0 6px 14px rgba(4, 14, 10, 0.28);
 }
 
 .statki-board-tracking.is-active {
@@ -8477,7 +8471,7 @@ button.statki-cell:disabled {
 }
 
 .statki-board-tracking.is-active .statki-cell-target:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+  background-color: #1b6a8c;
 }
 
 .statki-board-tracking.is-idle .statki-cell-target:disabled {
@@ -8531,7 +8525,6 @@ button.statki-cell:disabled {
   .statki-cell.is-last-shot::before,
   .statki-cell.is-last-shot .statki-mark-hit,
   .statki-cell.is-last-shot.is-rival-shot .statki-mark,
-  .statki-fx-dym,
   .statki-fx-ogien-a,
   .statki-fx-ogien-b {
     animation: none;
@@ -10304,11 +10297,26 @@ button.ttt-cell:focus-visible {
    2×2, tor52 pól jako płaska szachownica,4 osobne miejsca domu na kolor
    i neutralny środek (bez wspólnej mety). Kolory graczy to tokeny
    zdefiniowane lokalnie pod `.chinczyk-table`. */
+/* Paleta 2D (wizualizacja chinczyk-2d.png): nasycone kolory graczy oraz
+   ciemna zieleń + złoto + krem planszy. Tokeny na całym layoucie, żeby
+   plakietki kolorów (także w modalu wyniku) miały te same barwy. */
+.chinczyk-layout {
+  --chinczyk-red: #d23b2a;
+  --chinczyk-red-dark: #a82318;
+  --chinczyk-blue: #2673d9;
+  --chinczyk-blue-dark: #17539f;
+  --chinczyk-yellow: #e9b51d;
+  --chinczyk-yellow-dark: #b9870d;
+  --chinczyk-green: #2f9e50;
+  --chinczyk-green-dark: #1d6e36;
+  --chinczyk-board-bg: #0e3827;
+  --chinczyk-board-deep: #0b2d1e;
+  --chinczyk-cream: #f4ead0;
+  --chinczyk-cream-dark: #e6d9b8;
+  --chinczyk-gold: #c9a86a;
+  --chinczyk-ink: #201207;
+}
 .game-table.chinczyk-table {
-  --chinczyk-red: #ef5b4f;
-  --chinczyk-blue: #4f9cf0;
-  --chinczyk-yellow: #f2c14e;
-  --chinczyk-green: #5fbf6a;
   /* SPEC 34: winieta SPEC 33 wyprowadzona z aktywnego motywu. */
   background: radial-gradient(
     120% 120% at 50% 40%,
@@ -10319,19 +10327,19 @@ button.ttt-cell:focus-visible {
 
 /* ── Plakietki kolorów ────────────────────────────────────────────────── */
 .chinczyk-color-chip .chinczyk-mini-dot {
-  background: var(--chinczyk-red, #ef5b4f);
+  background: var(--chinczyk-red, #d23b2a);
   border-color: #ffd9cf;
 }
 .chinczyk-color-chip .chinczyk-mini-dot.is-blue {
-  background: var(--chinczyk-blue, #4f9cf0);
+  background: var(--chinczyk-blue, #2673d9);
   border-color: #d6e8ff;
 }
 .chinczyk-color-chip .chinczyk-mini-dot.is-yellow {
-  background: var(--chinczyk-yellow, #f2c14e);
+  background: var(--chinczyk-yellow, #e9b51d);
   border-color: #ffeec2;
 }
 .chinczyk-color-chip .chinczyk-mini-dot.is-green {
-  background: var(--chinczyk-green, #5fbf6a);
+  background: var(--chinczyk-green, #2f9e50);
   border-color: #d4f4d8;
 }
 .warcaby-color-chip.chinczyk-color-chip.is-red,
@@ -10370,6 +10378,14 @@ button.ttt-cell:focus-visible {
 .game-table.chinczyk-table .warcaby-board-frame {
   width: min(100%, 640px, calc(100dvh - 300px));
   min-width: min(100%, 320px);
+  /* Styl 2D: podwójna złota rama na ciemnej zieleni. */
+  padding: 5px;
+  border: 2px solid var(--chinczyk-gold, #c9a86a);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #17503a 0%, #0e3827 55%, #082418 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(232, 207, 154, 0.35),
+    0 12px 26px rgba(4, 14, 10, 0.42);
 }
 .chinczyk-center {
   gap: 4px;
@@ -10381,12 +10397,9 @@ button.ttt-cell:focus-visible {
   border-radius: 8px;
   overflow: hidden;
   background:
-    radial-gradient(
-      circle at 50% 42%,
-      color-mix(in srgb, var(--on-green) 22%, transparent),
-      transparent 68%
-    ),
-    color-mix(in srgb, var(--table-chip-bg) 82%, var(--on-green));
+    radial-gradient(circle at 50% 40%, rgba(47, 158, 80, 0.18), transparent 70%),
+    var(--chinczyk-board-bg, #0e3827);
+  box-shadow: inset 0 0 0 1px rgba(201, 168, 106, 0.28);
   touch-action: manipulation;
 }
 .chinczyk-svg {
@@ -10397,161 +10410,180 @@ button.ttt-cell:focus-visible {
   height: 100%;
 }
 
-/* Bazy, pola toru, miejsca domu, neutralny środek (SPEC 32) */
+/* Bazy narożne 2D: ciemniejszy brzeg w kolorze gracza + złota obwódka,
+   wewnątrz jaśniejsza płyta z kremową ramką (wizualizacja chinczyk-2d). */
 .chinczyk-base {
-  stroke-width: 5;
+  stroke: url(#chinczyk-gold);
+  stroke-width: 4;
 }
 .chinczyk-base.is-red {
-  fill: color-mix(in srgb, var(--chinczyk-red) 34%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--chinczyk-red) 72%, transparent);
+  fill: var(--chinczyk-red-dark, #a82318);
 }
 .chinczyk-base.is-blue {
-  fill: color-mix(in srgb, var(--chinczyk-blue) 34%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--chinczyk-blue) 72%, transparent);
+  fill: var(--chinczyk-blue-dark, #17539f);
 }
 .chinczyk-base.is-yellow {
-  fill: color-mix(in srgb, var(--chinczyk-yellow) 34%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--chinczyk-yellow) 72%, transparent);
+  fill: var(--chinczyk-yellow-dark, #b9870d);
 }
 .chinczyk-base.is-green {
-  fill: color-mix(in srgb, var(--chinczyk-green) 34%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--chinczyk-green) 72%, transparent);
+  fill: var(--chinczyk-green-dark, #1d6e36);
 }
 /* Bazy kolorów nieobecnych w partii: przygaszone, bez gniazd (32a pkt 8). */
 .chinczyk-base.is-empty.is-red,
 .chinczyk-base-inner.is-empty.is-red {
-  fill: color-mix(in srgb, var(--chinczyk-red) 12%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--chinczyk-red) 22%, transparent);
+  fill: color-mix(in srgb, var(--chinczyk-red, #d23b2a) 16%, var(--chinczyk-board-bg, #0e3827));
+  stroke: color-mix(in srgb, var(--chinczyk-gold, #c9a86a) 35%, transparent);
 }
 .chinczyk-base.is-empty.is-blue,
 .chinczyk-base-inner.is-empty.is-blue {
-  fill: color-mix(in srgb, var(--chinczyk-blue) 12%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--chinczyk-blue) 22%, transparent);
+  fill: color-mix(in srgb, var(--chinczyk-blue, #2673d9) 16%, var(--chinczyk-board-bg, #0e3827));
+  stroke: color-mix(in srgb, var(--chinczyk-gold, #c9a86a) 35%, transparent);
 }
 .chinczyk-base.is-empty.is-yellow,
 .chinczyk-base-inner.is-empty.is-yellow {
-  fill: color-mix(in srgb, var(--chinczyk-yellow) 12%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--chinczyk-yellow) 22%, transparent);
+  fill: color-mix(in srgb, var(--chinczyk-yellow, #e9b51d) 16%, var(--chinczyk-board-bg, #0e3827));
+  stroke: color-mix(in srgb, var(--chinczyk-gold, #c9a86a) 35%, transparent);
 }
 .chinczyk-base.is-empty.is-green,
 .chinczyk-base-inner.is-empty.is-green {
-  fill: color-mix(in srgb, var(--chinczyk-green) 12%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--chinczyk-green) 22%, transparent);
+  fill: color-mix(in srgb, var(--chinczyk-green, #2f9e50) 16%, var(--chinczyk-board-bg, #0e3827));
+  stroke: color-mix(in srgb, var(--chinczyk-gold, #c9a86a) 35%, transparent);
 }
 .chinczyk-base-inner {
-  fill: color-mix(in srgb, var(--table-chip-bg) 74%, transparent);
-  stroke: color-mix(in srgb, var(--on-green) 24%, transparent);
+  stroke: #fff3d0;
   stroke-width: 4;
+}
+.chinczyk-base-inner.is-red {
+  fill: var(--chinczyk-red, #d23b2a);
+}
+.chinczyk-base-inner.is-blue {
+  fill: var(--chinczyk-blue, #2673d9);
+}
+.chinczyk-base-inner.is-yellow {
+  fill: var(--chinczyk-yellow, #e9b51d);
+}
+.chinczyk-base-inner.is-green {
+  fill: var(--chinczyk-green, #2f9e50);
+}
+/* Baza gracza, którego aktualnie jest tura: wyraźna ramka --focus. */
+.chinczyk-board .chinczyk-base.is-active {
+  stroke: var(--focus, #f7e2a0);
+  stroke-width: 9;
+  filter: drop-shadow(
+    0 0 10px color-mix(in srgb, var(--focus, #f7e2a0) 65%, transparent)
+  );
+}
+@media (prefers-reduced-motion: reduce) {
+  .chinczyk-board .chinczyk-base.is-active {
+    animation: none;
+  }
 }
 /* Puste gniazda pionków w bazie (tylko obecne kolory). */
 .chinczyk-base-slot {
-  fill: color-mix(in srgb, var(--chinczyk-red) 12%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--on-green) 18%, transparent);
-  stroke-width: 3;
+  /* Ciemnozielone gniazdo ze złotym pierścieniem (styl 2D). */
+  fill: var(--chinczyk-board-deep, #0b2d1e);
+  stroke: url(#chinczyk-gold);
+  stroke-width: 4;
   pointer-events: none;
 }
-.chinczyk-base-slot.is-red {
-  fill: color-mix(in srgb, var(--chinczyk-red) 13%, var(--table-chip-bg));
-}
-.chinczyk-base-slot.is-blue {
-  fill: color-mix(in srgb, var(--chinczyk-blue) 13%, var(--table-chip-bg));
-}
-.chinczyk-base-slot.is-yellow {
-  fill: color-mix(in srgb, var(--chinczyk-yellow) 13%, var(--table-chip-bg));
-}
-.chinczyk-base-slot.is-green {
-  fill: color-mix(in srgb, var(--chinczyk-green) 13%, var(--table-chip-bg));
-}
-/* Pola toru: szachownica edge-to-edge, rytm naprzemienny (32a pkt 2–5). */
+/* Pola toru 2D: kremowa szachownica na ciemnej zieleni (przerwy między
+   polami pokazują tło planszy), cienka złocista ramka kafla. */
 .chinczyk-cell {
-  stroke: color-mix(in srgb, var(--table-gold) 34%, transparent);
-  stroke-width: 3;
+  stroke: #a98f5c;
+  stroke-width: 2;
 }
 .chinczyk-cell.is-light {
-  fill: url(#chinczyk-pat-neutral);
+  fill: var(--chinczyk-cream, #f4ead0);
 }
 .chinczyk-cell.is-dark {
-  fill: url(#chinczyk-pat-dark);
+  fill: var(--chinczyk-cream-dark, #e6d9b8);
 }
 .chinczyk-cell.is-playable {
   cursor: pointer;
 }
 .chinczyk-cell.is-playable:hover {
   stroke: var(--focus, #f7e2a0);
+  stroke-width: 6;
 }
-/* Pola startowe i bramki: kolor właściciela (bez gwiazdek). */
+/* Pola startowe (kolor gracza + kremowa ramka i gwiazda) oraz bramki
+   (kolor gracza + ciemna ramka i kremowa kropka). */
 .chinczyk-cell.is-start.is-red {
-  fill: url(#chinczyk-pat-red);
-  stroke: var(--chinczyk-red);
+  fill: var(--chinczyk-red, #d23b2a);
 }
 .chinczyk-cell.is-start.is-blue {
-  fill: url(#chinczyk-pat-blue);
-  stroke: var(--chinczyk-blue);
+  fill: var(--chinczyk-blue, #2673d9);
 }
 .chinczyk-cell.is-start.is-yellow {
-  fill: url(#chinczyk-pat-yellow);
-  stroke: var(--chinczyk-yellow);
+  fill: var(--chinczyk-yellow, #e9b51d);
 }
 .chinczyk-cell.is-start.is-green {
-  fill: url(#chinczyk-pat-green);
-  stroke: var(--chinczyk-green);
+  fill: var(--chinczyk-green, #2f9e50);
 }
-/* Mały rożek w rogu pola startowego/bramki (kierunek ruchu, dekoracja). */
-.chinczyk-corner-mark {
+.chinczyk-cell.is-start:not(.is-gate) {
+  stroke: #fff8e6;
+  stroke-width: 3;
+}
+.chinczyk-cell.is-start.is-gate {
+  stroke: #2a1c07;
+  stroke-width: 2.5;
+}
+.chinczyk-start-star {
+  fill: #fff8e6;
+  stroke: #7a5510;
+  stroke-width: 2;
   pointer-events: none;
 }
-.chinczyk-corner-mark.is-red {
-  fill: var(--chinczyk-red);
+.chinczyk-home-dot {
+  fill: #fff8e6;
+  opacity: 0.92;
+  pointer-events: none;
 }
-.chinczyk-corner-mark.is-blue {
-  fill: var(--chinczyk-blue);
-}
-.chinczyk-corner-mark.is-yellow {
-  fill: var(--chinczyk-yellow);
-}
-.chinczyk-corner-mark.is-green {
-  fill: var(--chinczyk-green);
-}
-/* Narożniki pętli (SPEC 32b A): neutralny kamień 96×96 w rytmie toru
-   (ramka jak .chinczyk-cell), celowo niegrywalny; w środku słabszy romb
-   — echo .chinczyk-center-mark. */
-.chinczyk-corner-tile {
-  fill: color-mix(in srgb, var(--table-gold) 30%, var(--table-chip-bg));
-  stroke: color-mix(in srgb, var(--table-gold) 34%, transparent);
+/* Środek planszy 2D: 4 trójkąty domów + złoty romb z punktem. */
+.chinczyk-mid-tri {
+  stroke: url(#chinczyk-gold);
   stroke-width: 3;
   pointer-events: none;
 }
-.chinczyk-corner-gem {
-  fill: none;
-  stroke: var(--table-gold);
+.chinczyk-mid-tri.is-red {
+  fill: var(--chinczyk-red, #d23b2a);
+}
+.chinczyk-mid-tri.is-blue {
+  fill: var(--chinczyk-blue, #2673d9);
+}
+.chinczyk-mid-tri.is-yellow {
+  fill: var(--chinczyk-yellow, #e9b51d);
+}
+.chinczyk-mid-tri.is-green {
+  fill: var(--chinczyk-green, #2f9e50);
+}
+.chinczyk-mid-diamond {
+  fill: var(--chinczyk-board-bg, #0e3827);
+  stroke: url(#chinczyk-gold);
   stroke-width: 3;
-  opacity: 0.6;
   pointer-events: none;
 }
-/* Miejsca domu:4 osobne pola na kolor, wyglądają jak małe gniazda. */
+.chinczyk-mid-dot {
+  fill: #e8cf9a;
+  pointer-events: none;
+}
+/* Miejsca domu: kolorowe pola przy środku z kremową kropką (styl 2D). */
 .chinczyk-home-slot {
-  stroke-width: 3;
+  stroke: #2a1c07;
+  stroke-width: 2.5;
 }
 .chinczyk-home-slot.is-red {
-  fill: color-mix(in srgb, var(--chinczyk-red) 22%, var(--table-chip-bg));
-  stroke: var(--chinczyk-red);
+  fill: var(--chinczyk-red, #d23b2a);
 }
 .chinczyk-home-slot.is-blue {
-  fill: color-mix(in srgb, var(--chinczyk-blue) 22%, var(--table-chip-bg));
-  stroke: var(--chinczyk-blue);
+  fill: var(--chinczyk-blue, #2673d9);
 }
 .chinczyk-home-slot.is-yellow {
-  fill: color-mix(in srgb, var(--chinczyk-yellow) 22%, var(--table-chip-bg));
-  stroke: var(--chinczyk-yellow);
+  fill: var(--chinczyk-yellow, #e9b51d);
 }
 .chinczyk-home-slot.is-green {
-  fill: color-mix(in srgb, var(--chinczyk-green) 22%, var(--table-chip-bg));
-  stroke: var(--chinczyk-green);
+  fill: var(--chinczyk-green, #2f9e50);
 }
-/* Środek planszy (SPEC 33 pkt 1): ornament PNG pod polami — dekoracja. */
-.chinczyk-center-cross {
-  pointer-events: none;
-}
+
 /* Ostatni ruch: obwódka wyrównana do pola; przy biciu w --danger. */
 .chinczyk-last-ring {
   fill: none;
@@ -10564,8 +10596,9 @@ button.ttt-cell:focus-visible {
   stroke: var(--danger);
 }
 
-/* ── Pionki (SPEC 32a pkt 13–16: dysk gradientowy z SVG, bez numerów,
-   pierścień wewnętrzny jak damka Warcabów) ────────────────────────────── */
+/* ── Pionki 2D (wizualizacja chinczyk-2d): głowa + kołnierz + złoty
+   pierścień u podstawy, w 4 kolorach graczy. Kształt rysowany w lokalnym
+   układzie (0,0 = środek pola): od −40 (czubek głowy) do +39 (cień). ── */
 .chinczyk-pawn {
   outline: none;
   transition: transform 250ms ease;
@@ -10573,56 +10606,85 @@ button.ttt-cell:focus-visible {
 .chinczyk-pawn.is-legal {
   cursor: pointer;
 }
-/* Przezroczyste pole dotyku większe niż dysk (r=44 vs r=36). */
+.chinczyk-pawn.is-red {
+  --pc: var(--chinczyk-red, #d23b2a);
+  --pcd: var(--chinczyk-red-dark, #a82318);
+}
+.chinczyk-pawn.is-blue {
+  --pc: var(--chinczyk-blue, #2673d9);
+  --pcd: var(--chinczyk-blue-dark, #17539f);
+}
+.chinczyk-pawn.is-yellow {
+  --pc: var(--chinczyk-yellow, #e9b51d);
+  --pcd: var(--chinczyk-yellow-dark, #b9870d);
+}
+.chinczyk-pawn.is-green {
+  --pc: var(--chinczyk-green, #2f9e50);
+  --pcd: var(--chinczyk-green-dark, #1d6e36);
+}
+/* Przezroczyste pole dotyku większe niż pionek. */
 .chinczyk-pawn-hit {
   fill: transparent;
 }
-/* Wypełnienie dysku pochodzi z gradientu SVG (fill w atrybucie). */
-.chinczyk-pawn-disc {
-  stroke-width: 5;
-}
-.chinczyk-pawn.is-red .chinczyk-pawn-disc {
-  stroke: #ffd9cf;
-}
-.chinczyk-pawn.is-blue .chinczyk-pawn-disc {
-  stroke: #d6e8ff;
-}
-.chinczyk-pawn.is-yellow .chinczyk-pawn-disc {
-  /* Żółty wymaga ciemnego obrysu — jasny ginie na jasnym polu. */
-  stroke: color-mix(in srgb, var(--table-chip-bg) 55%, var(--chinczyk-yellow));
-}
-.chinczyk-pawn.is-green .chinczyk-pawn-disc {
-  stroke: #d9f7dd;
-}
-/* Pierścień wewnętrzny w kolorze obrysu (~70% średnicy, krycie 0.8). */
-.chinczyk-pawn-ring {
-  fill: none;
-  stroke-width: 6;
-  opacity: 0.8;
+.chinczyk-pawn-shadow {
+  fill: #000;
+  opacity: 0.3;
   pointer-events: none;
 }
-.chinczyk-pawn.is-red .chinczyk-pawn-ring {
-  stroke: #ffd9cf;
+.chinczyk-pawn-base-dark {
+  fill: var(--pcd, #a82318);
+  stroke: #2a1c07;
+  stroke-width: 1.4;
+  pointer-events: none;
 }
-.chinczyk-pawn.is-blue .chinczyk-pawn-ring {
-  stroke: #d6e8ff;
+/* Złoty pierścień u podstawy — wypełnienie z gradientu #chinczyk-gold. */
+.chinczyk-pawn-base-gold {
+  stroke: #2a1c07;
+  stroke-width: 1;
+  pointer-events: none;
 }
-.chinczyk-pawn.is-yellow .chinczyk-pawn-ring {
-  stroke: color-mix(in srgb, var(--table-chip-bg) 55%, var(--chinczyk-yellow));
+.chinczyk-pawn-body {
+  fill: var(--pc, #d23b2a);
+  stroke: var(--chinczyk-ink, #201207);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
-.chinczyk-pawn.is-green .chinczyk-pawn-ring {
-  stroke: #d9f7dd;
+.chinczyk-pawn-collar {
+  fill: var(--pcd, #a82318);
+  stroke: var(--chinczyk-ink, #201207);
+  stroke-width: 1.6;
+  pointer-events: none;
 }
-.chinczyk-pawn.is-legal .chinczyk-pawn-disc,
-.chinczyk-pawn.is-last .chinczyk-pawn-disc {
+.chinczyk-pawn-head {
+  fill: var(--pc, #d23b2a);
+  stroke: var(--chinczyk-ink, #201207);
+  stroke-width: 2.4;
+  pointer-events: none;
+}
+.chinczyk-pawn-shine {
+  fill: #fff;
+  opacity: 0.55;
+  pointer-events: none;
+}
+/* Obwódka legalnego ruchu (pulsująca) — widoczna tylko gdy pionek można ruszyć. */
+.chinczyk-pawn-legal-ring {
+  display: none;
+  fill: none;
   stroke: var(--focus, #f7e2a0);
+  stroke-width: 6;
+  pointer-events: none;
 }
-.chinczyk-pawn.is-legal:hover .chinczyk-pawn-disc {
-  filter: brightness(1.12);
+.chinczyk-pawn.is-legal .chinczyk-pawn-legal-ring {
+  display: block;
 }
-.chinczyk-pawn:focus-visible .chinczyk-pawn-disc {
-  stroke: var(--focus, #f7e2a0);
-  stroke-width: 9;
+.chinczyk-pawn.is-legal:hover .chinczyk-pawn-head {
+  filter: brightness(1.14);
+}
+.chinczyk-pawn:focus-visible .chinczyk-pawn-legal-ring {
+  display: block;
+  stroke-width: 8;
+  opacity: 1;
 }
 
 /* ── Kostka (SPEC 32a pkt 19–20) ─────────────────────────────────────── */
@@ -10633,6 +10695,9 @@ button.ttt-cell:focus-visible {
   top: 50%;
   transform: translate(-50%, -50%);
   z-index: 4;
+  /* Pudełko nie wychodzi poza wolny środek planszy (3 z 15 pól = 20%). */
+  max-width: 20%;
+  box-sizing: border-box;
 }
 .chinczyk-dice {
   display: flex;
@@ -10665,8 +10730,11 @@ button.ttt-cell:focus-visible {
 .chinczyk-dice.is-thrower-blue {
   background-image: url("/chinczyk/pad-blue.png");
 }
+/* Nieaktywna kostka: bez przygaszania całego przycisku (tło i twarz mają
+   być w pełni kryjące, żeby nie prześwitywało pole pod spodem). */
 .chinczyk-dice:disabled {
-  opacity: 0.78;
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--line) 70%, transparent);
 }
 .chinczyk-dice.is-ready {
   cursor: pointer;
@@ -10690,7 +10758,7 @@ button.ttt-cell:focus-visible {
   height: 42px;
 }
 .chinczyk-dice-face {
-  fill: color-mix(in srgb, var(--on-green, #f6efdc) 92%, transparent);
+  fill: var(--on-green, #f6efdc);
   stroke: color-mix(in srgb, var(--table-gold) 55%, transparent);
   stroke-width: 4;
 }
@@ -10715,6 +10783,17 @@ button.ttt-cell:focus-visible {
   opacity: 0.85;
   white-space: nowrap;
 }
+/* Podpis kostki w środku planszy zawija się w obrębie wolnego środka
+   (3×3 pól), zamiast rozpychać pudełko na pola toru. */
+.chinczyk-board > .chinczyk-dice .chinczyk-dice-hint {
+  max-width: 100%;
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 @keyframes chinczyk-hint-pulse {
   0%,
   100% {
@@ -10728,7 +10807,7 @@ button.ttt-cell:focus-visible {
   .chinczyk-dice.is-ready .chinczyk-dice-hint {
     animation: chinczyk-hint-pulse 1.4s ease-in-out infinite;
   }
-  .chinczyk-pawn.is-legal .chinczyk-pawn-disc {
+  .chinczyk-pawn.is-legal .chinczyk-pawn-legal-ring {
     animation: chinczyk-pawn-pulse 1.4s ease-in-out infinite;
   }
   /* SPEC 32b C: jeden krótki gest rzutu — obrót z osadzeniem (tumble),
@@ -10816,7 +10895,7 @@ button.ttt-cell:focus-visible {
     transition: none;
   }
   .chinczyk-dice.is-ready .chinczyk-dice-hint,
-  .chinczyk-pawn.is-legal .chinczyk-pawn-disc,
+  .chinczyk-pawn.is-legal .chinczyk-pawn-legal-ring,
   .chinczyk-dice-plate.is-rolled,
   .chinczyk-dice-plate .chinczyk-dice-face,
   .chinczyk-dice-plate .chinczyk-dice-pip {
@@ -10826,9 +10905,21 @@ button.ttt-cell:focus-visible {
     animation: none !important;
   }
 }
+@keyframes chinczyk-base-pulse {
+  0%,
+  100% {
+    stroke-width: 9;
+  }
+  50% {
+    stroke-width: 13;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .chinczyk-board.is-nudge {
     animation: warcaby-nudge 0.36s ease;
+  }
+  .chinczyk-board .chinczyk-base.is-active {
+    animation: chinczyk-base-pulse 1.6s ease-in-out infinite;
   }
 }
 

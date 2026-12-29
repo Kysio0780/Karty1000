@@ -1,7 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 220 120" width="220" height="120">
-<path d="M9.0 9.0 L100.0 9.0 L171.7 9.0 L204.5 50.0 L171.7 91.0 L100.0 91.0 L9.0 91.0 Z" fill="#8d97a3"/>
-<path d="M18.0 18.0 L100.0 18.0 L167.3 18.0 L192.9 50.0 L167.3 82.0 L100.0 82.0 L18.0 82.0 Z" fill="#aeb9c3" stroke="#525b65" stroke-width="4" stroke-linejoin="round"/>
-<g transform="translate(52 50) rotate(0)"><rect x="-20" y="-13" width="40" height="26" rx="7" fill="#333b44"/><rect x="-20" y="-13" width="14" height="26" rx="7" fill="#d9a441"/></g>
-<g transform="translate(104 50) rotate(0)"><rect x="-25" y="-19" width="50" height="38" rx="9" fill="#dde4ea" stroke="#525b65" stroke-width="5"/><rect x="11" y="-13" width="8" height="26" rx="3" fill="#151a1f"/><circle cx="-12" cy="0" r="8" fill="none" stroke="#d9a441" stroke-width="4"/><line x1="-12" y1="0" x2="-12" y2="-29" stroke="#333b44" stroke-width="4"/></g>
-<g transform="translate(162 50) rotate(0)"><circle r="15" fill="#333b44"/><rect x="8" y="-4" width="22" height="8" rx="3" fill="#333b44"/><circle r="6" fill="#d9a441"/></g>
+<path d="M 33 17 L 160 17 L 194 50 L 160 83 L 33 83 Q 6 50 33 17 Z" fill="#3d2c1c" stroke="#120b05" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M 43 35 L 152 35 L 182 50 L 152 65 L 43 65 Q 16 50 43 35 Z" fill="#8a6b45" stroke="#2b1d0e" stroke-width="1.8"/>
+<g><circle cx="100" cy="50" r="13" fill="#20150a" stroke="#e8cf9a" stroke-width="2.4"/><rect x="107" y="47" width="26" height="6" rx="3" fill="#20150a"/></g>
 </svg>

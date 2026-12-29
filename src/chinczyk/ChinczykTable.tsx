@@ -42,7 +42,6 @@ import {
   CHINCZYK_START_INDEX,
   CHINCZYK_TRACK,
   CHINCZYK_TRACK_LAST,
-  CHINCZYK_TRACK_LENGTH,
   type ChinczykAction,
   type ChinczykColor,
   type ChinczykGameState,
@@ -101,22 +100,24 @@ const DICE_PIPS: Record<number, Array<[number, number]>> = {
 const ALL_COLORS: ChinczykColor[] = ["red", "blue", "yellow", "green"];
 
 /**
- * Mały rożek (trójkąt) w rogu pola startowego/bramki, w kolorze
- * właściciela — dekoracyjny znak kierunku ruchu (≤22% pola, bez
- * gwiazdek bezpieczeństwa wg SPEC 32). Zwraca punkty trójkąta
- * w lokalnym układzie pola 96×96 albo null dla zwykłych pól toru.
+ * Gwiazda 6-ramienna (pole startowe, styl 2D). Zwraca punkty wielokąta
+ * w jednostkach viewBox planszy wokół środka (cx, cy).
  */
-function startCornerMark(index: number): string | null {
-  const cur = CHINCZYK_TRACK[index];
-  const next = CHINCZYK_TRACK[(index + 1) % CHINCZYK_TRACK_LENGTH];
-  const dx = Math.sign(next.col - cur.col);
-  const dy = Math.sign(next.row - cur.row);
-  const size = 20;
-  const cx = dx > 0 ? 96 : dx < 0 ? 0 : dy > 0 ? 0 : 96;
-  const cy = dy > 0 ? 96 : dy < 0 ? 0 : dx > 0 ? 0 : 96;
-  const sx = cx > 0 ? -1 : 1;
-  const sy = cy > 0 ? -1 : 1;
-  return `${cx},${cy} ${cx + sx * size},${cy} ${cx},${cy + sy * size}`;
+function starPoints(cx: number, cy: number, outer: number, inner: number): string {
+  const points: string[] = [];
+  for (let i = 0; i < 12; i += 1) {
+    const r = i % 2 === 0 ? outer : inner;
+    const angle = (Math.PI / 6) * i - Math.PI / 2;
+    points.push(
+      `${(cx + r * Math.cos(angle)).toFixed(1)},${(cy + r * Math.sin(angle)).toFixed(1)}`,
+    );
+  }
+  return points.join(" ");
+}
+
+/** Współrzędne środka pola (96×96) na siatce 15×15. */
+function cellCenter(col: number, row: number): [number, number] {
+  return [col * 100 + 50, row * 100 + 50];
 }
 
 export default function ChinczykTable({
@@ -566,10 +567,28 @@ export default function ChinczykTable({
               : undefined
           }
         >
-          {/* Pole dotyku większe niż dysk (SPEC 32 pkt 4). */}
+          {/* Pole dotyku większe niż pionek (SPEC 32 pkt 4). */}
           <circle className="chinczyk-pawn-hit" r={44} />
-          <circle className="chinczyk-pawn-disc" r={36} fill={`url(#chinczyk-grad-${entry.color})`} />
-          <circle className="chinczyk-pawn-ring" r={25} />
+          {/* Styl 2D: cień, złoty pierścień u podstawy, kolista podstawa,
+              dzwonowaty korpus, kołnierz, głowa i refleks. */}
+          <circle className="chinczyk-pawn-legal-ring" r={42} />
+          <ellipse className="chinczyk-pawn-shadow" cx={0} cy={29} rx={27} ry={10} />
+          <ellipse className="chinczyk-pawn-base-dark" cx={0} cy={24} rx={26} ry={11.5} />
+          <ellipse
+            className="chinczyk-pawn-base-gold"
+            cx={0}
+            cy={20.5}
+            rx={26}
+            ry={11.5}
+            fill="url(#chinczyk-gold)"
+          />
+          <path
+            className="chinczyk-pawn-body"
+            d="M -17.6 21.2 C -14.3 3.4 -9.5 -6.9 -7.4 -11.4 L 7.4 -11.4 C 9.5 -6.9 14.3 3.4 17.6 21.2 Z"
+          />
+          <ellipse className="chinczyk-pawn-collar" cx={0} cy={-12.4} rx={11.5} ry={7.8} />
+          <circle className="chinczyk-pawn-head" cx={0} cy={-26} r={14} />
+          <circle className="chinczyk-pawn-shine" cx={-4.8} cy={-30.8} r={4.2} />
         </g>,
       );
     }
@@ -651,94 +670,47 @@ export default function ChinczykTable({
                     viewBox="0 0 1500 1500"
                     focusable="false"
                   >
-                    {/* Gradienty dysków pionków (kolory z tokenów motywu) */}
+                    {/* Złoto 2D (bazy, pierścienie pionków, środek planszy). */}
                     <defs>
-                      {ALL_COLORS.map((color) => (
-                        <radialGradient
-                          key={color}
-                          id={`chinczyk-grad-${color}`}
-                          cx="35%"
-                          cy="30%"
-                          r="75%"
-                        >
-                          <stop
-                            offset="0%"
-                            style={{
-                              stopColor: `color-mix(in srgb, var(--on-green) 34%, var(--chinczyk-${color}))`,
-                            }}
-                          />
-                          <stop
-                            offset="52%"
-                            style={{ stopColor: `var(--chinczyk-${color})` }}
-                          />
-                          <stop
-                            offset="100%"
-                            style={{
-                              stopColor: `color-mix(in srgb, var(--chinczyk-${color}) 82%, var(--table-chip-bg))`,
-                            }}
-                          />
-                        </radialGradient>
-                      ))}
-                      {/* SPEC 33 pkt 2: patterny PNG kafelków toru (userSpace
-                          OnUse 96×96 = rect pola; tile PNG przycięte do bbox
-                          kamienia 376×376, full-bleed). is-dark = neutralny
-                          kafelek + czarny overlay opacity .22. */}
-                      {(["neutral", "red", "yellow", "green", "blue"] as const).map(
-                        (tone) => (
-                          <pattern
-                            key={`pat-${tone}`}
-                            id={`chinczyk-pat-${tone}`}
-                            patternUnits="userSpaceOnUse"
-                            width={96}
-                            height={96}
-                          >
-                            <image
-                              href={`${import.meta.env.BASE_URL}chinczyk/tile-${tone}.png`}
-                              x={0}
-                              y={0}
-                              width={96}
-                              height={96}
-                              preserveAspectRatio="none"
-                            />
-                          </pattern>
-                        ),
-                      )}
-                      <pattern
-                        id="chinczyk-pat-dark"
-                        patternUnits="userSpaceOnUse"
-                        width={96}
-                        height={96}
+                      <linearGradient
+                        id="chinczyk-gold"
+                        x1="0"
+                        y1="0"
+                        x2="1"
+                        y2="1"
                       >
-                        <image
-                          href={`${import.meta.env.BASE_URL}chinczyk/tile-neutral.png`}
-                          x={0}
-                          y={0}
-                          width={96}
-                          height={96}
-                          preserveAspectRatio="none"
-                        />
-                        <rect
-                          x={0}
-                          y={0}
-                          width={96}
-                          height={96}
-                          fill="#000000"
-                          opacity={0.22}
-                        />
-                      </pattern>
+                        <stop offset="0" stopColor="#f2dc9f" />
+                        <stop offset="0.5" stopColor="#c19a55" />
+                        <stop offset="1" stopColor="#e7cc8a" />
+                      </linearGradient>
                     </defs>
 
-                    {/* SPEC 33 pkt 1: środek planszy — ornament krzyża z
-                        rozetą (PNG 1500×1500, pod polami toru/baz/pionków). */}
-                    <image
-                      className="chinczyk-center-cross"
-                      href={`${import.meta.env.BASE_URL}chinczyk/center-cross.png`}
-                      x={0}
-                      y={0}
-                      width={1500}
-                      height={1500}
-                      preserveAspectRatio="none"
-                    />
+                    {/* Styl 2D: środek planszy — 4 trójkąty domów (zielony góra,
+                        żółty prawo, niebieski dół, czerwony lewo) ze złotym
+                        rombem i punktem zamiast ornamentu PNG. */}
+                    <g aria-hidden="true">
+                      <polygon
+                        className="chinczyk-mid-tri is-green"
+                        points="600,600 900,600 750,750"
+                      />
+                      <polygon
+                        className="chinczyk-mid-tri is-yellow"
+                        points="900,600 900,900 750,750"
+                      />
+                      <polygon
+                        className="chinczyk-mid-tri is-blue"
+                        points="900,900 600,900 750,750"
+                      />
+                      <polygon
+                        className="chinczyk-mid-tri is-red"
+                        points="600,900 600,600 750,750"
+                      />
+                      <polygon
+                        className="chinczyk-mid-diamond"
+                        points="750,668 832,750 750,832 668,750"
+                      />
+                      <circle className="chinczyk-mid-dot" cx={750} cy={750} r={16} />
+                    </g>
 
                     {/* Bazy narożne (SPEC 32:450×450 z marginesem24);
                         bazy nieobecnych kolorów przygaszone, bez gniazd */}
@@ -747,10 +719,16 @@ export default function ChinczykTable({
                       const present = presentColors.has(color);
                       const innerOffset =
                         (CHINCZYK_BASE_SIZE - CHINCZYK_BASE_INNER) / 2;
+                      const activeBase =
+                        state.phase === "playing" &&
+                        present &&
+                        moverColor === color;
                       return (
                         <g key={`base-${color}`}>
                           <rect
-                            className={`chinczyk-base is-${color}${present ? "" : " is-empty"}`}
+                            className={`chinczyk-base is-${color}${
+                              present ? "" : " is-empty"
+                            }${activeBase ? " is-active" : ""}`}
                             x={base.x}
                             y={base.y}
                             width={CHINCZYK_BASE_SIZE}
@@ -772,15 +750,16 @@ export default function ChinczykTable({
                                 className={`chinczyk-base-slot is-${color}`}
                                 cx={slot.x}
                                 cy={slot.y}
-                                r={26}
+                                r={40}
                               />
                             ))}
                         </g>
                       );
                     })}
 
-                    {/* Pola toru: płaska szachownica edge-to-edge; pola
-                        startowe i bramki w kolorze właściciela + rożek */}
+                    {/* Pola toru (styl 2D): kremowa szachownica na ciemnej
+                        zieleni; pole startowe = kolor gracza + gwiazda,
+                        bramka = kolor gracza + kremowa kropka. */}
                     {CHINCZYK_TRACK.map((cell, index) => {
                       const light = index % 2 === 0;
                       const startOwner = ALL_COLORS.find(
@@ -799,18 +778,20 @@ export default function ChinczykTable({
                               chinczykTrackIndex(moverColor, move.to) === index,
                           )
                         : undefined;
-                      const mark = owner ? startCornerMark(index) : null;
+                      const [cx, cy] = cellCenter(cell.col, cell.row);
                       return (
                         <g key={`track-${index}`}>
                           <rect
                             className={`chinczyk-cell ${light ? "is-light" : "is-dark"}${
-                              owner ? ` is-start is-${owner}` : ""
+                              owner
+                                ? ` is-start is-${owner}${startOwner ? "" : " is-gate"}`
+                                : ""
                             }${legalHere ? " is-playable" : ""}`}
                             x={cell.col * 100 + 2}
                             y={cell.row * 100 + 2}
                             width={96}
                             height={96}
-                            rx={3}
+                            rx={12}
                             onClick={
                               moveHere && interactive
                                 ? () =>
@@ -822,69 +803,44 @@ export default function ChinczykTable({
                                 : undefined
                             }
                           />
-                          {mark && (
+                          {startOwner && (
                             <polygon
-                              className={`chinczyk-corner-mark is-${owner}`}
-                              points={mark}
-                              transform={`translate(${cell.col * 100 + 2} ${
-                                cell.row * 100 + 2
-                              })`}
+                              className="chinczyk-start-star"
+                              points={starPoints(cx, cy, 27, 11.5)}
+                            />
+                          )}
+                          {!startOwner && gateOwner && (
+                            <circle
+                              className="chinczyk-home-dot"
+                              cx={cx}
+                              cy={cy}
+                              r={9}
                             />
                           )}
                         </g>
                       );
                     })}
 
-                    {/* Narożniki pętli (SPEC 32b A): 4 neutralne kamienie w
-                        komórkach (6,6),(8,6),(6,8),(8,8) + romb-echo środka;
-                        niegrywalne (pointer-events: none, aria-hidden). */}
-                    {(
-                      [
-                        [6, 6],
-                        [8, 6],
-                        [6, 8],
-                        [8, 8],
-                      ] as const
-                    ).map(([col, row]) => {
-                      const x = col * 100 + 2;
-                      const y = row * 100 + 2;
-                      const cx = x + 48;
-                      const cy = y + 48;
-                      return (
-                        <g key={`corner-${col}-${row}`} aria-hidden="true">
-                          <rect
-                            className="chinczyk-corner-tile"
-                            x={x}
-                            y={y}
-                            width={96}
-                            height={96}
-                            rx={3}
-                          />
-                          <rect
-                            className="chinczyk-corner-gem"
-                            x={cx - 16}
-                            y={cy - 16}
-                            width={32}
-                            height={32}
-                            rx={4}
-                            transform={`rotate(45 ${cx} ${cy})`}
-                          />
-                        </g>
-                      );
-                    })}
-
-                    {/* 4 osobne miejsca domu na kolor (bez wspólnej mety) */}
+                    {/* 4 osobne miejsca domu na kolor (bez wspólnej mety):
+                        kolorowe pola przy środku z kremową kropką. */}
                     {ALL_COLORS.map((color) =>
                       CHINCZYK_HOME_POINTS[color].map((point, slot) => (
-                        <rect
-                          key={`home-${color}-${slot}`}
-                          className={`chinczyk-home-slot is-${color}`}
-                          x={point.x - 48}
-                          y={point.y - 48}
-                          width={96}
-                          height={96}
-                          rx={3}
-                        />
+                        <g key={`home-${color}-${slot}`}>
+                          <rect
+                            className={`chinczyk-home-slot is-${color}`}
+                            x={point.x - 48}
+                            y={point.y - 48}
+                            width={96}
+                            height={96}
+                            rx={12}
+                          />
+                          <circle
+                            className="chinczyk-home-dot"
+                            cx={point.x}
+                            cy={point.y}
+                            r={10}
+                          />
+                        </g>
                       )),
                     )}
 

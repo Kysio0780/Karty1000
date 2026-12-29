@@ -916,6 +916,76 @@ export default function ChinczykTable({
 
                     {pawnNodes}
                   </svg>
+
+                  <button
+                    type="button"
+                    className={`chinczyk-dice${canRoll ? " is-ready" : ""}${
+                      state.awaitingExtraRoll ? " is-bonus" : ""
+                    }${moverColor ? ` is-thrower-${moverColor}` : ""}`}
+                    onClick={handleRoll}
+                    disabled={!canRoll}
+                    aria-label={
+                      canRoll
+                        ? "Rzuć kostką"
+                        : `Kostka${
+                            state.dice !== null
+                              ? ` — wyrzucono ${state.dice}`
+                              : ""
+                          }`
+                    }
+                    title={canRoll ? "Rzuć kostką" : undefined}
+                  >
+                    <svg
+                      className="chinczyk-dice-svg"
+                      viewBox="0 0 100 100"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      {/* SPEC 32b C: remont grupy przy każdym rzucie (klucz z
+                          licznika `roll`) uruchamia animację kostki. */}
+                      <g
+                        key={`${rollSeq}-${diceValue ?? "idle"}`}
+                        className={`chinczyk-dice-plate${
+                          dicePips.length > 0 ? " is-rolled" : ""
+                        }`}
+                      >
+                        <rect
+                          className="chinczyk-dice-face"
+                          x={4}
+                          y={4}
+                          width={92}
+                          height={92}
+                          rx={20}
+                        />
+                        {dicePips.map(([cx, cy], index) => (
+                          <circle
+                            key={index}
+                            className={`chinczyk-dice-pip${diceDim ? " is-dim" : ""}`}
+                            cx={cx}
+                            cy={cy}
+                            r={9}
+                          />
+                        ))}
+                        {dicePips.length === 0 && (
+                          <text
+                            className="chinczyk-dice-idle"
+                            x={50}
+                            y={66}
+                            textAnchor="middle"
+                          >
+                            ?
+                          </text>
+                        )}
+                      </g>
+                    </svg>
+                    <span className="chinczyk-dice-hint">
+                      {state.dice === null
+                        ? canRoll
+                          ? "Rzuć kostką"
+                          : "Czekaj na rzut"
+                        : `Wyrzucono ${state.dice}`}
+                    </span>
+                  </button>
                 </div>
               </div>
 
@@ -924,76 +994,6 @@ export default function ChinczykTable({
                   nudge ? " is-nudge" : ""
                 }`}
               >
-                <button
-                  type="button"
-                  className={`chinczyk-dice${canRoll ? " is-ready" : ""}${
-                    state.awaitingExtraRoll ? " is-bonus" : ""
-                  }${moverColor ? ` is-thrower-${moverColor}` : ""}`}
-                  onClick={handleRoll}
-                  disabled={!canRoll}
-                  aria-label={
-                    canRoll
-                      ? "Rzuć kostką"
-                      : `Kostka${
-                          state.dice !== null
-                            ? ` — wyrzucono ${state.dice}`
-                            : ""
-                        }`
-                  }
-                  title={canRoll ? "Rzuć kostką" : undefined}
-                >
-                  <svg
-                    className="chinczyk-dice-svg"
-                    viewBox="0 0 100 100"
-                    aria-hidden="true"
-                    focusable="false"
-                  >
-                    {/* SPEC 32b C: remont grupy przy każdym rzucie (klucz z
-                        licznika `roll`) uruchamia animację kostki. */}
-                    <g
-                      key={`${rollSeq}-${diceValue ?? "idle"}`}
-                      className={`chinczyk-dice-plate${
-                        dicePips.length > 0 ? " is-rolled" : ""
-                      }`}
-                    >
-                      <rect
-                        className="chinczyk-dice-face"
-                        x={4}
-                        y={4}
-                        width={92}
-                        height={92}
-                        rx={20}
-                      />
-                      {dicePips.map(([cx, cy], index) => (
-                        <circle
-                          key={index}
-                          className={`chinczyk-dice-pip${diceDim ? " is-dim" : ""}`}
-                          cx={cx}
-                          cy={cy}
-                          r={9}
-                        />
-                      ))}
-                      {dicePips.length === 0 && (
-                        <text
-                          className="chinczyk-dice-idle"
-                          x={50}
-                          y={66}
-                          textAnchor="middle"
-                        >
-                          ?
-                        </text>
-                      )}
-                    </g>
-                  </svg>
-                  <span className="chinczyk-dice-hint">
-                    {state.dice === null
-                      ? canRoll
-                        ? "Rzuć kostką"
-                        : "Czekaj na rzut"
-                      : `Wyrzucono ${state.dice}`}
-                  </span>
-                </button>
-
                 <div
                   className="warcaby-status"
                   role="status"

@@ -10626,6 +10626,14 @@ button.ttt-cell:focus-visible {
 }
 
 /* ── Kostka (SPEC 32a pkt 19–20) ─────────────────────────────────────── */
+/* Pole rzutu na środku planszy (środkowe 3×3 pól 600..900 jest wolne). */
+.chinczyk-board > .chinczyk-dice {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+}
 .chinczyk-dice {
   display: flex;
   flex-direction: column;
@@ -11034,6 +11042,16 @@ button.ttt-cell:focus-visible {
   .game-table.chinczyk-table .chinczyk-dice-svg {
     width: 32px;
     height: 32px;
+  }
+  /* Kostka w środku planszy przy 320 px: pionowo, bez podpisu, by nie
+     musnąć pól domu (środkowe 3×3 pól to ok. 64 px). */
+  .game-table.chinczyk-table .chinczyk-board > .chinczyk-dice {
+    flex-direction: column;
+    gap: 0;
+    padding: 3px;
+  }
+  .game-table.chinczyk-table .chinczyk-board > .chinczyk-dice .chinczyk-dice-hint {
+    display: none;
   }
   .game-table.chinczyk-table .warcaby-resign-button {
     align-self: center;

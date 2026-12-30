@@ -38,25 +38,23 @@ import {
   KAPITAN_MODAL_DELAY_MS,
   KAPITAN_QUALIFY_ORDER,
   KAPITAN_REDUCED_MODAL_DELAY_MS,
-  KAPITAN_ROLL_ANIM_MS,
   type KapitanAction,
+  type KapitanEvent,
   type KapitanGameState,
   type KapitanWinReason,
 } from "./kapitan";
 import { loadKapitanGame, saveKapitanGame } from "./storage";
+import {
+  diceFinalSrc,
+  diceLoopSrc,
+  dicePauseRemaining,
+  diceRollSrc,
+  prefersReducedMotion,
+  useDicePreload,
+  useDiceRollAnimation,
+  type DiceStage,
+} from "../components/DiceRoll";
 import { t, tr } from "../i18n";
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
-const DICE_BASE = `${import.meta.env.BASE_URL}kapitan-dice/`;
-const DICE_ROLL_LOOP = `${DICE_BASE}dice_roll_loop.webp`;
-const diceFinalSrc = (value: number) => `${DICE_BASE}dice_final_${value}.png`;
-const diceRollSrc = (value: number) => `${DICE_BASE}dice_roll_${value}.webp`;
 
 export interface KapitanSnapshotPlayer {
   name: string;
@@ -75,26 +73,43 @@ export interface KapitanSnapshot {
   events: KapitanSnapshotEvent[];
 }
 
-type DieStage = "final" | "loop" | "roll";
-
 const KEPT_META = [
   { label: "Kapitan", value: 6, Icon: Crown },
   { label: "Statek", value: 5, Icon: Anchor },
   { label: "Załoga", value: 4, Icon: User },
 ] as const;
 
-function useDicePreload() {
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const urls: string[] = [DICE_ROLL_LOOP];
-    for (let value = 1; value <= 6; value += 1) {
-      urls.push(diceFinalSrc(value), diceRollSrc(value));
+/**
+ * Ostatni rzut z dziennika silnika („… rzut N/3 — 1, 2, 3."). Potrzebny,
+ * gdy silnik od razu zamknął turę (3. rzut) i wyzerował `dice`/`kept` —
+ * wtedy stan nie niesie już ścianek, a klatka końcowa animacji ma pokazać
+ * prawdziwy wynik rzutu. Wartości w zdarzeniu to kości niezakwalifikowane;
+ * odłożone to prefiks [6] / [6,5] / [6,5,4].
+ */
+function parseKapitanRollEvent(
+  events: KapitanEvent[],
+): { dice: number[]; kept: number[] } | null {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event.kind !== "roll") continue;
+    const match = event.text.match(/ — (\d+(?:, \d+)*)\.$/);
+    if (!match) return null;
+    const dice = match[1].split(", ").map(Number);
+    if (
+      dice.length === 0 ||
+      dice.length > KAPITAN_DICE ||
+      dice.some((value) => !Number.isInteger(value) || value < 1 || value > 6)
+    ) {
+      return null;
     }
-    for (const url of urls) {
-      const image = new window.Image();
-      image.src = url;
-    }
-  }, []);
+    const keptCount = KAPITAN_DICE - dice.length;
+    if (keptCount > KAPITAN_QUALIFY_ORDER.length) return null;
+    return {
+      dice,
+      kept: KAPITAN_QUALIFY_ORDER.slice(0, keptCount) as number[],
+    };
+  }
+  return null;
 }
 
 function Scoreboard({
@@ -231,6 +246,8 @@ export default function KapitanTable({
     () => initialState ?? loadKapitanGame(playerName, difficulty),
   );
   const state = link ? link.state : localState;
+  // Wspólna animacja kości (DiceRoll): pętla → roll_N → final_N.
+  const diceAnim = useDiceRollAnimation(state.rollSeq);
   const humanSeats = link
     ? link.humanSeats
     : (initialHumanSeats ?? localState.humanSeats ?? [0]);
@@ -252,20 +269,21 @@ export default function KapitanTable({
   const [resignArmed, setResignArmed] = useState(false);
   const noticeTimerRef = useRef<number | undefined>(undefined);
   const prevPhaseRef = useRef(state.phase);
-  const keptRef = useRef(state.kept.length);
-  const animSeqRef = useRef(state.rollSeq);
-  // Ostatni rzut z niepustymi kośćmi — pokazywany w animacji, gdy silnik
-  // od razu zakończył turę (3. rzut) i wyzerował `dice`/`kept`.
+  const prevRollSeqRef = useRef(state.rollSeq);
+  // Liczba odłożonych kości po poprzednim stanie (do animacji nowych kości).
+  const keptCountRef = useRef(state.kept.length);
+  const fromKeptRef = useRef(0);
+  // Ostatni rzut (ścianki wyniku): pokazywany także po zakończeniu animacji,
+  // gdy silnik od razu zamknął turę (3. rzut) i wyzerował `dice`/`kept`.
   const lastRollRef = useRef<{ dice: number[]; kept: number[] }>({
     dice: [],
     kept: [],
   });
+  // AI: znacznik klatki końcowej animacji ostatniego rzutu AI oraz numer
+  // rollSeq, którego dotyczy w drodze akcja AI będąca rzutem (0 = brak).
+  const lastAiRollEndRef = useRef(0);
+  const aiRollPendingRef = useRef(0);
   const replayRef = useRef<HTMLButtonElement>(null);
-  const [anim, setAnim] = useState<{
-    seq: number;
-    stage: DieStage;
-    fromKept: number;
-  }>({ seq: state.rollSeq, stage: "final", fromKept: 0 });
 
   const online = !link || link.connected;
   const gameOver = state.phase === "gameOver";
@@ -314,42 +332,51 @@ export default function KapitanTable({
     setResignArmed(false);
   }, [state.eventId, state.turn, state.phase, state.gameNumber]);
 
-  // Animacja kości (kosmetyczna): pętla „w locie" → roll_N → final_N.
+  // Nowa partia oraz wyjście z ekranu: zerują pauzę AI.
   useEffect(() => {
-    const fromKept = keptRef.current;
-    keptRef.current = state.kept.length;
-    if (state.rollSeq === 0) {
+    lastAiRollEndRef.current = 0;
+    aiRollPendingRef.current = 0;
+  }, [state.gameNumber]);
+
+  useEffect(
+    () => () => {
+      lastAiRollEndRef.current = 0;
+      aiRollPendingRef.current = 0;
+    },
+    [],
+  );
+
+  // Nowy rzut (rollSeq wzrósł): zapamiętuje liczbę kości sprzed rzutu (dla
+  // animacji nowo odłożonych), ścianki wyniku i — gdy rzucało AI — moment
+  // klatki końcowej animacji. Efekt jest zadeklarowany po hooku animacji,
+  // więc `endsAtRef` zdążył już ustawić się dla nowego rollSeq.
+  useEffect(() => {
+    if (prevRollSeqRef.current === state.rollSeq) return;
+    prevRollSeqRef.current = state.rollSeq;
+    if (state.rollSeq <= 0) {
+      fromKeptRef.current = 0;
       lastRollRef.current = { dice: [], kept: [] };
-      setAnim({ seq: 0, stage: "final", fromKept: 0 });
       return;
     }
+    fromKeptRef.current = keptCountRef.current;
     if (state.dice.length > 0) {
       lastRollRef.current = { dice: [...state.dice], kept: [...state.kept] };
+    } else {
+      // Silnik od razu zamknął turę (3. rzut) — wynik czytamy z dziennika.
+      const parsed = parseKapitanRollEvent(state.events);
+      if (parsed) lastRollRef.current = parsed;
     }
-    // Pierwsze renderowanie (także powrót z zapisu) nie odtwarza animacji.
-    if (animSeqRef.current === state.rollSeq) {
-      setAnim({ seq: state.rollSeq, stage: "final", fromKept });
-      return;
+    if (aiRollPendingRef.current === state.rollSeq) {
+      aiRollPendingRef.current = 0;
+      lastAiRollEndRef.current = diceAnim.endsAtRef.current;
     }
-    animSeqRef.current = state.rollSeq;
-    if (prefersReducedMotion()) {
-      setAnim({ seq: state.rollSeq, stage: "final", fromKept });
-      return;
-    }
-    setAnim({ seq: state.rollSeq, stage: "loop", fromKept });
-    const toRoll = window.setTimeout(
-      () => setAnim({ seq: state.rollSeq, stage: "roll", fromKept }),
-      KAPITAN_ROLL_ANIM_MS,
-    );
-    const toFinal = window.setTimeout(
-      () => setAnim({ seq: state.rollSeq, stage: "final", fromKept }),
-      KAPITAN_ROLL_ANIM_MS * 2,
-    );
-    return () => {
-      window.clearTimeout(toRoll);
-      window.clearTimeout(toFinal);
-    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.rollSeq]);
+
+  // Liczba odłożonych kości po bieżącym stanie (wartość sprzed następnego rzutu).
+  useEffect(() => {
+    keptCountRef.current = state.kept.length;
+  });
 
   // Modal wyniku po zakończeniu partii.
   useEffect(() => {
@@ -361,9 +388,15 @@ export default function KapitanTable({
     if (prevPhaseRef.current === "gameOver") return;
     prevPhaseRef.current = "gameOver";
     setModalShown(false);
-    const delay = prefersReducedMotion()
+    const base = prefersReducedMotion()
       ? KAPITAN_REDUCED_MODAL_DELAY_MS
       : KAPITAN_MODAL_DELAY_MS;
+    // Jeśli partia skończyła się rzutem AI (np. jego 3. rzut w ostatniej
+    // rundzie), modal nie zasłania wyniku: czeka do klatki końcowej + 2 s
+    // jej widoczności. Gdy ostatnia akcja AI to CONFIRM (po pauzie) albo
+    // partię kończy człowiek, znacznik jest już przeszły/zerowy — zostaje
+    // dotychczasowe `base`.
+    const delay = Math.max(base, dicePauseRemaining(lastAiRollEndRef.current));
     const timer = window.setTimeout(() => setModalShown(true), delay);
     return () => window.clearTimeout(timer);
   }, [state.phase]);
@@ -374,21 +407,33 @@ export default function KapitanTable({
     return () => window.cancelAnimationFrame(raf);
   }, [modalShown, state.phase, state.gameNumber]);
 
-  // Offline: AI wykonuje swoje akcje po chwili (RNG w silniku).
+  // Offline: AI wykonuje swoje akcje po chwili (RNG w silniku). Po rzucie AI
+  // następna akcja AI (kolejny rzut, REROLL_CARGO, CONFIRM, przejście na
+  // następne AI) czeka co najmniej 2 s od klatki końcowej animacji rzutu.
+  // Człowiek (także hotseat) nie dostaje tej pauzy.
   useEffect(() => {
     if (link) return;
     if (state.phase !== "playing") return;
     const seat = state.turn;
     if (humanSeats.includes(seat)) return;
     if (!kapitanCanRoll(state) && !kapitanCanConfirm(state)) return;
-    const delay = KAPITAN_AI_DELAY[speed] ?? KAPITAN_AI_DELAY.normal;
+    const base = KAPITAN_AI_DELAY[speed] ?? KAPITAN_AI_DELAY.normal;
+    const delay = Math.max(
+      base,
+      dicePauseRemaining(lastAiRollEndRef.current),
+    );
     const timer = window.setTimeout(() => {
       const action = chooseKapitanAIAction(
         state,
         kapitanAILevel(state, seat),
         Math.random,
       );
-      if (action) localDispatch(action);
+      if (!action) return;
+      if (action.type === "ROLL" || action.type === "REROLL_CARGO") {
+        // Każdy rzut (ROLL i REROLL_CARGO) zwiększa rollSeq o 1.
+        aiRollPendingRef.current = state.rollSeq + 1;
+      }
+      localDispatch(action);
     }, delay);
     return () => window.clearTimeout(timer);
   }, [state, speed, link, humanSeats]);
@@ -527,10 +572,15 @@ export default function KapitanTable({
   }
 
   // ── Kości ─────────────────────────────────────────────────────────────
-  const animating = anim.seq === state.rollSeq && anim.stage !== "final";
+  const animating = diceAnim.animating;
+  const stage: DiceStage = animating ? diceAnim.stage : "final";
   const hasLiveDice = state.dice.length > 0;
+  // Gdy silnik od razu zamknął turę i wyzerował kości, na stole zostaje
+  // ostatni rzut (prawdziwe ścianki z dziennika) — także po zakończeniu
+  // animacji, aż ktoś rzuci ponownie. Dzięki temu klatka końcowa rzutu AI
+  // jest widoczna przez całą pauzę AI.
   const showLastRoll =
-    animating && !hasLiveDice && anim.seq > 0 && lastRollRef.current.dice.length > 0;
+    !hasLiveDice && state.rollSeq > 0 && lastRollRef.current.dice.length > 0;
   const kept = showLastRoll ? lastRollRef.current.kept : state.kept;
   const shownDice = hasLiveDice
     ? state.dice
@@ -541,7 +591,6 @@ export default function KapitanTable({
     shownDice.length > 0
       ? shownDice
       : Array.from({ length: KAPITAN_DICE - kept.length }, () => null);
-  const stage: DieStage = animating ? anim.stage : "final";
 
   // ── Przeciwnicy wg kolejności stołu (decyzja Lead) ────────────────────
   const opponentOrder = useMemo(() => {
@@ -649,8 +698,8 @@ export default function KapitanTable({
                   {kept.map((value, index) => {
                     const meta = KEPT_META[index];
                     const Icon = meta.Icon;
-                    const isNew = animating && index >= anim.fromKept;
-                    const dieStage: DieStage = isNew ? stage : "final";
+                    const isNew = animating && index >= fromKeptRef.current;
+                    const dieStage: DiceStage = isNew ? stage : "final";
                     return (
                       <div
                         key={`kept-${index}`}
@@ -664,7 +713,7 @@ export default function KapitanTable({
                           {dieStage === "loop" ? (
                             <img
                               className="kapitan-die-img is-loop"
-                              src={DICE_ROLL_LOOP}
+                              src={diceLoopSrc()}
                               alt=""
                               draggable={false}
                               style={{
@@ -695,7 +744,7 @@ export default function KapitanTable({
                   })}
                   {activeDice.map((value, index) => {
                     const slotIndex = kept.length + index;
-                    const dieStage: DieStage =
+                    const dieStage: DiceStage =
                       value === null ? "final" : animating ? stage : "final";
                     const stagger = Math.min(332, index * 83);
                     return (
@@ -720,7 +769,7 @@ export default function KapitanTable({
                             <img
                               key={`loop-${state.rollSeq}-${index}`}
                               className="kapitan-die-img is-loop"
-                              src={DICE_ROLL_LOOP}
+                              src={diceLoopSrc()}
                               alt=""
                               draggable={false}
                               style={{ animationDelay: `${stagger}ms` }}

@@ -122,6 +122,11 @@ import {
 } from "../kapitan/kapitan";
 import { isKapitanGameState } from "../kapitan/storage";
 import {
+  AI_ROLL_HOST_MARGIN_MS,
+  diceAnimationEndsAt,
+  dicePauseRemaining,
+} from "../components/DiceRoll";
+import {
   createStatkiGame,
   statkiReducer,
   type StatkiAction,
@@ -436,6 +441,12 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   let chinczyk: ChinczykGameState | null = null;
   let kapitan: KapitanGameState | null = null;
   let timer: number | null = null;
+  // Host: znacznik performance.now() klatki końcowej animacji ostatniego
+  // rzutu AI (Kapitan / Chińczyk). Następna akcja AI czeka 2 s od tego
+  // momentu; 0 = brak aktywnej pauzy. Reset przy nowej partii, powrocie do
+  // saloniku i zniszczeniu sesji.
+  let kapitanAiRollEndAt = 0;
+  let chinczykAiRollEndAt = 0;
 
   interface HostMatchSeat {
     seat: number;
@@ -806,6 +817,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     kropki = null;
     chinczyk = null;
     kapitan = null;
+    kapitanAiRollEndAt = 0;
+    chinczykAiRollEndAt = 0;
     started = false;
     status = "connected";
     error = "";
@@ -832,6 +845,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   /** Tworzy partię i wysyła game-start przypisanym; obserwatorzy zostają w saloniku. */
   function beginMatch() {
     if (!isHost || destroyed || started || !pendingGame) return;
+    // Nowa partia startuje bez pauzy AI po starym rzucie.
+    kapitanAiRollEndAt = 0;
+    chinczykAiRollEndAt = 0;
     const gameConfig = { ...pendingGame };
     const slots = lobbyPlayerCountFor(gameConfig.gameId, gameConfig.playerCount);
     pendingGame = { ...gameConfig, playerCount: slots };
@@ -1709,6 +1725,10 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
    * Host Chińczyka jest autorytetem stanu (SPEC 31): losuje kość za gościa
    * i AI, pasuje przy braku ruchów, wykonuje ruch przy jedynym wyborze, a
    * przy wielu wyborach czeka na kliknięcie człowieka (gospodarz albo gość).
+   * Po rzucie AI (miejsce bez człowieka) kolejna akcja AI — ruch, pas,
+   * dodatkowy rzut za 6 czy przejście na następne AI — czeka co najmniej
+   * 2 s od klatki końcowej animacji. Rzut gościa (host losuje za niego kość)
+   * i ruch gospodarza nie dostają tej pauzy.
    */
   function scheduleChinczyk() {
     clearTimer();
@@ -1716,6 +1736,12 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     if (chinczyk.phase !== "playing") return;
     const seat = chinczykSeatToMove(chinczyk);
     const snapshot = chinczyk;
+    const aiSeat = !humanSeats().has(seat);
+    // Pauza AI liczona od klatki końcowej animacji ostatniego rzutu AI.
+    const withAiPause = (base: number) =>
+      aiSeat
+        ? Math.max(base, dicePauseRemaining(chinczykAiRollEndAt))
+        : base;
 
     if (chinczyk.dice === null) {
       // Gospodarz (miejsce 0) rzuca sam; gości i AI losuje host.
@@ -1736,8 +1762,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           config.random,
         );
         if (!action || action.type !== "ROLL") return;
+        if (aiSeat) {
+          // Host UI odtworzy animację od chwili wysłania stanu.
+          chinczykAiRollEndAt =
+            diceAnimationEndsAt(performance.now()) + AI_ROLL_HOST_MARGIN_MS;
+        }
         applyChinczyk(action);
-      }, Math.max(650, delayFor("normal")));
+      }, withAiPause(Math.max(650, delayFor("normal"))));
       return;
     }
 
@@ -1751,7 +1782,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           return;
         }
         applyChinczyk({ type: "PASS", seat });
-      }, CHINCZYK_AUTO_PASS_MS);
+      }, withAiPause(CHINCZYK_AUTO_PASS_MS));
       return;
     }
     if (legal.length === 1) {
@@ -1763,11 +1794,11 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           return;
         }
         applyChinczyk({ type: "MOVE", seat, pawnId: legal[0].pawnId });
-      }, CHINCZYK_AUTO_MOVE_MS);
+      }, withAiPause(CHINCZYK_AUTO_MOVE_MS));
       return;
     }
     // Wiele wyborów: człowiek (gospodarz albo połączony gość) klika sam.
-    if (humanSeats().has(seat)) return;
+    if (!aiSeat) return;
     const level = aiLevelForSeat(seat);
     timer = window.setTimeout(() => {
       timer = null;
@@ -1778,7 +1809,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       const action = chooseChinczykAIAction(chinczyk, level, config.random);
       if (!action) return;
       applyChinczyk(action);
-    }, Math.max(650, delayFor("normal")));
+    }, withAiPause(Math.max(650, delayFor("normal"))));
   }
 
   /**
@@ -1832,6 +1863,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
    * Host Kapitana: RNG (rzuty kośćmi) należy wyłącznie do gospodarza —
    * `kapitanReducer` z `config.random`. Goście przysyłają tylko akcje.
    * Miejsca bez człowieka (brak gościa / rozłączenie) gra AI.
+   * Po rzucie AI (ROLL / REROLL_CARGO) kolejna akcja AI — kolejny rzut,
+   * REROLL_CARGO, CONFIRM, przejście na następne AI — czeka co najmniej
+   * 2 s od klatki końcowej animacji (2 × KAPITAN_ROLL_ANIM_MS).
    */
   function scheduleKapitan() {
     clearTimer();
@@ -1842,6 +1876,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     const level = aiLevelForSeat(seat);
     const snapshot = kapitan;
     const base = KAPITAN_AI_DELAY[config.speed()] ?? KAPITAN_AI_DELAY.normal;
+    // Pauza AI liczona od klatki końcowej animacji ostatniego rzutu AI.
+    const delay = Math.max(base, dicePauseRemaining(kapitanAiRollEndAt));
     timer = window.setTimeout(() => {
       timer = null;
       if (!kapitan || destroyed || kapitan !== snapshot) return;
@@ -1852,10 +1888,15 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       if (!action) return;
       const next = kapitanReducer(kapitan, action, config.random);
       if (next === kapitan) return;
+      if (action.type === "ROLL" || action.type === "REROLL_CARGO") {
+        // Host UI odtworzy animację od chwili wysłania stanu.
+        kapitanAiRollEndAt =
+          diceAnimationEndsAt(performance.now()) + AI_ROLL_HOST_MARGIN_MS;
+      }
       kapitan = next;
       broadcastKapitan();
       scheduleKapitan();
-    }, Math.max(450, base));
+    }, delay);
   }
 
   /**
@@ -3069,6 +3110,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       clearCountdownTimer();
       hostMatch = null;
       guestMatch = null;
+      kapitanAiRollEndAt = 0;
+      chinczykAiRollEndAt = 0;
       hub?.destroy();
       hub = null;
     },

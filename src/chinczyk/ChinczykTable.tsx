@@ -47,15 +47,17 @@ import {
   type ChinczykGameState,
 } from "./chinczyk";
 import { loadChinczykGame, saveChinczykGame } from "./storage";
+import {
+  diceFinalSrc,
+  dicePauseRemaining,
+  diceRollSrc,
+  diceLoopSrc,
+  prefersReducedMotion,
+  useDicePreload,
+  useDiceRollAnimation,
+  type DiceStage,
+} from "../components/DiceRoll";
 import { t, tr } from "../i18n";
-
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
 
 export interface ChinczykSnapshotPlayer {
   name: string;
@@ -88,15 +90,6 @@ function ColorChip({ color }: { color: ChinczykColor }) {
     </span>
   );
 }
-
-const DICE_PIPS: Record<number, Array<[number, number]>> = {
-  1: [[50, 50]],
-  2: [[30, 30], [70, 70]],
-  3: [[30, 30], [50, 50], [70, 70]],
-  4: [[30, 30], [70, 30], [30, 70], [70, 70]],
-  5: [[30, 30], [70, 30], [50, 50], [30, 70], [70, 70]],
-  6: [[30, 27], [70, 27], [30, 50], [70, 50], [30, 73], [70, 73]],
-};
 
 /** Kolory graczy w stałej kolejności renderowania (bazy, dom, defs). */
 const ALL_COLORS: ChinczykColor[] = ["red", "blue", "yellow", "green"];
@@ -222,12 +215,22 @@ export default function ChinczykTable({
     return null;
   }, [state.log]);
 
-  // Licznik rzutów (SPEC 32b C): rośnie przy każdym zdarzeniu `roll`, więc
-  // animacja kostki odpala się także przy6→6 i nie odpala po ruchu pionka.
-  const rollSeq = useMemo(
-    () => state.log.filter((event) => event.kind === "roll").length,
-    [state.log],
-  );
+  // Licznik rzutów (SPEC 32b C): identyfikator ostatniego zdarzenia `roll`
+  // rośnie przy każdym rzucie (także 6→6) i nie zmienia się po ruchu pionka.
+  // Wcześniej liczono zdarzenia w oknie logu (80), które po dłuższej partii
+  // przestaje rosnąć, gdy stare wpisy wypadają — nowe rzuty nie animowały się.
+  const rollSeq = useMemo(() => {
+    for (let index = state.log.length - 1; index >= 0; index -= 1) {
+      if (state.log[index].kind === "roll") return state.log[index].id;
+    }
+    return 0;
+  }, [state.log]);
+  // Wspólna animacja kości (DiceRoll): pętla → roll_N → final_N.
+  useDicePreload();
+  const diceAnim = useDiceRollAnimation(rollSeq);
+  // AI: znacznik klatki końcowej animacji ostatniego rzutu AI (pauza 2 s).
+  const prevRollSeqRef = useRef(rollSeq);
+  const lastAiRollEndRef = useRef(0);
 
   useEffect(() => {
     if (link) return;
@@ -288,17 +291,52 @@ export default function ChinczykTable({
     return () => window.cancelAnimationFrame(raf);
   }, [modalShown, state.phase, state.gameNumber]);
 
+  // Nowa partia oraz wyjście z ekranu: zerują pauzę AI.
+  useEffect(() => {
+    lastAiRollEndRef.current = 0;
+  }, [state.gameNumber]);
+
+  useEffect(
+    () => () => {
+      lastAiRollEndRef.current = 0;
+    },
+    [],
+  );
+
+  // Nowy rzut (nowe zdarzenie `roll`): jeśli rzucało AI (miejsce bez
+  // człowieka), zapamiętuje moment klatki końcowej animacji. Od niego AI
+  // czeka 2 s, zanim wykona kolejną akcję (ruch, pas, dodatkowy rzut za 6,
+  // przejście na następne AI). Rzut człowieka — także gościa, za którego
+  // host losuje kość — nie ustawia tej pauzy. Efekt jest po hooku animacji,
+  // więc `endsAtRef` jest już ustawione dla nowego rollSeq.
+  useEffect(() => {
+    if (prevRollSeqRef.current === rollSeq) return;
+    prevRollSeqRef.current = rollSeq;
+    if (!humanSeats.includes(state.turn)) {
+      lastAiRollEndRef.current = diceAnim.endsAtRef.current;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rollSeq]);
+
   // Offline: ruchy automatyczne — AI, auto-ruch przy jednym wyborze i pas
   // przy braku ruchów (SPEC:900/450 ms, reduced-motion szybciej).
+  // Po rzucie AI każda kolejna akcja AI czeka co najmniej 2 s od klatki
+  // końcowej animacji (człowiek i hotseat bez tej pauzy).
   useEffect(() => {
     if (link) return;
     if (state.phase !== "playing") return;
     const seat = state.turn;
     const localHuman = humanSeats.includes(seat);
     const reduced = prefersReducedMotion();
+    const withAiPause = (base: number) =>
+      localHuman
+        ? base
+        : Math.max(base, dicePauseRemaining(lastAiRollEndRef.current));
     if (state.dice === null) {
       if (localHuman) return;
-      const delay = CHINCZYK_AI_DELAY[speed] ?? CHINCZYK_AI_DELAY.normal;
+      const delay = withAiPause(
+        CHINCZYK_AI_DELAY[speed] ?? CHINCZYK_AI_DELAY.normal,
+      );
       const timer = window.setTimeout(() => {
         localDispatch({
           type: "ROLL",
@@ -312,7 +350,9 @@ export default function ChinczykTable({
     if (legal.length === 0) {
       const timer = window.setTimeout(
         () => localDispatch({ type: "PASS", seat }),
-        reduced ? CHINCZYK_AUTO_PASS_REDUCED_MS : CHINCZYK_AUTO_PASS_MS,
+        withAiPause(
+          reduced ? CHINCZYK_AUTO_PASS_REDUCED_MS : CHINCZYK_AUTO_PASS_MS,
+        ),
       );
       return () => window.clearTimeout(timer);
     }
@@ -326,7 +366,9 @@ export default function ChinczykTable({
       }
       return;
     }
-    const delay = CHINCZYK_AI_DELAY[speed] ?? CHINCZYK_AI_DELAY.normal;
+    const delay = withAiPause(
+      CHINCZYK_AI_DELAY[speed] ?? CHINCZYK_AI_DELAY.normal,
+    );
     const timer = window.setTimeout(() => {
       const action = chooseChinczykAIAction(
         state,
@@ -632,7 +674,14 @@ export default function ChinczykTable({
   const diceValue =
     state.dice ?? (lastRollValue !== null && isLocalTurn ? lastRollValue : null);
   const diceDim = state.dice === null && lastRollValue !== null && !isLocalTurn;
-  const dicePips = diceValue !== null ? DICE_PIPS[diceValue] ?? [] : [];
+  // Animacja (DiceRoll): pętla → roll_N → final_N. W trakcie animacji
+  // kostka pokazuje wartość właśnie wyrzuconą (z dziennika), a po niej
+  // dotychczasową regułę `diceValue` (bieżąca kość albo ostatni rzut).
+  const diceAnimating = diceAnim.animating;
+  const dieStage: DiceStage = diceAnimating ? diceAnim.stage : "final";
+  const shownDiceValue = diceAnimating
+    ? (lastRollValue ?? diceValue)
+    : diceValue;
 
   const opponents = state.seats
     .filter((entry) => entry.seat !== humanSeat)
@@ -914,49 +963,33 @@ export default function ChinczykTable({
                     }
                     title={canRoll ? t("Rzuć kostką") : undefined}
                   >
-                    <svg
-                      className="chinczyk-dice-svg"
-                      viewBox="0 0 100 100"
-                      aria-hidden="true"
-                      focusable="false"
-                    >
-                      {/* SPEC 32b C: remont grupy przy każdym rzucie (klucz z
-                          licznika `roll`) uruchamia animację kostki. */}
-                      <g
-                        key={`${rollSeq}-${diceValue ?? "idle"}`}
-                        className={`chinczyk-dice-plate${
-                          dicePips.length > 0 ? " is-rolled" : ""
-                        }`}
-                      >
-                        <rect
-                          className="chinczyk-dice-face"
-                          x={4}
-                          y={4}
-                          width={92}
-                          height={92}
-                          rx={20}
+                    <span className="chinczyk-dice-view" aria-hidden="true">
+                      {dieStage === "loop" ? (
+                        <img
+                          key={`loop-${rollSeq}`}
+                          className="chinczyk-dice-img is-loop"
+                          src={diceLoopSrc()}
+                          alt=""
+                          draggable={false}
                         />
-                        {dicePips.map(([cx, cy], index) => (
-                          <circle
-                            key={index}
-                            className={`chinczyk-dice-pip${diceDim ? " is-dim" : ""}`}
-                            cx={cx}
-                            cy={cy}
-                            r={9}
-                          />
-                        ))}
-                        {dicePips.length === 0 && (
-                          <text
-                            className="chinczyk-dice-idle"
-                            x={50}
-                            y={66}
-                            textAnchor="middle"
-                          >
-                            ?
-                          </text>
-                        )}
-                      </g>
-                    </svg>
+                      ) : shownDiceValue !== null ? (
+                        <img
+                          key={`${dieStage}-${rollSeq}-${shownDiceValue}`}
+                          className={`chinczyk-dice-img${
+                            diceDim && !diceAnimating ? " is-dim" : ""
+                          }`}
+                          src={
+                            dieStage === "roll"
+                              ? diceRollSrc(shownDiceValue)
+                              : diceFinalSrc(shownDiceValue)
+                          }
+                          alt=""
+                          draggable={false}
+                        />
+                      ) : (
+                        <span className="chinczyk-dice-empty">?</span>
+                      )}
+                    </span>
                     <span className="chinczyk-dice-hint">
                       {state.dice === null
                         ? canRoll

@@ -10817,28 +10817,40 @@ button.ttt-cell:focus-visible {
 .chinczyk-dice.is-bonus {
   border-color: color-mix(in srgb, var(--chinczyk-green) 70%, transparent);
 }
-.chinczyk-dice-svg {
-  display: block;
+/* Kość z public/kapitan-dice/ (wspólna z Kapitanem, patrz DiceRoll.tsx):
+   przezroczysty png/webp na podkładce PNG gracza; rozmiar jak dawna twarz
+   SVG (42 px, 32 px w wąskim oknie). */
+.chinczyk-dice-view {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 42px;
   height: 42px;
+  pointer-events: none;
 }
-.chinczyk-dice-face {
-  fill: var(--on-green, #f6efdc);
-  stroke: color-mix(in srgb, var(--table-gold) 55%, transparent);
-  stroke-width: 4;
+.chinczyk-dice-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
 }
-.chinczyk-dice-pip {
-  fill: var(--table-chip-bg);
+.chinczyk-dice-img.is-loop {
+  animation: kapitan-die-tumble 420ms linear infinite;
 }
-/* Cudza tura: oczka ostatniej wartości przygaszone do55% krycia. */
-.chinczyk-dice-pip.is-dim {
+/* Cudza tura: ostatnia wartość przygaszona do 55% krycia. */
+.chinczyk-dice-img.is-dim {
   opacity: 0.55;
 }
 /* „?” tylko gdy kostka nigdy nie rzucała — mały, w --gold-text. */
-.chinczyk-dice-idle {
-  fill: var(--gold-text);
+.chinczyk-dice-empty {
+  color: var(--gold-text);
   font-size: 28px;
   font-weight: 700;
+  line-height: 1;
 }
 .chinczyk-dice-hint {
   color: var(--table-text-dim);
@@ -10875,76 +10887,6 @@ button.ttt-cell:focus-visible {
   .chinczyk-pawn.is-legal .chinczyk-pawn-legal-ring {
     animation: chinczyk-pawn-pulse 1.4s ease-in-out infinite;
   }
-  /* SPEC 32b C: jeden krótki gest rzutu — obrót z osadzeniem (tumble),
-     błysk obwódki twarzy (flash) i kaskada oczek (pip, tylko transform,
-     bez opacity — nie nadpisuje przygaszenia .is-dim). */
-  .chinczyk-dice-plate.is-rolled {
-    animation: chinczyk-dice-tumble 520ms cubic-bezier(0.34, 1.2, 0.64, 1) both;
-    transform-box: fill-box;
-    transform-origin: center;
-  }
-  .chinczyk-dice-plate .chinczyk-dice-face {
-    animation: chinczyk-dice-flash 520ms ease-out;
-  }
-  .chinczyk-dice-plate .chinczyk-dice-pip {
-    animation: chinczyk-dice-pip 240ms ease-out;
-    transform-box: fill-box;
-    transform-origin: center;
-  }
-  .chinczyk-dice-plate .chinczyk-dice-pip:nth-of-type(1) {
-    animation-delay: 60ms;
-  }
-  .chinczyk-dice-plate .chinczyk-dice-pip:nth-of-type(2) {
-    animation-delay: 105ms;
-  }
-  .chinczyk-dice-plate .chinczyk-dice-pip:nth-of-type(3) {
-    animation-delay: 150ms;
-  }
-  .chinczyk-dice-plate .chinczyk-dice-pip:nth-of-type(4) {
-    animation-delay: 195ms;
-  }
-  .chinczyk-dice-plate .chinczyk-dice-pip:nth-of-type(5) {
-    animation-delay: 240ms;
-  }
-  .chinczyk-dice-plate .chinczyk-dice-pip:nth-of-type(6) {
-    animation-delay: 285ms;
-  }
-}
-@keyframes chinczyk-dice-tumble {
-  0% {
-    transform: rotate(0deg) scale(1);
-  }
-  30% {
-    transform: rotate(140deg) scale(0.88);
-  }
-  65% {
-    transform: rotate(300deg) scale(1.06);
-  }
-  100% {
-    transform: rotate(360deg) scale(1);
-  }
-}
-@keyframes chinczyk-dice-flash {
-  0%,
-  100% {
-    stroke-width: 4;
-    stroke: color-mix(in srgb, var(--table-gold) 55%, transparent);
-  }
-  45% {
-    stroke-width: 7;
-    stroke: var(--focus);
-  }
-}
-@keyframes chinczyk-dice-pip {
-  0% {
-    transform: scale(0.2);
-  }
-  70% {
-    transform: scale(1.12);
-  }
-  100% {
-    transform: scale(1);
-  }
 }
 @keyframes chinczyk-pawn-pulse {
   0%,
@@ -10961,9 +10903,7 @@ button.ttt-cell:focus-visible {
   }
   .chinczyk-dice.is-ready .chinczyk-dice-hint,
   .chinczyk-pawn.is-legal .chinczyk-pawn-legal-ring,
-  .chinczyk-dice-plate.is-rolled,
-  .chinczyk-dice-plate .chinczyk-dice-face,
-  .chinczyk-dice-plate .chinczyk-dice-pip {
+  .chinczyk-dice-img.is-loop {
     animation: none;
   }
   .chinczyk-board.is-nudge {
@@ -11195,9 +11135,12 @@ button.ttt-cell:focus-visible {
     gap: 6px;
     padding: 2px 9px;
   }
-  .game-table.chinczyk-table .chinczyk-dice-svg {
+  .game-table.chinczyk-table .chinczyk-dice-view {
     width: 32px;
     height: 32px;
+  }
+  .game-table.chinczyk-table .chinczyk-dice-empty {
+    font-size: 22px;
   }
   /* Kostka w środku planszy przy 320 px: pionowo, bez podpisu, by nie
      musnąć pól domu (środkowe 3×3 pól to ok. 64 px). */

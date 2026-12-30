@@ -124,6 +124,7 @@ import { isKapitanGameState } from "../kapitan/storage";
 import {
   AI_ROLL_HOST_MARGIN_MS,
   diceAnimationEndsAt,
+  diceAnimationRemaining,
   dicePauseRemaining,
 } from "../components/DiceRoll";
 import {
@@ -447,6 +448,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   // saloniku i zniszczeniu sesji.
   let kapitanAiRollEndAt = 0;
   let chinczykAiRollEndAt = 0;
+  // Host Chińczyka: znacznik klatki końcowej animacji ostatniego rzutu
+  // (każdego miejsca) — auto-ruch i pas człowieka czekają do niego.
+  let chinczykRollEndAt = 0;
 
   interface HostMatchSeat {
     seat: number;
@@ -819,6 +823,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     kapitan = null;
     kapitanAiRollEndAt = 0;
     chinczykAiRollEndAt = 0;
+    chinczykRollEndAt = 0;
     started = false;
     status = "connected";
     error = "";
@@ -848,6 +853,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     // Nowa partia startuje bez pauzy AI po starym rzucie.
     kapitanAiRollEndAt = 0;
     chinczykAiRollEndAt = 0;
+    chinczykRollEndAt = 0;
     const gameConfig = { ...pendingGame };
     const slots = lobbyPlayerCountFor(gameConfig.gameId, gameConfig.playerCount);
     pendingGame = { ...gameConfig, playerCount: slots };
@@ -1725,10 +1731,11 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
    * Host Chińczyka jest autorytetem stanu (SPEC 31): losuje kość za gościa
    * i AI, pasuje przy braku ruchów, wykonuje ruch przy jedynym wyborze, a
    * przy wielu wyborach czeka na kliknięcie człowieka (gospodarz albo gość).
-   * Po rzucie AI (miejsce bez człowieka) kolejna akcja AI — ruch, pas,
-   * dodatkowy rzut za 6 czy przejście na następne AI — czeka co najmniej
-   * 2 s od klatki końcowej animacji. Rzut gościa (host losuje za niego kość)
-   * i ruch gospodarza nie dostają tej pauzy.
+   * Po każdym rzucie auto-ruch i pas czekają do klatki końcowej animacji
+   * kości; po rzucie AI (miejsce bez człowieka) dodatkowo kolejna akcja AI —
+   * ruch, pas, dodatkowy rzut za 6 czy przejście na następne AI — czeka
+   * co najmniej 2 s od tej klatki. Rzut gościa (host losuje za niego kość)
+   * i ruch gospodarza nie dostają pauzy AI, tylko koniec animacji.
    */
   function scheduleChinczyk() {
     clearTimer();
@@ -1737,11 +1744,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     const seat = chinczykSeatToMove(chinczyk);
     const snapshot = chinczyk;
     const aiSeat = !humanSeats().has(seat);
-    // Pauza AI liczona od klatki końcowej animacji ostatniego rzutu AI.
+    // Koniec animacji ostatniego rzutu (dla człowieka) oraz pauza AI liczone
+    // od klatki końcowej animacji ostatniego rzutu AI.
+    const waitAnimation = (base: number) =>
+      Math.max(base, diceAnimationRemaining(chinczykRollEndAt));
     const withAiPause = (base: number) =>
       aiSeat
-        ? Math.max(base, dicePauseRemaining(chinczykAiRollEndAt))
-        : base;
+        ? Math.max(waitAnimation(base), dicePauseRemaining(chinczykAiRollEndAt))
+        : waitAnimation(base);
 
     if (chinczyk.dice === null) {
       // Gospodarz (miejsce 0) rzuca sam; gości i AI losuje host.
@@ -1762,11 +1772,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           config.random,
         );
         if (!action || action.type !== "ROLL") return;
-        if (aiSeat) {
-          // Host UI odtworzy animację od chwili wysłania stanu.
-          chinczykAiRollEndAt =
-            diceAnimationEndsAt(performance.now()) + AI_ROLL_HOST_MARGIN_MS;
-        }
+        // applyChinczyk oznacza znaczniki końca animacji (także AI).
         applyChinczyk(action);
       }, withAiPause(Math.max(650, delayFor("normal"))));
       return;
@@ -1833,6 +1839,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     if (!chinczyk) return;
     const next = chinczykReducer(chinczyk, action);
     if (next === chinczyk) return;
+    if (action.type === "ROLL") {
+      // Host UI odtworzy animację od chwili wysłania stanu.
+      const rollEnd =
+        diceAnimationEndsAt(performance.now()) + AI_ROLL_HOST_MARGIN_MS;
+      chinczykRollEndAt = rollEnd;
+      // Pauza 2 s (animacja + 2 s) tylko po rzucie AI — nie po gościu/hoscie.
+      if (!humanSeats().has(action.seat)) chinczykAiRollEndAt = rollEnd;
+    }
     chinczyk = next;
     broadcastChinczyk();
     scheduleChinczyk();
@@ -3112,6 +3126,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       guestMatch = null;
       kapitanAiRollEndAt = 0;
       chinczykAiRollEndAt = 0;
+      chinczykRollEndAt = 0;
       hub?.destroy();
       hub = null;
     },

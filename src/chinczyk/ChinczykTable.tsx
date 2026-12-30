@@ -48,6 +48,7 @@ import {
 } from "./chinczyk";
 import { loadChinczykGame, saveChinczykGame } from "./storage";
 import {
+  diceAnimationRemaining,
   diceFinalSrc,
   dicePauseRemaining,
   diceRollSrc,
@@ -187,14 +188,13 @@ export default function ChinczykTable({
     state.phase === "playing" &&
     (link ? seatToMove === humanSeat : humanSeats.includes(seatToMove));
   const isAiSeat = !humanSeats.includes(seatToMove);
-  const interactive =
+  // Człowiek może wybrać pionek dopiero po zakończeniu animacji kości
+  // (DiceRoll): w trakcie animacji pionki i pola nie są klikalne, a po
+  // klatce końcowej `interactive` (poniżej, po hooku animacji) włącza się sam.
+  const humanTurnWithDice =
     state.phase === "playing" &&
     state.dice !== null &&
     (link ? seatToMove === humanSeat : humanSeats.includes(seatToMove));
-  const legalMoves = useMemo(
-    () => (interactive ? chinczykLegalMoves(state, seatToMove) : []),
-    [interactive, state, seatToMove],
-  );
   const canRoll =
     state.phase === "playing" &&
     state.dice === null &&
@@ -228,6 +228,12 @@ export default function ChinczykTable({
   // Wspólna animacja kości (DiceRoll): pętla → roll_N → final_N.
   useDicePreload();
   const diceAnim = useDiceRollAnimation(rollSeq);
+  // Wybór pionka/pola przez człowieka dopiero po animacji rzutu.
+  const interactive = humanTurnWithDice && !diceAnim.animating;
+  const legalMoves = useMemo(
+    () => (interactive ? chinczykLegalMoves(state, seatToMove) : []),
+    [interactive, state, seatToMove],
+  );
   // AI: znacznik klatki końcowej animacji ostatniego rzutu AI (pauza 2 s).
   const prevRollSeqRef = useRef(rollSeq);
   const lastAiRollEndRef = useRef(0);
@@ -320,18 +326,23 @@ export default function ChinczykTable({
 
   // Offline: ruchy automatyczne — AI, auto-ruch przy jednym wyborze i pas
   // przy braku ruchów (SPEC:900/450 ms, reduced-motion szybciej).
-  // Po rzucie AI każda kolejna akcja AI czeka co najmniej 2 s od klatki
-  // końcowej animacji (człowiek i hotseat bez tej pauzy).
+  // Każda akcja po rzucie (także człowieka: auto-ruch, pas) czeka do klatki
+  // końcowej animacji kości; po rzucie AI dodatkowo 2 s od tej klatki.
   useEffect(() => {
     if (link) return;
     if (state.phase !== "playing") return;
     const seat = state.turn;
     const localHuman = humanSeats.includes(seat);
     const reduced = prefersReducedMotion();
+    const waitAnimation = (base: number) =>
+      Math.max(base, diceAnimationRemaining(diceAnim.endsAtRef.current));
     const withAiPause = (base: number) =>
       localHuman
-        ? base
-        : Math.max(base, dicePauseRemaining(lastAiRollEndRef.current));
+        ? waitAnimation(base)
+        : Math.max(
+            waitAnimation(base),
+            dicePauseRemaining(lastAiRollEndRef.current),
+          );
     if (state.dice === null) {
       if (localHuman) return;
       const delay = withAiPause(
@@ -360,7 +371,7 @@ export default function ChinczykTable({
       if (legal.length === 1) {
         const timer = window.setTimeout(
           () => localDispatch({ type: "MOVE", seat, pawnId: legal[0].pawnId }),
-          reduced ? 0 : CHINCZYK_AUTO_MOVE_MS,
+          waitAnimation(reduced ? 0 : CHINCZYK_AUTO_MOVE_MS),
         );
         return () => window.clearTimeout(timer);
       }

@@ -73,6 +73,15 @@ export function diceAnimationEndsAt(
   return reduced ? now : now + DICE_ANIM_TOTAL_MS;
 }
 
+/** Ile ms zostało do końca animacji rzutu (0 = animacja skończona / brak). */
+export function diceAnimationRemaining(
+  animEndsAt: number,
+  now: number = performance.now(),
+): number {
+  if (!animEndsAt) return 0;
+  return Math.max(0, animEndsAt - now);
+}
+
 /** Ile ms zostało do końca pauzy AI liczonej od klatki końcowej animacji. */
 export function dicePauseRemaining(
   animEndsAt: number,

@@ -8,9 +8,10 @@
  * - Po zdobyciu 6-5-4 pozostałe 2 kości to Ładunek (suma 2–12 pkt). Gracz
  *   może zatwierdzić wynik albo — jeśli ma jeszcze rzuty — przerzucić obie
  *   kości Ładunku. Brak kompletu po 3 rzutach = 0 pkt.
- * - Partia ma 5 rund (każdy gracz 1 tura na rundę); kolejność zawsze
- *   zgodnie z ruchem wskazówek zegara: (seat + 1) % playerCount.
- * - Po 5 rundach wygrywa najwyższa SUMA. Remis na szczycie → dogrywka
+ * - Partia ma wybraną liczbę rund 1–10 (domyślnie 5; każdy gracz 1 tura na
+ *   rundę); kolejność zawsze zgodnie z ruchem wskazówek zegara:
+ *   (seat + 1) % playerCount.
+ * - Po ostatniej rundzie wygrywa najwyższa SUMA. Remis na szczycie → dogrywka
  *   (sudden death): dodatkowe rundy tylko dla remisujących graczy, po 1
  *   turze każdego z nich; pierwszą osobą w dogrywce jest następne miejsce
  *   po graczu, który ostatni kończył poprzednią rundę. Dogrywka trwa aż
@@ -19,8 +20,8 @@
  * - RNG (rzuty kośćmi) należy wyłącznie do silnika (`random`); w Wi-Fi
  *   reducer wykonuje gospodarz.
  *
- * Stan jest płaski (bez version/timestamp/config/totalRounds/kapitanConfig)
- * — zgodnie z decyzją Lead.
+ * Stan jest płaski (bez version/timestamp/config/kapitanConfig) — zgodnie
+ * z decyzją Lead. Liczba rund partii to pole `totalRounds` (1–10).
  */
 import {
   AI_NAMES,
@@ -65,7 +66,9 @@ export interface KapitanGameState {
   /** Poziomy AI dla miejsc 1..playerCount-1 (indeks = seat - 1). */
   aiLevels: AIDifficulty[];
   phase: KapitanPhase;
-  /** Numer bieżącej rundy: 1–5, powyżej 5 = kolejne rundy dogrywki. */
+  /** Liczba rund partii (1–10, domyślnie 5). */
+  totalRounds: number;
+  /** Numer bieżącej rundy: 1–totalRounds, powyżej = kolejne rundy dogrywki. */
   round: number;
   /** Miejsce gracza, którego jest tura (0..playerCount-1). */
   turn: number;
@@ -97,7 +100,10 @@ export type KapitanAction =
   | { type: "RESIGN"; seat: number }
   | { type: "ABANDON"; seat: number };
 
+/** Domyślna liczba rund partii Kapitana. */
 export const KAPITAN_ROUNDS = 5;
+export const KAPITAN_MIN_ROUNDS = 1;
+export const KAPITAN_MAX_ROUNDS = 10;
 export const KAPITAN_DICE = 5;
 export const KAPITAN_MAX_ROLLS = 3;
 export const KAPITAN_AI_LEVELS: AIDifficulty[] = ["easy", "medium", "hard"];
@@ -111,6 +117,19 @@ export const KAPITAN_REDUCED_MODAL_DELAY_MS = 250;
 export const KAPITAN_QUALIFY_ORDER = [6, 5, 4] as const;
 
 const LOG_LIMIT = 100;
+
+/** Liczba rund partii: całkowita 1–10, w przeciwnym razie domyślne 5. */
+export function normalizeKapitanRounds(value: unknown): number {
+  if (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= KAPITAN_MIN_ROUNDS &&
+    value <= KAPITAN_MAX_ROUNDS
+  ) {
+    return value;
+  }
+  return KAPITAN_ROUNDS;
+}
 
 export function normalizeKapitanPlayerCount(value: unknown): 2 | 3 | 4 {
   if (value === 2 || value === 3 || value === 4) return value;
@@ -355,7 +374,8 @@ function advanceAfterTurn(state: KapitanGameState, lastSeat: number): void {
     return;
   }
   // Runda zakończona.
-  if (state.suddenDeathSeats.length === 0 && state.round < KAPITAN_ROUNDS) {
+  const totalRounds = normalizeKapitanRounds(state.totalRounds);
+  if (state.suddenDeathSeats.length === 0 && state.round < totalRounds) {
     state.round += 1;
     resetTurn(state, participants[0] ?? 0);
     addEvent(
@@ -368,8 +388,9 @@ function advanceAfterTurn(state: KapitanGameState, lastSeat: number): void {
   evaluateEnd(state, lastSeat);
 }
 
-/** Ocena po zakończonej rundzie (5. rundzie albo rundzie dogrywki). */
+/** Ocena po zakończonej rundzie (ostatniej rundzie partii albo rundzie dogrywki). */
 function evaluateEnd(state: KapitanGameState, lastSeat: number): void {
+  const totalRounds = normalizeKapitanRounds(state.totalRounds);
   const active = activeSeats(state);
   if (active.length === 0) {
     finishGame(state, null, "draw", "Koniec partii — brak graczy. Remis.");
@@ -388,7 +409,7 @@ function evaluateEnd(state: KapitanGameState, lastSeat: number): void {
   const tied = totals
     .filter((entry) => entry.total === best)
     .map((entry) => entry.seat);
-  const inSuddenDeath = state.round > KAPITAN_ROUNDS;
+  const inSuddenDeath = state.round > totalRounds;
   if (tied.length === 1) {
     const winner = tied[0];
     const total = kapitanTotal(state, winner);
@@ -409,7 +430,7 @@ function evaluateEnd(state: KapitanGameState, lastSeat: number): void {
   resetTurn(state, first);
   addEvent(
     state,
-    `Dogrywka — runda ${state.round - KAPITAN_ROUNDS}. Grają: ${tied
+    `Dogrywka — runda ${state.round - totalRounds}. Grają: ${tied
       .map((seat) => seatName(state, seat))
       .join(", ")}. Zaczyna ${seatName(state, first)}.`,
     "tiebreak",
@@ -547,7 +568,10 @@ export function kapitanReducer(
       }
       return state;
     }
-    if (state.suddenDeathSeats.length === 0 && state.round <= KAPITAN_ROUNDS) {
+    if (
+      state.suddenDeathSeats.length === 0 &&
+      state.round <= normalizeKapitanRounds(state.totalRounds)
+    ) {
       // Zwykła runda: jeśli właśnie odszedł gracz, którego była tura, przekaż turę.
       if (state.turn === seat) {
         const participants = roundParticipants(state);
@@ -656,9 +680,11 @@ export function createKapitanGame(
     humanSeats?: number[];
     playerNames?: string[];
     gameNumber?: number;
+    totalRounds?: number;
   } = {},
 ): KapitanGameState {
   const playerCount = normalizeKapitanPlayerCount(options.playerCount);
+  const totalRounds = normalizeKapitanRounds(options.totalRounds);
   const fallback = defaultKapitanNames(playerName, playerCount, random);
   const names = resolveHumanSeatNames(
     options.playerNames,
@@ -683,6 +709,7 @@ export function createKapitanGame(
     humanSeats: normalizeHumanSeats(options.humanSeats, playerCount),
     aiLevels: levels,
     phase: "playing",
+    totalRounds,
     round: 1,
     turn: 0,
     scores: Array.from({ length: playerCount }, () => []),
@@ -700,7 +727,7 @@ export function createKapitanGame(
   };
   addEvent(
     state,
-    `${gameNumber > 1 ? `Rewanż nr ${gameNumber}: ` : ""}Kapitan — ${playerCount} graczy, ${KAPITAN_ROUNDS} rund. Zaczyna ${names[0]}.`,
+    `${gameNumber > 1 ? `Rewanż nr ${gameNumber}: ` : ""}Kapitan — ${playerCount} graczy, ${totalRounds} rund. Zaczyna ${names[0]}.`,
     "info",
   );
   return state;

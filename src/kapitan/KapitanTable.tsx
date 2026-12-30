@@ -32,13 +32,13 @@ import {
   kapitanRoundsPlayed,
   kapitanSeatToMove,
   kapitanTotal,
+  normalizeKapitanRounds,
   KAPITAN_AI_DELAY,
   KAPITAN_DICE,
   KAPITAN_MODAL_DELAY_MS,
   KAPITAN_QUALIFY_ORDER,
   KAPITAN_REDUCED_MODAL_DELAY_MS,
   KAPITAN_ROLL_ANIM_MS,
-  KAPITAN_ROUNDS,
   type KapitanAction,
   type KapitanGameState,
   type KapitanWinReason,
@@ -110,10 +110,11 @@ function Scoreboard({
   humanSeats: number[];
   hotSeat: boolean;
 }) {
+  const totalRounds = normalizeKapitanRounds(state.totalRounds);
   const rounds = Math.max(
-    KAPITAN_ROUNDS,
+    totalRounds,
     kapitanRoundsPlayed(state),
-    state.round > KAPITAN_ROUNDS ? state.round : 0,
+    state.round > totalRounds ? state.round : 0,
   );
   const roundNumbers = Array.from({ length: rounds }, (_, index) => index + 1);
   return (
@@ -130,7 +131,7 @@ function Scoreboard({
           <span
             key={round}
             className={`kapitan-scoreboard-cell${
-              round > KAPITAN_ROUNDS ? " is-extra" : ""
+              round > totalRounds ? " is-extra" : ""
             }`}
             role="columnheader"
           >
@@ -164,7 +165,7 @@ function Scoreboard({
                 <span
                   key={round}
                   className={`kapitan-scoreboard-cell${
-                    round > KAPITAN_ROUNDS ? " is-extra" : ""
+                    round > totalRounds ? " is-extra" : ""
                   }`}
                   role="cell"
                 >
@@ -279,6 +280,7 @@ export default function KapitanTable({
   const canConfirm = canAct && kapitanCanConfirm(state);
   const canReroll = canAct && kapitanCanRerollCargo(state);
   const cargoSum = kapitanCargoSum(state);
+  const totalRounds = normalizeKapitanRounds(state.totalRounds);
 
   useEffect(() => {
     if (link) return;
@@ -578,6 +580,22 @@ export default function KapitanTable({
     };
   });
 
+  // Punkty gracza, którego jest tura (także w hotseat, gdzie humanSeat
+  // może być innym miejscem niż seatToMove). Żywy wynik = dotychczasowa
+  // suma + bieżący ładunek, gdy komplet 6-5-4 jest już odłożony.
+  const hudTotal = kapitanTotal(state, seatToMove);
+  const hudLiveCargo =
+    state.phase === "playing" &&
+    state.kept.length === KAPITAN_QUALIFY_ORDER.length
+      ? kapitanCargoSum(state)
+      : 0;
+  const hudLiveTotal = hudTotal + hudLiveCargo;
+  const ownSeat = hotSeat ? seatToMove : humanSeat;
+  const ownPoints = kapitanTotal(state, ownSeat);
+  const ownActive =
+    state.phase === "playing" &&
+    (hotSeat ? humanSeats.includes(seatToMove) : seatToMove === humanSeat);
+
   const statusLine = (
     <span className="warcaby-hud-status kapitan-hud" aria-hidden="true">
       <span className="kapitan-hud-item">
@@ -586,6 +604,17 @@ export default function KapitanTable({
       <span className="kapitan-hud-sep">·</span>
       <span className="kapitan-hud-item">
         {t("Tura:")} <strong>{state.playerNames[seatToMove] ?? "—"}</strong>
+      </span>
+      <span className="kapitan-hud-sep">·</span>
+      <span className="kapitan-hud-item kapitan-hud-points">
+        {t("Punkty:")} <strong>{state.playerNames[seatToMove] ?? "—"}</strong>{" "}
+        {hudTotal} {t("pkt")}
+        {hudLiveCargo > 0 && (
+          <span className="kapitan-hud-live">
+            {" "}
+            +{hudLiveCargo} = {hudLiveTotal} {t("pkt")}
+          </span>
+        )}
       </span>
     </span>
   );
@@ -803,15 +832,16 @@ export default function KapitanTable({
           humanSeatNode={
             <div
               className={`human-seat warcaby-human-seat kapitan-human-seat${
-                state.phase === "playing" && seatToMove === humanSeat
-                  ? " is-active-seat"
-                  : ""
+                ownActive ? " is-active-seat" : ""
               }`}
             >
               <span className="avatar avatar-0 avatar-small">
                 <Hand size={17} strokeWidth={1.5} />
               </span>
-              <strong>{state.playerNames[humanSeat] ?? playerName}</strong>
+              <strong>{state.playerNames[ownSeat] ?? playerName}</strong>
+              <span className="kapitan-opponent-total kapitan-self-total">
+                {ownPoints} {t("pkt")}
+              </span>
               <span className="human-status">{humanStatus}</span>
             </div>
           }
@@ -830,7 +860,9 @@ export default function KapitanTable({
                 : t("Zapis niedostępny w tej przeglądarce")}
           </span>
           <span>
-            {t("Kapitan: 5 kości, 3 rzuty, 5 rund — wygrywa najwyższa suma ładunku.")}
+            {t("Kapitan: 5 kości, 3 rzuty, liczba rund: {rounds} — wygrywa najwyższa suma ładunku.", {
+              rounds: totalRounds,
+            })}
           </span>
         </footer>
       </section>
@@ -850,7 +882,9 @@ export default function KapitanTable({
           />
           <div className="score-goal">
             <span>
-              {t("5 rund po 1 turze każdego gracza. Wygrywa najwyższa SUMA punktów Ładunku.")}
+              {t("Liczba rund: {rounds} po 1 turze każdego gracza. Wygrywa najwyższa SUMA punktów Ładunku.", {
+                rounds: totalRounds,
+              })}
             </span>
           </div>
         </section>

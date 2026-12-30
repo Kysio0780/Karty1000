@@ -181,6 +181,7 @@ import {
   createKapitanGame,
   kapitanAILevel,
   normalizeKapitanDifficulty,
+  normalizeKapitanRounds,
   type KapitanAction,
   type KapitanGameState,
 } from "./kapitan/kapitan";
@@ -1697,6 +1698,8 @@ export default function App() {
                 ? "full"
                 : "first"
               : undefined,
+          rounds:
+            id === "kapitan" ? normalizeKapitanRounds(config.rounds) : undefined,
         });
         lobbyRef.current?.startGame();
         return;
@@ -2007,6 +2010,7 @@ export default function App() {
           ? config.seats.map((seat) => seat.name)
           : undefined;
         const playerCount = Math.min(4, Math.max(2, config.playerCount));
+        const totalRounds = normalizeKapitanRounds(config.rounds);
         const level = normalizeKapitanDifficulty(
           config.seats[1]?.difficulty ?? settings.difficulty,
         );
@@ -2032,7 +2036,8 @@ export default function App() {
           saved.phase === "playing" &&
           saved.playerCount === playerCount &&
           sameHumanSeats(saved) &&
-          sameAiLevels(saved)
+          sameAiLevels(saved) &&
+          normalizeKapitanRounds(saved.totalRounds) === totalRounds
             ? saved
             : null;
         const initial =
@@ -2041,6 +2046,7 @@ export default function App() {
             playerCount,
             humanSeats,
             playerNames,
+            totalRounds,
           });
         kapitanStateRef.current = null;
         setKapitanConfig({
@@ -2731,6 +2737,7 @@ export default function App() {
         humanSeats,
         playerNames: source?.playerNames.slice(0, playerCount),
         gameNumber: (source?.gameNumber ?? 1) + 1,
+        totalRounds: normalizeKapitanRounds(source?.totalRounds),
       },
     );
     kapitanStateRef.current = null;

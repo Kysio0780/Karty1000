@@ -19,6 +19,7 @@ import {
   type LobbyGameId,
   type LobbySnapshot,
 } from "../network/lobbySession";
+import { normalizeKapitanRounds } from "../kapitan/kapitan";
 import { t } from "../i18n";
 
 
@@ -177,6 +178,8 @@ export default function MultiWindow({
       playerCount: lobbyPlayerCountFor(gameId, gameConfig?.playerCount),
       fleetVariant:
         gameId === "statki" ? gameConfig?.fleetVariant ?? "classic" : undefined,
+      rounds:
+        gameId === "kapitan" ? normalizeKapitanRounds(gameConfig?.rounds) : undefined,
     });
   }
 
@@ -386,6 +389,30 @@ export default function MultiWindow({
                         {count} {count === 1 ? t("miejsce") : t("miejsca")}
                       </option>
                     ))}
+                  </select>
+                </label>
+              ) : null}
+              {gameConfig?.gameId === "kapitan" ? (
+                <label className="multi-field">
+                  <span>{t("Liczba rund")}</span>
+                  <select
+                    value={normalizeKapitanRounds(gameConfig.rounds)}
+                    onChange={(event) =>
+                      onSelectGame({
+                        ...gameConfig,
+                        rounds: normalizeKapitanRounds(
+                          Number(event.target.value),
+                        ),
+                      })
+                    }
+                  >
+                    {Array.from({ length: 10 }, (_, index) => index + 1).map(
+                      (rounds) => (
+                        <option key={rounds} value={rounds}>
+                          {rounds}
+                        </option>
+                      ),
+                    )}
                   </select>
                 </label>
               ) : null}

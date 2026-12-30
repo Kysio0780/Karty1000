@@ -115,6 +115,7 @@ import {
   kapitanSeatToMove,
   createKapitanGame,
   normalizeKapitanDifficulty,
+  normalizeKapitanRounds,
   KAPITAN_AI_DELAY,
   type KapitanAction,
   type KapitanGameState,
@@ -196,6 +197,8 @@ export interface LobbyGameConfig {
   linkDistance?: number;
   /** SPEC 31: koniec gry Chińczyka (first = po wygranej pierwszego). */
   endMode?: "first" | "full";
+  /** Kapitan: liczba rund partii (całkowita 1–10, domyślnie 5). */
+  rounds?: number;
 }
 
 /** SPEC 23: długość odliczania startu meczu (pokaźny „Gotowy”). */
@@ -952,7 +955,11 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         selfName,
         level,
         Array.from({ length: Math.max(0, playerCount - 1) }, () => level),
-        { playerCount, humanSeats: [0] },
+        {
+          playerCount,
+          humanSeats: [0],
+          totalRounds: normalizeKapitanRounds(gameConfig.rounds),
+        },
       );
       // Miejsca przyjętych gości dostają swoje imiona i są ludzkie; resztę gra AI.
       const humans: number[] = [0];
@@ -2853,6 +2860,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         pending.boardSize = normalizeKropkiBoardSize(next.boardSize);
         pending.linkDistance = normalizeKropkiLinkDistance(next.linkDistance);
       }
+      if (next.gameId === "kapitan") {
+        pending.rounds = normalizeKapitanRounds(next.rounds);
+      }
       pendingGame = pending;
       // Ręczny skład hosta zostaje (bez dopełniania); automatyczny dopełniamy.
       materializeLineup(!lineupManual);
@@ -3197,6 +3207,10 @@ export function isGameConfig(value: unknown): value is LobbyGameConfig {
         (config.aiLevel === "easy" ||
           config.aiLevel === "medium" ||
           config.aiLevel === "hard") &&
+        (config.rounds == null ||
+          (Number.isInteger(config.rounds) &&
+            config.rounds >= 1 &&
+            config.rounds <= 10)) &&
         config.fleetVariant == null &&
         config.targetWins == null &&
         config.hostRole == null &&

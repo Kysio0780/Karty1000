@@ -193,7 +193,7 @@ export const GAMES: GameEntry[] = [
     tagline:
       "Gra w kości dla 2–4 graczy: zdobądź Kapitan (6), Statek (5) i Załogę (4), a potem ustaw jak najlepszy ładunek. Graj z komputerem, lokalnie albo przez Wi-Fi.",
     rulesSummary:
-      "Kapitan (Gra w kości): Rzuć 5 kośćmi i zdobądź kolejno Kapitan (6), Statek (5) oraz Załogę (4) w maksymalnie 3 rzutach. Pozostałe 2 kości tworzą Ładunek (punkty od 2 do 12). Wygrywa gracz, który po 5 rundach uzbiera największą sumę punktów Ładunku.",
+      "Kapitan (Gra w kości): Rzuć 5 kośćmi i zdobądź kolejno Kapitan (6), Statek (5) oraz Załogę (4) w maksymalnie 3 rzutach. Pozostałe 2 kości tworzą Ładunek (punkty od 2 do 12). Partia trwa od 1 do 10 rund (domyślnie 5); wygrywa gracz z największą sumą punktów Ładunku.",
     status: "gotowa",
     category: "inne",
     storageKey: "kapitan.table.v1",

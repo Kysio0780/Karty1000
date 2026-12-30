@@ -13,7 +13,10 @@ import {
   createKapitanGame,
   isKapitanAiLevel,
   KAPITAN_DICE,
+  KAPITAN_MAX_ROUNDS,
+  KAPITAN_MIN_ROUNDS,
   KAPITAN_QUALIFY_ORDER,
+  KAPITAN_ROUNDS,
   normalizeKapitanDifficulty,
   normalizeKapitanPlayerCount,
   type KapitanEvent,
@@ -108,6 +111,13 @@ export function isKapitanGameState(value: unknown): value is KapitanGameState {
     return false;
   }
   if (!PHASES.includes(value.phase as KapitanPhase)) return false;
+  // Stare zapisy bez totalRounds są tolerowane (normalizacja uzupełnia 5).
+  if (
+    value.totalRounds !== undefined &&
+    !isIntInRange(value.totalRounds, KAPITAN_MIN_ROUNDS, KAPITAN_MAX_ROUNDS)
+  ) {
+    return false;
+  }
   if (!isIntInRange(value.round, 1, MAX_ROUND)) return false;
   if (!isIntInRange(value.turn, 0, playerCount - 1)) return false;
 
@@ -189,6 +199,13 @@ export function normalizeKapitanState(saved: KapitanGameState): KapitanGameState
       Array.isArray(saved.aiLevels) && saved.aiLevels.length > 0
         ? saved.aiLevels.filter(isKapitanAiLevel)
         : [level],
+    totalRounds: isIntInRange(
+      saved.totalRounds,
+      KAPITAN_MIN_ROUNDS,
+      KAPITAN_MAX_ROUNDS,
+    )
+      ? saved.totalRounds
+      : KAPITAN_ROUNDS,
     round: isIntInRange(saved.round, 1, MAX_ROUND) ? saved.round : 1,
     turn: isIntInRange(saved.turn, 0, playerCount - 1) ? saved.turn : 0,
     scores: saved.scores.slice(0, playerCount).map((row) =>

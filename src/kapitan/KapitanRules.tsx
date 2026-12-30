@@ -60,7 +60,7 @@ export function KapitanRulesBody({ onClose }: { onClose: () => void }) {
             <div>
               <h3>{t("Rundy i zwycięzca")}</h3>
               <p>
-                 {t("Partia trwa 5 rund — w każdej rundzie każdy gracz wykonuje jedną turę. Kolejność idzie zgodnie z ruchem wskazówek zegara. Wygrywa gracz z najwyższą SUMĄ punktów Ładunku po 5 rundach.")} </p>
+                 {t("Partia trwa od 1 do 10 rund (domyślnie 5) — w każdej rundzie każdy gracz wykonuje jedną turę. Kolejność idzie zgodnie z ruchem wskazówek zegara. Wygrywa gracz z najwyższą SUMĄ punktów Ładunku po ostatniej rundzie.")} </p>
             </div>
           </section>
           <section>
@@ -79,7 +79,7 @@ export function KapitanRulesBody({ onClose }: { onClose: () => void }) {
             <div>
               <h3>{t("Remis i dogrywka")}</h3>
               <p>
-                 {t("Jeśli po 5 rundach kilku graczy ma taką samą najwyższą sumę, grają rundy dogrywkowe (sudden death): po jednej turze każdego z remisujących, aż wyłoni się zwycięzca. Dogrywkę zaczyna następny gracz po tym, który kończył poprzednią rundę.")} </p>
+                 {t("Jeśli po ostatniej rundzie kilku graczy ma taką samą najwyższą sumę, grają rundy dogrywkowe (sudden death): po jednej turze każdego z remisujących, aż wyłoni się zwycięzca. Dogrywkę zaczyna następny gracz po tym, który kończył poprzednią rundę.")} </p>
             </div>
           </section>
           <section>

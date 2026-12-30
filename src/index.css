@@ -11415,6 +11415,16 @@ button.ttt-cell:focus-visible {
 .kapitan-hud-sep {
   opacity: 0.6;
 }
+.kapitan-hud-points {
+  white-space: nowrap;
+}
+.kapitan-hud-live {
+  color: var(--table-gold, #e7c873);
+  font-weight: 700;
+}
+.kapitan-self-total {
+  margin-left: 2px;
+}
 .kapitan-opponent-total {
   display: inline-flex;
   align-items: center;

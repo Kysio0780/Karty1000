@@ -36,7 +36,11 @@ import {
   normalizeChinczykDifficulty,
   type ChinczykEndMode,
 } from "../chinczyk/chinczyk";
-import { normalizeKapitanDifficulty } from "../kapitan/kapitan";
+import {
+  KAPITAN_ROUNDS,
+  normalizeKapitanDifficulty,
+  normalizeKapitanRounds,
+} from "../kapitan/kapitan";
 import {
   lobbyGameLabel,
   lobbyPlayerCountFor,
@@ -90,6 +94,8 @@ export interface GameConfig {
   linkDistance?: KropkiLinkDistance;
   /** SPEC 31: koniec gry Chińczyka (domyślnie po wygranej pierwszego). */
   endMode?: ChinczykEndMode;
+  /** Kapitan: liczba rund partii (Całkowita 1–10, domyślnie 5). */
+  rounds?: number;
 }
 
 export type PlayMode = "komputer" | "salonik" | "hotseat";
@@ -741,6 +747,7 @@ export default function StartPage({
           boardSize: id === "kropki" ? 20 : undefined,
           linkDistance: id === "kropki" ? 1 : undefined,
           endMode: id === "chinczyk" ? "first" : undefined,
+          rounds: id === "kapitan" ? KAPITAN_ROUNDS : undefined,
         };
       }
 
@@ -787,6 +794,8 @@ export default function StartPage({
                 ? "full"
                 : "first"
               : undefined,
+          rounds:
+            id === "kapitan" ? normalizeKapitanRounds(draft.rounds) : undefined,
         });
       }
 
@@ -926,7 +935,12 @@ export default function StartPage({
     (activeGame?.id !== "chinczyk" ||
       (config.playerCount >= 2 && config.playerCount <= 4)) &&
     (activeGame?.id !== "kapitan" ||
-      (config.playerCount >= 2 && config.playerCount <= 4));
+      (config.playerCount >= 2 &&
+        config.playerCount <= 4 &&
+        typeof config.rounds === "number" &&
+        Number.isInteger(config.rounds) &&
+        config.rounds >= 1 &&
+        config.rounds <= 10));
 
   // SPEC 27: widoczność bloków „Opcje” zależy tylko od gry i wybranego trybu.
   const countChoices: number[] | null = !activeGame
@@ -969,6 +983,7 @@ export default function StartPage({
   const showKapitanAiSeat =
     activeGame?.id === "kapitan" && effectiveMode === "komputer";
   const showKapitanNote = activeGame?.id === "kapitan";
+  const showKapitanRounds = activeGame?.id === "kapitan";
   const showBoardSize = activeGame?.id === "kropki";
   const showLinkDistance = activeGame?.id === "kropki";
   const showSeries = activeGame?.id === "kolko";
@@ -991,6 +1006,7 @@ export default function StartPage({
       showChinczykEnd ||
       showKapitanAiSeat ||
       showKapitanNote ||
+      showKapitanRounds ||
       showBoardSize ||
       showLinkDistance ||
       showSeries ||
@@ -1738,7 +1754,6 @@ export default function StartPage({
                             {soon ? t("wkrótce") : active ? t("ostatnia gra") : t("gotowa")}
                           </span>
                         </span>
-                        <p>{t(entry.tagline as MessageKey)}</p>
                       </button>
                     );
                   })}
@@ -2182,6 +2197,58 @@ export default function StartPage({
                                                {t("Trudny")} </option>
                                           </select>
                                         </div>
+                                      </div>
+                                    )}
+
+                                    {showKapitanRounds && (
+                                      <div className="config-field">
+                                        <span className="config-label">
+                                           {t("Liczba rund")} </span>
+                                        <div
+                                          className="config-options"
+                                          role="group"
+                                          aria-label={t("Liczba rund Kapitana")}
+                                        >
+                                          {Array.from(
+                                            { length: 10 },
+                                            (_, index) => index + 1,
+                                          ).map((rounds) => {
+                                            const active =
+                                              normalizeKapitanRounds(
+                                                config.rounds,
+                                              ) === rounds;
+                                            return (
+                                              <button
+                                                key={rounds}
+                                                type="button"
+                                                className={`config-option ${
+                                                  active ? "is-active" : ""
+                                                }`}
+                                                aria-pressed={active}
+                                                onClick={() => {
+                                                  const next = {
+                                                    ...config,
+                                                    rounds,
+                                                  };
+                                                  setConfigDraft(next);
+                                                  if (
+                                                    lobbyHost &&
+                                                    expandedGameId
+                                                  ) {
+                                                    syncLobbyConfig(
+                                                      expandedGameId,
+                                                      next,
+                                                    );
+                                                  }
+                                                }}
+                                              >
+                                                {rounds}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                        <p className="config-note">
+                                           {t("Od 1 do 10 rund. Domyślnie 5.")} </p>
                                       </div>
                                     )}
 
@@ -2700,7 +2767,7 @@ export default function StartPage({
                                     {showKapitanNote && (
                                       <p className="config-note">
                                         {effectiveMode === "komputer"
-                                          ? t("Kapitan: 5 kości, 3 rzuty, 5 rund. Wygrywa najwyższa suma ładunku.")
+                                          ? t("Kapitan: 5 kości, 3 rzuty, liczba rund: {rounds}. Wygrywa najwyższa suma ładunku.", { rounds: normalizeKapitanRounds(config.rounds) })
                                           : effectiveMode === "hotseat"
                                             ? t("Gra na jednym urządzeniu, gracze na zmianę.")
                                             : t("Gość, który opuści grę w trakcie partii, oddaje walkowerem — wygrywa przeciwnik.")}

@@ -171,6 +171,57 @@ assert.equal(
   "Chińczyk z nieznanym endMode jest odrzucany",
 );
 
+// Kapitan: opcjonalne rounds (całkowite 1–10) toleruje null/undefined (PeerJS),
+// a poprawne wartości 1–10 przechodzą; złe są odrzucane.
+{
+  const kapitanBase = { gameId: "kapitan", aiLevel: "medium", playerCount: 2 };
+  assert.equal(
+    isGameConfig(kapitanBase),
+    true,
+    "Kapitan bez rounds (undefined) przechodzi walidację",
+  );
+  assert.equal(
+    isGameConfig({ ...kapitanBase, rounds: null }),
+    true,
+    "Kapitan z rounds null po serializacji PeerJS przechodzi walidację",
+  );
+  assert.equal(
+    isGameConfig({ ...kapitanBase, rounds: undefined }),
+    true,
+    "Kapitan z rounds undefined przechodzi walidację",
+  );
+  for (const rounds of [1, 5, 10]) {
+    assert.equal(
+      isGameConfig({ ...kapitanBase, rounds }),
+      true,
+      `Kapitan z rounds ${rounds} przechodzi walidację`,
+    );
+  }
+  for (const rounds of [0, 11, -1, 2.5, "5", Number.NaN, true]) {
+    assert.equal(
+      isGameConfig({ ...kapitanBase, rounds }),
+      false,
+      `Kapitan z niepoprawnym rounds (${String(rounds)}) jest odrzucany`,
+    );
+  }
+  assert.equal(
+    isGameConfig({
+      gameId: "kapitan",
+      aiLevel: "hard",
+      playerCount: 4,
+      rounds: 7,
+      fleetVariant: null,
+      targetWins: null,
+      hostRole: null,
+      boardSize: null,
+      linkDistance: null,
+      endMode: null,
+    }),
+    true,
+    "Kapitan z rounds 7 i null w polach innych gier przechodzi walidację",
+  );
+}
+
 console.log(
   "lobby-config.test.ts: OK - null/undefined w configu przechodzi walidację gościa.",
 );

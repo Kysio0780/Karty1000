@@ -53,6 +53,7 @@ import { WarcabyRulesBody } from "../warcaby/WarcabyRules";
 import { WilkiRulesBody } from "../wilki/WilkiRules";
 import { KropkiRulesBody } from "../kropki/KropkiRules";
 import { ChinczykRulesBody } from "../chinczyk/ChinczykRules";
+import { KapitanRulesBody } from "../kapitan/KapitanRules";
 import { TrophyIcon } from "./TrophyIcon";
 import { competitionRanks, trophyRank } from "../utils/trophies";
 import { t, type MessageKey } from "../i18n";
@@ -581,6 +582,17 @@ export default function Dialogs({
         wide
       >
         <ChinczykRulesBody onClose={onClose} />
+      </Modal>
+    );
+  if (kind === "rules" && currentGameId === "kapitan")
+    return (
+      <Modal
+        title={t("Kapitan (Gra w kości)")}
+        subtitle={rulesSummary}
+        onClose={onClose}
+        wide
+      >
+        <KapitanRulesBody onClose={onClose} />
       </Modal>
     );
   if (kind === "rules")

@@ -172,6 +172,18 @@ import {
   type ChinczykAction,
   type ChinczykGameState,
 } from "./chinczyk/chinczyk";
+import KapitanTable, { type KapitanSnapshot } from "./kapitan/KapitanTable";
+import {
+  clearSavedKapitanGame,
+  loadSavedKapitanGame,
+} from "./kapitan/storage";
+import {
+  createKapitanGame,
+  kapitanAILevel,
+  normalizeKapitanDifficulty,
+  type KapitanAction,
+  type KapitanGameState,
+} from "./kapitan/kapitan";
 import StatkiTable, { type StatkiSnapshot } from "./statki/StatkiTable";
 import {
   clearSavedStatkiGame,
@@ -518,6 +530,24 @@ export default function App() {
   const chinczykStateRef = useRef<ChinczykGameState | null>(null);
   const [chinczykSnapshot, setChinczykSnapshot] =
     useState<ChinczykSnapshot | null>(null);
+  // Kapitan: stan offline z panelu oraz stan sesji saloniku.
+  const [kapitanKey, setKapitanKey] = useState(0);
+  const [kapitanConfig, setKapitanConfig] = useState<{
+    initialState: KapitanGameState;
+    humanSeats: number[];
+  } | null>(null);
+  const [kapitanInProgress, setKapitanInProgress] = useState(false);
+  const [kapitanMode, setKapitanMode] = useState<{
+    role: "host" | "guest";
+    localSeat: 0 | 1 | 2 | 3;
+    connected: boolean;
+  } | null>(null);
+  const [kapitanState, setKapitanState] = useState<KapitanGameState | null>(
+    null,
+  );
+  const kapitanStateRef = useRef<KapitanGameState | null>(null);
+  const [kapitanSnapshot, setKapitanSnapshot] =
+    useState<KapitanSnapshot | null>(null);
   // Statki (SPEC 22): stan offline z panelu oraz stan sesji saloniku.
   const [statkiKey, setStatkiKey] = useState(0);
   const [statkiConfig, setStatkiConfig] = useState<{
@@ -948,7 +978,9 @@ export default function App() {
                       ? kropkiInProgress || (gameStarted && !startPageOpen)
                       : currentGame === "chinczyk"
                         ? chinczykInProgress || (gameStarted && !startPageOpen)
-                        : gameStarted && !roundOver;
+                        : currentGame === "kapitan"
+                          ? kapitanInProgress || (gameStarted && !startPageOpen)
+                          : gameStarted && !roundOver;
   const trickWinnerLabel =
     game.trickWinner === humanPlayerId
       ? t("Bierzesz lewę")
@@ -1118,6 +1150,7 @@ export default function App() {
     clearSavedWilkiGame();
     clearSavedKropkiGame();
     clearSavedChinczykGame();
+    clearSavedKapitanGame();
   }
   /** „Nowa gra": strona startowa (w trakcie partii najpierw potwierdzenie). */
   function openStartPage() {
@@ -1224,6 +1257,10 @@ export default function App() {
     setChinczykState(null);
     chinczykStateRef.current = null;
     setChinczykInProgress(false);
+    setKapitanMode(null);
+    setKapitanState(null);
+    kapitanStateRef.current = null;
+    setKapitanInProgress(false);
     setGameStarted(false);
     setStartPageOpen(true);
     setDialog(null);
@@ -1272,7 +1309,8 @@ export default function App() {
       | WarcabyGameState
       | WilkiGameState
       | KropkiGameState
-      | ChinczykGameState,
+      | ChinczykGameState
+      | KapitanGameState,
   ) {
     const snap = lobbyRef.current?.getSnapshot();
     const seat = snap?.selfSeat ?? 0;
@@ -1413,6 +1451,17 @@ export default function App() {
       });
       setChinczykInProgress(next.phase !== "gameOver");
       setChinczykKey((key) => key + 1);
+    } else if (gameId === "kapitan") {
+      const next = state as KapitanGameState;
+      kapitanStateRef.current = next;
+      setKapitanState(next);
+      setKapitanMode({
+        role: snap?.isHost ? "host" : "guest",
+        localSeat: seat as 0 | 1 | 2 | 3,
+        connected: true,
+      });
+      setKapitanInProgress(next.phase !== "gameOver");
+      setKapitanKey((key) => key + 1);
     }
   }
 
@@ -1429,7 +1478,8 @@ export default function App() {
       | WarcabyGameState
       | WilkiGameState
       | KropkiGameState
-      | ChinczykGameState,
+      | ChinczykGameState
+      | KapitanGameState,
   ) {
     if (gameId === "tysiac") {
       dispatch({ type: "HYDRATE", state: state as GameState });
@@ -1463,6 +1513,9 @@ export default function App() {
     } else if (gameId === "chinczyk") {
       chinczykStateRef.current = state as ChinczykGameState;
       setChinczykState(state as ChinczykGameState);
+    } else if (gameId === "kapitan") {
+      kapitanStateRef.current = state as KapitanGameState;
+      setKapitanState(state as KapitanGameState);
     }
   }
 
@@ -1610,7 +1663,9 @@ export default function App() {
                   ? normalizeKropkiDifficulty(pickedLevel)
                   : id === "chinczyk"
                     ? normalizeChinczykDifficulty(pickedLevel)
-                    : pickedLevel === "random"
+                    : id === "kapitan"
+                      ? normalizeKapitanDifficulty(pickedLevel)
+                      : pickedLevel === "random"
                       ? "hard"
                       : pickedLevel;
         setSettings((previous) => ({
@@ -1939,6 +1994,74 @@ export default function App() {
         if (!resumable) clearSavedChinczykGame();
         setTransition({ gameId: "chinczyk", active: true });
         setChinczykKey((key) => key + 1);
+        setDialog(null);
+        return;
+      }
+      if (id === "kapitan") {
+        const human = config.seats[0];
+        const hotSeat = config.playMode === "hotseat";
+        const humanSeats = hotSeat
+          ? config.seats.map((_, index) => index)
+          : [0];
+        const playerNames = hotSeat
+          ? config.seats.map((seat) => seat.name)
+          : undefined;
+        const playerCount = Math.min(4, Math.max(2, config.playerCount));
+        const level = normalizeKapitanDifficulty(
+          config.seats[1]?.difficulty ?? settings.difficulty,
+        );
+        const aiLevels = Array.from({ length: 2 }, (_, index) =>
+          normalizeKapitanDifficulty(
+            config.seats[index + 1]?.difficulty ?? level,
+          ),
+        );
+        const sameHumanSeats = (state: KapitanGameState) =>
+          [...(state.humanSeats ?? [0])].sort((a, b) => a - b).join(",") ===
+          [...humanSeats].sort((a, b) => a - b).join(",");
+        const sameAiLevels = (state: KapitanGameState) => {
+          if (hotSeat) return true;
+          for (let seat = 0; seat < playerCount; seat += 1) {
+            if (humanSeats.includes(seat)) continue;
+            if (kapitanAILevel(state, seat) !== level) return false;
+          }
+          return state.aiLevels.length >= Math.max(1, playerCount - 1);
+        };
+        const saved = loadSavedKapitanGame();
+        const resumable =
+          saved &&
+          saved.phase === "playing" &&
+          saved.playerCount === playerCount &&
+          sameHumanSeats(saved) &&
+          sameAiLevels(saved)
+            ? saved
+            : null;
+        const initial =
+          resumable ??
+          createKapitanGame(Math.random, human?.name ?? playerName, level, aiLevels, {
+            playerCount,
+            humanSeats,
+            playerNames,
+          });
+        kapitanStateRef.current = null;
+        setKapitanConfig({
+          initialState: initial,
+          humanSeats: initial.humanSeats ?? humanSeats,
+        });
+        setKapitanMode(null);
+        setKapitanState(null);
+        setKapitanInProgress(false);
+        setSettings((previous) => ({
+          ...previous,
+          difficulty: level,
+          lastGame: "kapitan",
+        }));
+        setPendingGame(null);
+        setGameStarted(true);
+        setStartPageOpen(false);
+        setStartNotice("");
+        if (!resumable) clearSavedKapitanGame();
+        setTransition({ gameId: "kapitan", active: true });
+        setKapitanKey((key) => key + 1);
         setDialog(null);
         return;
       }
@@ -2568,6 +2691,57 @@ export default function App() {
     setChinczykInProgress(false);
     clearSavedChinczykGame();
     setChinczykKey((key) => key + 1);
+  }
+
+  /** Akcje Kapitana w saloniku (offline KapitanTable woła lokalny reducer sam). */
+  function kapitanSendAction(action: KapitanAction) {
+    if (lobbyRef.current && mpViaLobby) {
+      lobbyRef.current.sendKapitanAction(action);
+    }
+  }
+
+  /**
+   * „Nowa gra" w Kapitanie offline: rewanż tymi samymi graczami,
+   * ustawienia AI zostają, numer partii rośnie.
+   */
+  function restartKapitanGame() {
+    if (lobbyRef.current || kapitanMode) {
+      openStartPage();
+      return;
+    }
+    const source =
+      kapitanConfig?.initialState ?? kapitanStateRef.current ?? null;
+    const level = source
+      ? normalizeKapitanDifficulty(kapitanAILevel(source, 1))
+      : normalizeKapitanDifficulty(settings.difficulty);
+    const humanSeats = source?.humanSeats ?? [0];
+    const playerCount = source?.playerCount ?? 2;
+    const aiLevels = source
+      ? Array.from({ length: Math.max(0, playerCount - 1) }, (_, index) =>
+          normalizeKapitanDifficulty(kapitanAILevel(source, index + 1)),
+        )
+      : [level];
+    const next = createKapitanGame(
+      Math.random,
+      source?.playerNames[0] ?? playerName,
+      level,
+      aiLevels,
+      {
+        playerCount,
+        humanSeats,
+        playerNames: source?.playerNames.slice(0, playerCount),
+        gameNumber: (source?.gameNumber ?? 1) + 1,
+      },
+    );
+    kapitanStateRef.current = null;
+    setKapitanConfig({
+      initialState: next,
+      humanSeats: next.humanSeats,
+    });
+    setKapitanState(null);
+    setKapitanInProgress(false);
+    clearSavedKapitanGame();
+    setKapitanKey((key) => key + 1);
   }
 
   function panHostCreate(name: string) {
@@ -3325,7 +3499,9 @@ export default function App() {
                             ? t("KROPKI. OTACZAJ KROPKI PRZECIWNIKA.")
                             : currentGame === "chinczyk"
                               ? t("CHIŃCZYK. PIERWSZY W DOMU WYGRYWA.")
-                              : t(DEFAULT_MODAL_EYEBROW)
+                              : currentGame === "kapitan"
+                                ? t("KAPITAN. ZBIERZ KAPITAN, STATEK I ZAŁOGĘ.")
+                                : t(DEFAULT_MODAL_EYEBROW)
         }
       >
       <div className="app-shell">
@@ -3372,7 +3548,8 @@ export default function App() {
                           warcabyMode !== null ||
                           wilkiMode !== null ||
                           kropkiMode !== null ||
-                          chinczykMode !== null
+                          chinczykMode !== null ||
+                          kapitanMode !== null
                         }
                         difficulty={settings.difficulty}
                         settings={settings}
@@ -3422,7 +3599,7 @@ export default function App() {
                      {t("karty")}<span className="brand-period">.</span>
                   </div>
                   <span className="topbar-round">
-                     {t("R")}{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : currentGame === "warcaby" ? 1 : currentGame === "wilki" || currentGame === "kropki" || currentGame === "chinczyk" ? 1 : game.round).padStart(2, "0")}
+                     {t("R")}{String(currentGame === "pan" ? panRound : currentGame === "kierki" ? kierkiRound : currentGame === "memory" ? 1 : currentGame === "connect" ? 1 : currentGame === "kolko" ? 1 : currentGame === "warcaby" ? 1 : currentGame === "wilki" || currentGame === "kropki" || currentGame === "chinczyk" || currentGame === "kapitan" ? 1 : game.round).padStart(2, "0")}
                   </span>
                   <div className="topbar-actions">
                     <LobbyStatusButton
@@ -3776,6 +3953,31 @@ export default function App() {
                   : undefined
               }
               onSnapshot={setChinczykSnapshot}
+            />
+          ) : currentGame === "kapitan" ? (
+            <KapitanTable
+              key={kapitanKey}
+              playerName={playerName}
+              difficulty={settings.difficulty}
+              speed={settings.speed}
+              onNewGame={kapitanMode ? openStartPage : restartKapitanGame}
+              onMenu={openStartPage}
+              onProgressChange={setKapitanInProgress}
+              initialState={kapitanConfig?.initialState}
+              initialHumanSeats={kapitanConfig?.humanSeats}
+              link={
+                kapitanMode && kapitanState
+                  ? {
+                      state: kapitanState,
+                      localSeat: kapitanMode.localSeat,
+                      humanSeats: lobbyLinkHumanSeats,
+                      connected: kapitanMode.connected,
+                      role: kapitanMode.role,
+                      send: kapitanSendAction,
+                    }
+                  : undefined
+              }
+              onSnapshot={setKapitanSnapshot}
             />
           ) : currentGame === "statki" ? (
             <StatkiTable
@@ -4689,6 +4891,15 @@ export default function App() {
                               value: `${player.home}`,
                               isHuman: player.isHuman,
                             }))
+                        : currentGame === "kapitan" && kapitanSnapshot
+                          ? kapitanSnapshot.players.map((player) => ({
+                              name: player.name,
+                              detail: t("Ładunek: {points} pkt", {
+                                points: player.total,
+                              }),
+                              value: `${player.total}`,
+                              isHuman: player.isHuman,
+                            }))
                         : currentGame === "statki" && statkiSnapshot
                           ? statkiSnapshot.players.map((player) => ({
                               name: player.name,
@@ -4739,6 +4950,8 @@ export default function App() {
                                     ? kropkiSnapshot.events
                                   : currentGame === "chinczyk" && chinczykSnapshot
                                     ? chinczykSnapshot.events
+                                  : currentGame === "kapitan" && kapitanSnapshot
+                                    ? kapitanSnapshot.events
                                   : currentGame === "statki" && statkiSnapshot
                                     ? statkiSnapshot.events
                                     : recentEvents.map((event) => ({ text: event.text }))
@@ -4821,7 +5034,8 @@ export default function App() {
               warcabyMode !== null ||
               wilkiMode !== null ||
               kropkiMode !== null ||
-              chinczykMode !== null
+              chinczykMode !== null ||
+              kapitanMode !== null
             }
             // Multiplayer
             isMultiplayer={isMultiplayer}

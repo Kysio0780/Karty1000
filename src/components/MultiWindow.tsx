@@ -39,6 +39,7 @@ const GAME_BUTTONS: LobbyGameId[] = [
   "warcaby",
   "wilki",
   "kropki",
+  "kapitan",
 ];
 
 function statusLabel(status: LobbySnapshot["status"]): string {
@@ -65,6 +66,8 @@ function countOptions(gameId: LobbyGameId): number[] {
       return [2, 3, 4];
     case "memory":
       return [1, 2, 3, 4];
+    case "kapitan":
+      return [2, 3, 4];
     case "tysiac":
       return [3];
     case "kierki":

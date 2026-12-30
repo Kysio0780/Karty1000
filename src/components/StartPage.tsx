@@ -36,6 +36,7 @@ import {
   normalizeChinczykDifficulty,
   type ChinczykEndMode,
 } from "../chinczyk/chinczyk";
+import { normalizeKapitanDifficulty } from "../kapitan/kapitan";
 import {
   lobbyGameLabel,
   lobbyPlayerCountFor,
@@ -106,6 +107,7 @@ export const GAME_PLAY_MODES: Record<GameId, PlayMode[]> = {
   wilki: ["komputer", "salonik", "hotseat"],
   kropki: ["komputer", "salonik", "hotseat"],
   chinczyk: ["komputer", "salonik", "hotseat"],
+  kapitan: ["komputer", "salonik", "hotseat"],
 };
 
 const PLAY_MODE_KEY_PREFIX = "tysiac.playMode.v1.";
@@ -621,7 +623,7 @@ export default function StartPage({
       if (!allowed) return { ...current, playMode: "komputer" };
       if (mode === "hotseat") {
         const count =
-          id === "memory" || id === "chinczyk"
+          id === "memory" || id === "chinczyk" || id === "kapitan"
             ? Math.min(4, Math.max(2, current.playerCount))
             : 2;
         const seats: GameSeatConfig[] = Array.from(
@@ -639,9 +641,9 @@ export default function StartPage({
       const humanName =
         current.seats[0]?.name?.trim() || name?.trim() || t("Gracz");
       const fixedCount =
-        id === "kierki" ? 4 : id === "tysiac" ? 3 : id === "memory" || id === "pan" || id === "chinczyk" ? null : 2;
-      const minCount = id === "pan" || id === "chinczyk" ? 2 : id === "memory" ? 1 : fixedCount ?? 2;
-      const maxCount = id === "pan" || id === "memory" || id === "chinczyk" ? 4 : fixedCount ?? 2;
+        id === "kierki" ? 4 : id === "tysiac" ? 3 : id === "memory" || id === "pan" || id === "chinczyk" || id === "kapitan" ? null : 2;
+      const minCount = id === "pan" || id === "chinczyk" || id === "kapitan" ? 2 : id === "memory" ? 1 : fixedCount ?? 2;
+      const maxCount = id === "pan" || id === "memory" || id === "chinczyk" || id === "kapitan" ? 4 : fixedCount ?? 2;
       const count =
         fixedCount ?? Math.min(maxCount, Math.max(minCount, current.playerCount));
       const seats: GameSeatConfig[] = [
@@ -674,6 +676,10 @@ export default function StartPage({
             ? lobbyHost
               ? 4
               : 2
+            : id === "kapitan"
+              ? lobbyHost
+                ? 4
+                : 2
             : id === "connect"
             ? 2
             : id === "statki"
@@ -712,7 +718,9 @@ export default function StartPage({
                       normalizeChinczykDifficulty(
                         level === "easy" ? "easy" : "medium",
                       )
-                    : level;
+                    : id === "kapitan"
+                      ? normalizeKapitanDifficulty(level)
+                      : level;
         const seats: GameSeatConfig[] = [
           { name: name || t("Gracz"), mode: "human", difficulty: seatLevel },
         ];
@@ -752,7 +760,9 @@ export default function StartPage({
                 ? normalizeWilkiDifficulty(picked)
                 : id === "chinczyk"
                   ? normalizeChinczykDifficulty(picked)
-                  : picked === "random"
+                  : id === "kapitan"
+                    ? normalizeKapitanDifficulty(picked)
+                    : picked === "random"
                     ? "hard"
                     : picked;
         multi.onSelectGame({
@@ -914,6 +924,8 @@ export default function StartPage({
     (activeGame?.id !== "wilki" || config.playerCount === 2) &&
     (activeGame?.id !== "kropki" || config.playerCount === 2) &&
     (activeGame?.id !== "chinczyk" ||
+      (config.playerCount >= 2 && config.playerCount <= 4)) &&
+    (activeGame?.id !== "kapitan" ||
       (config.playerCount >= 2 && config.playerCount <= 4));
 
   // SPEC 27: widoczność bloków „Opcje” zależy tylko od gry i wybranego trybu.
@@ -927,7 +939,9 @@ export default function StartPage({
         ? [2, 3, 4]
         : activeGame.id === "chinczyk"
           ? [2, 3, 4]
-          : null;
+          : activeGame.id === "kapitan"
+            ? [2, 3, 4]
+            : null;
   const showGenericSeats =
     !!activeGame &&
     effectiveMode !== "hotseat" &&
@@ -935,7 +949,8 @@ export default function StartPage({
     !(activeGame.id === "warcaby" && effectiveMode === "komputer") &&
     !(activeGame.id === "wilki" && effectiveMode === "komputer") &&
     !(activeGame.id === "kropki" && effectiveMode === "komputer") &&
-    !(activeGame.id === "chinczyk" && effectiveMode === "komputer");
+    !(activeGame.id === "chinczyk" && effectiveMode === "komputer") &&
+    !(activeGame.id === "kapitan" && effectiveMode === "komputer");
   const showKolkoAiSeat =
     activeGame?.id === "kolko" && effectiveMode === "komputer";
   const showWarcabyAiSeat =
@@ -951,6 +966,9 @@ export default function StartPage({
   const showChinczykAiSeat =
     activeGame?.id === "chinczyk" && effectiveMode === "komputer";
   const showChinczykEnd = activeGame?.id === "chinczyk";
+  const showKapitanAiSeat =
+    activeGame?.id === "kapitan" && effectiveMode === "komputer";
+  const showKapitanNote = activeGame?.id === "kapitan";
   const showBoardSize = activeGame?.id === "kropki";
   const showLinkDistance = activeGame?.id === "kropki";
   const showSeries = activeGame?.id === "kolko";
@@ -971,6 +989,8 @@ export default function StartPage({
       showKropkiAiSeat ||
       showChinczykAiSeat ||
       showChinczykEnd ||
+      showKapitanAiSeat ||
+      showKapitanNote ||
       showBoardSize ||
       showLinkDistance ||
       showSeries ||
@@ -996,7 +1016,9 @@ export default function StartPage({
                 ? normalizeKropkiDifficulty(raw)
                 : gameId === "chinczyk"
                   ? normalizeChinczykDifficulty(raw)
-                  : raw;
+                  : gameId === "kapitan"
+                    ? normalizeKapitanDifficulty(raw)
+                    : raw;
       return `AI (${aiLevelLabel(level)})`;
     };
     if (effectiveMode === "komputer") {
@@ -2100,6 +2122,69 @@ export default function StartPage({
                                       </div>
                                     )}
 
+                                    {showKapitanAiSeat && (
+                                      <div className="config-seats">
+                                        <div className="config-seat">
+                                          <span className="config-seat-index">
+                                             {t("AI")} </span>
+                                          <span className="config-seat-name kolko-seat-name">
+                                            <strong>{t("Pozostali gracze")}</strong>
+                                            <small>
+                                              {config.seats
+                                                .slice(1)
+                                                .map(
+                                                  (seat) =>
+                                                    seat.name || "AI",
+                                                )
+                                                .join(", ") || "AI"}
+                                            </small>
+                                          </span>
+                                          <select
+                                            className="config-difficulty"
+                                            value={normalizeKapitanDifficulty(
+                                              config.seats[1]?.difficulty ??
+                                                difficulty,
+                                            )}
+                                            onChange={(event) => {
+                                              const level =
+                                                event.target.value as Difficulty;
+                                              const next: GameConfig = {
+                                                ...config,
+                                                seats: config.seats.map(
+                                                  (seat, index) =>
+                                                    index === 0
+                                                      ? seat
+                                                      : {
+                                                          ...seat,
+                                                          mode: "ai",
+                                                          difficulty: level,
+                                                        },
+                                                ),
+                                              };
+                                              setConfigDraft(next);
+                                              if (
+                                                lobbyHost &&
+                                                expandedGameId
+                                              ) {
+                                                syncLobbyConfig(
+                                                  expandedGameId,
+                                                  next,
+                                                );
+                                              }
+                                            }}
+                                            aria-label={t("Poziom AI")}
+                                          >
+                                            <option value="easy">
+                                               {t("Łatwy")} </option>
+                                            <option value="medium">
+                                               {t("Średni")} </option>
+                                            <option value="hard">
+                                               {t("Trudny")} </option>
+                                          </select>
+                                        </div>
+                                      </div>
+                                    )}
+
                                     {showChinczykEnd && (
                                       <div className="config-field">
                                         <span className="config-label">
@@ -2609,6 +2694,16 @@ export default function StartPage({
                                           : effectiveMode === "hotseat"
                                             ? t("Gra na jednym urządzeniu, gracze na zmianę.")
                                             : t("Gość, który opuści grę w trakcie partii, oddaje walkowerem — jego pionki znikają, a gra toczy się dalej między pozostałymi.")}
+                                      </p>
+                                    )}
+
+                                    {showKapitanNote && (
+                                      <p className="config-note">
+                                        {effectiveMode === "komputer"
+                                          ? t("Kapitan: 5 kości, 3 rzuty, 5 rund. Wygrywa najwyższa suma ładunku.")
+                                          : effectiveMode === "hotseat"
+                                            ? t("Gra na jednym urządzeniu, gracze na zmianę.")
+                                            : t("Gość, który opuści grę w trakcie partii, oddaje walkowerem — wygrywa przeciwnik.")}
                                       </p>
                                     )}
                                   </section>

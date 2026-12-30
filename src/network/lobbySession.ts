@@ -109,6 +109,17 @@ import {
   type ChinczykGameState,
 } from "../chinczyk/chinczyk";
 import { isChinczykGameState } from "../chinczyk/storage";
+import { chooseKapitanAIAction } from "../kapitan/ai";
+import {
+  kapitanReducer,
+  kapitanSeatToMove,
+  createKapitanGame,
+  normalizeKapitanDifficulty,
+  KAPITAN_AI_DELAY,
+  type KapitanAction,
+  type KapitanGameState,
+} from "../kapitan/kapitan";
+import { isKapitanGameState } from "../kapitan/storage";
 import {
   createStatkiGame,
   statkiReducer,
@@ -135,7 +146,8 @@ export type LobbyGameId =
   | "warcaby"
   | "wilki"
   | "kropki"
-  | "chinczyk";
+  | "chinczyk"
+  | "kapitan";
 export type LobbyGameState =
   | GameState
   | PanGameState
@@ -147,7 +159,8 @@ export type LobbyGameState =
   | WarcabyGameState
   | WilkiGameState
   | KropkiGameState
-  | ChinczykGameState;
+  | ChinczykGameState
+  | KapitanGameState;
 export type LobbyStatus = "connecting" | "connected" | "disconnected" | "playing";
 
 export interface LobbyPlayer {
@@ -233,6 +246,9 @@ export function lobbyPlayerCountFor(
   if (gameId === "memory") {
     return Math.min(4, Math.max(1, wanted ?? 4));
   }
+  if (gameId === "kapitan") {
+    return Math.min(4, Math.max(2, wanted ?? 4));
+  }
   return Math.min(4, Math.max(2, wanted ?? 4));
 }
 
@@ -258,6 +274,8 @@ export function lobbyGameLabel(gameId: LobbyGameId): string {
       return "Kropki";
     case "chinczyk":
       return "Chińczyk";
+    case "kapitan":
+      return "Kapitan";
     default:
       return "Tysiąc";
   }
@@ -321,6 +339,7 @@ type LobbyMessage =
   | { type: "wilki-action"; action: WilkiAction }
   | { type: "kropki-action"; action: KropkiAction }
   | { type: "chinczyk-action"; action: ChinczykAction }
+  | { type: "kapitan-action"; action: KapitanAction }
   | { type: "rename"; name: string }
   | { type: "join-declined"; reason?: string }
   | {
@@ -386,6 +405,7 @@ export interface LobbySession {
   sendWilkiAction: (action: WilkiAction) => void;
   sendKropkiAction: (action: KropkiAction) => void;
   sendChinczykAction: (action: ChinczykAction) => void;
+  sendKapitanAction: (action: KapitanAction) => void;
   destroy: () => void;
 }
 
@@ -411,6 +431,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   let wilki: WilkiGameState | null = null;
   let kropki: KropkiGameState | null = null;
   let chinczyk: ChinczykGameState | null = null;
+  let kapitan: KapitanGameState | null = null;
   let timer: number | null = null;
 
   interface HostMatchSeat {
@@ -622,6 +643,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           "medium",
       );
     }
+    if (kapitan) {
+      return normalizeKapitanDifficulty(
+        kapitan.aiLevels?.[Math.max(0, seat - 1)] ??
+          pendingGame?.aiLevel ??
+          "medium",
+      );
+    }
     return pendingGame?.aiLevel ?? "hard";
   }
 
@@ -774,6 +802,7 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     wilki = null;
     kropki = null;
     chinczyk = null;
+    kapitan = null;
     started = false;
     status = "connected";
     error = "";
@@ -915,6 +944,27 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
       }
       state.humanSeats = humans;
       chinczyk = state;
+    } else if (gameConfig.gameId === "kapitan") {
+      const level = normalizeKapitanDifficulty(gameConfig.aiLevel);
+      const playerCount = lobbyPlayerCountFor("kapitan", gameConfig.playerCount);
+      const state = createKapitanGame(
+        config.random,
+        selfName,
+        level,
+        Array.from({ length: Math.max(0, playerCount - 1) }, () => level),
+        { playerCount, humanSeats: [0] },
+      );
+      // Miejsca przyjętych gości dostają swoje imiona i są ludzkie; resztę gra AI.
+      const humans: number[] = [0];
+      state.playerNames[0] = selfName;
+      for (const guest of guests.values()) {
+        if (guest.seat >= 1 && guest.seat < playerCount && guest.connected) {
+          state.playerNames[guest.seat] = guest.name;
+          humans.push(guest.seat);
+        }
+      }
+      state.humanSeats = [...humans].sort((a, b) => a - b);
+      kapitan = state;
     } else if (gameConfig.gameId === "statki") {
       const state = createStatkiGame(
         config.random,
@@ -1057,6 +1107,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           state: filterChinczykForGuest(chinczyk),
           seat: guest.seat,
         });
+      } else if (kapitan) {
+        hub?.sendTo(guest.id, {
+          type: "game-start",
+          gameId: "kapitan",
+          state: filterKapitanForGuest(kapitan),
+          seat: guest.seat,
+        });
       }
     }
     push();
@@ -1092,6 +1149,9 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     } else if (chinczyk) {
       config.onGameStart?.("chinczyk", chinczyk);
       scheduleChinczyk();
+    } else if (kapitan) {
+      config.onGameStart?.("kapitan", kapitan);
+      scheduleKapitan();
     }
   }
 
@@ -1740,6 +1800,82 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
     scheduleChinczyk();
   }
 
+  function broadcastKapitan() {
+    if (!kapitan) return;
+    const publicState = filterKapitanForGuest(kapitan);
+    for (const guest of guests.values()) {
+      if (
+        guest.seat < 0 ||
+        guest.seat >= kapitan.playerCount ||
+        !guest.connected
+      ) {
+        continue;
+      }
+      hub?.sendTo(guest.id, {
+        type: "state-update",
+        gameId: "kapitan",
+        state: publicState,
+      });
+    }
+    config.onGameState?.("kapitan", kapitan);
+    push();
+  }
+
+  /**
+   * Host Kapitana: RNG (rzuty kośćmi) należy wyłącznie do gospodarza —
+   * `kapitanReducer` z `config.random`. Goście przysyłają tylko akcje.
+   * Miejsca bez człowieka (brak gościa / rozłączenie) gra AI.
+   */
+  function scheduleKapitan() {
+    clearTimer();
+    if (!isHost || !kapitan || !started) return;
+    if (kapitan.phase !== "playing") return;
+    const seat = kapitanSeatToMove(kapitan);
+    if (humanSeats().has(seat)) return;
+    const level = aiLevelForSeat(seat);
+    const snapshot = kapitan;
+    const base = KAPITAN_AI_DELAY[config.speed()] ?? KAPITAN_AI_DELAY.normal;
+    timer = window.setTimeout(() => {
+      timer = null;
+      if (!kapitan || destroyed || kapitan !== snapshot) return;
+      if (kapitan.phase !== "playing" || kapitanSeatToMove(kapitan) !== seat) {
+        return;
+      }
+      const action = chooseKapitanAIAction(kapitan, level, config.random);
+      if (!action) return;
+      const next = kapitanReducer(kapitan, action, config.random);
+      if (next === kapitan) return;
+      kapitan = next;
+      broadcastKapitan();
+      scheduleKapitan();
+    }, Math.max(450, base));
+  }
+
+  /**
+   * Wyjście gościa z partii Kapitana (rozłączenie albo „Wyjdź” w trakcie
+   * gry) to walkower: miejsce wypada, gra toczy się dalej, salonik zostaje.
+   */
+  function forfeitKapitanGuest(name: string, seat: number): boolean {
+    if (!kapitan || kapitan.phase !== "playing") return false;
+    const next = kapitanReducer(kapitan, { type: "ABANDON", seat });
+    if (next === kapitan) return false;
+    kapitan = next;
+    broadcastKapitan();
+    scheduleKapitan();
+    system(`${name} opuścił grę — walkower.`);
+    return true;
+  }
+
+  /** Host stosuje akcję Kapitana (swoją własną albo zweryfikowaną od gościa). */
+  function applyKapitan(action: KapitanAction) {
+    if (!kapitan) return;
+    const next = kapitanReducer(kapitan, action, config.random);
+    if (next === kapitan) return;
+    kapitan = next;
+    broadcastKapitan();
+    scheduleKapitan();
+  }
+
   function broadcastStatki() {
     if (!statki) return;
     for (const guest of guests.values()) {
@@ -1944,6 +2080,24 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
   }
 
   /**
+   * Gość Kapitana może wykonać akcję wyłącznie ze swojego miejsca.
+   * Legalność (tura, stan kości) sprawdza reducer gospodarza.
+   */
+  function ownsKapitan(action: KapitanAction, seat: number): boolean {
+    if (!action || typeof action !== "object") return false;
+    if (
+      action.type !== "ROLL" &&
+      action.type !== "REROLL_CARGO" &&
+      action.type !== "CONFIRM" &&
+      action.type !== "RESIGN" &&
+      action.type !== "ABANDON"
+    ) {
+      return false;
+    }
+    return Number.isInteger(action.seat) && action.seat === seat;
+  }
+
+  /**
    * Gość Statków może tylko potwierdzić własną flotę i strzelać ze swojego
    * miejsca. Ustawianie floty (PLACE/ADD_CELL/ROTATE/RANDOMIZE) zostaje
    * lokalne u gościa do chwili SETUP.
@@ -2065,6 +2219,16 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         ) {
           return;
         }
+        // Kapitan: „Wyjdź” gościa w trakcie partii to walkower.
+        if (
+          started &&
+          kapitan &&
+          kapitan.phase === "playing" &&
+          guest.seat >= 1 &&
+          forfeitKapitanGuest(guest.name, guest.seat)
+        ) {
+          return;
+        }
         if (started || hostMatch) hostReturnToLobby();
         return;
       }
@@ -2145,6 +2309,13 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         applyChinczyk(message.action);
         return;
       }
+      case "kapitan-action": {
+        const guest = guests.get(guestId);
+        if (!guest || !kapitan || guest.seat < 0 || guest.seat > 3) return;
+        if (!ownsKapitan(message.action, guest.seat)) return;
+        applyKapitan(message.action);
+        return;
+      }
       default:
         return;
     }
@@ -2213,7 +2384,8 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
           message.gameId !== "warcaby" &&
           message.gameId !== "wilki" &&
           message.gameId !== "kropki" &&
-          message.gameId !== "chinczyk"
+          message.gameId !== "chinczyk" &&
+          message.gameId !== "kapitan"
         ) {
           return;
         }
@@ -2246,6 +2418,12 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         if (
           message.gameId === "chinczyk" &&
           !isChinczykGameState(message.state)
+        ) {
+          return;
+        }
+        if (
+          message.gameId === "kapitan" &&
+          !isKapitanGameState(message.state)
         ) {
           return;
         }
@@ -2376,6 +2554,12 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         ) {
           return;
         }
+        if (
+          message.gameId === "kapitan" &&
+          !isKapitanGameState(message.state)
+        ) {
+          return;
+        }
         config.onGameState?.(message.gameId, message.state);
         return;
       }
@@ -2458,6 +2642,16 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
             ) {
               // SPEC 31: wyjście gościa w trakcie partii Chińczyka to walkower.
               if (!forfeitChinczykGuest(name, guest.seat)) {
+                system(`${name} opuścił salonik.`);
+              }
+            } else if (
+              kapitan &&
+              seatedInGame &&
+              guest.seat >= 1 &&
+              kapitan.phase === "playing"
+            ) {
+              // Kapitan: wyjście gościa w trakcie partii to walkower.
+              if (!forfeitKapitanGuest(name, guest.seat)) {
                 system(`${name} opuścił salonik.`);
               }
             } else if (warcaby && seatedInGame && guest.seat === 1) {
@@ -2850,6 +3044,14 @@ export function createLobbySession(config: LobbySessionConfig): LobbySession {
         hub?.send({ type: "chinczyk-action", action });
       }
     },
+    sendKapitanAction(action: KapitanAction) {
+      if (destroyed) return;
+      if (isHost) {
+        applyKapitan(action);
+      } else {
+        hub?.send({ type: "kapitan-action", action });
+      }
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -2931,6 +3133,11 @@ function filterChinczykForGuest(state: ChinczykGameState): ChinczykGameState {
   return structuredClone(state);
 }
 
+/** Stan Kapitana dla gościa: wyniki, kości i dziennik są jawne — kopia. */
+function filterKapitanForGuest(state: KapitanGameState): KapitanGameState {
+  return structuredClone(state);
+}
+
 
 /**
  * Stan Statków dla gościa: własna flota jawna, flota przeciwnika bez pól
@@ -2970,7 +3177,8 @@ export function isGameConfig(value: unknown): value is LobbyGameConfig {
       config.gameId === "warcaby" ||
       config.gameId === "wilki" ||
       config.gameId === "kropki" ||
-      config.gameId === "chinczyk") &&
+      config.gameId === "chinczyk" ||
+      config.gameId === "kapitan") &&
     typeof config.playerCount === "number" &&
     typeof config.aiLevel === "string" &&
     // SPEC 31: Chińczyk ma swoje limity — 2–4 miejsca i 3 poziomy AI.
@@ -2981,6 +3189,20 @@ export function isGameConfig(value: unknown): value is LobbyGameConfig {
         (config.aiLevel === "easy" ||
           config.aiLevel === "medium" ||
           config.aiLevel === "hard"))) &&
+    // Kapitan: 2–4 miejsca i 3 poziomy AI, bez dodatkowych pól w configu.
+    (config.gameId !== "kapitan" ||
+      (Number.isInteger(config.playerCount) &&
+        config.playerCount >= 2 &&
+        config.playerCount <= 4 &&
+        (config.aiLevel === "easy" ||
+          config.aiLevel === "medium" ||
+          config.aiLevel === "hard") &&
+        config.fleetVariant == null &&
+        config.targetWins == null &&
+        config.hostRole == null &&
+        config.boardSize == null &&
+        config.linkDistance == null &&
+        config.endMode == null)) &&
     (config.endMode == null ||
       config.endMode === "first" ||
       config.endMode === "full") &&

@@ -130,6 +130,28 @@ export const ENGINE_EN_PATTERNS: Array<[RegExp, string]> = [
   [/^Wilki nie mają legalnego ruchu — wygrywa (.+) \(Owca\)!$/, "Wolves have no legal move — $1 (Sheep) wins!"],
   [/^Remis: ta sama pozycja powtórzyła się (\d+)\. raz\.$/, "Draw: the same position repeated for the $1st time."],
   [/^Remis: (\d+) półruchów z rzędu bez postępu\.$/, "Draw: $1 plies in a row without progress."],
+
+  // Kapitan
+  [/^Rewanż nr (\d+): Kapitan — (\d+) graczy, (\d+) rund\. Zaczyna (.+)\.$/, "Rematch #$1: Kapitan — $2 players, $3 rounds. $4 starts."],
+  [/^Kapitan — (\d+) graczy, (\d+) rund\. Zaczyna (.+)\.$/, "Kapitan — $1 players, $2 rounds. $3 starts."],
+  [/^(.+): rzut (\d+)\/(\d+) — (\d+(?:, \d+)*)\.$/, "$1: roll $2/$3 — $4."],
+  [/^(.+) odkłada: (.+)\.$/, "$1 sets aside: $2."],
+  [/^(.+): Ładunek (\d+) pkt\.$/, "$1: Cargo $2 pts."],
+  [/^(.+): brak kompletu 6-5-4 — 0 pkt\.$/, "$1: no 6-5-4 set — 0 pts."],
+  [/^Runda (\d+)\. Zaczyna (.+)\.$/, "Round $1. $2 starts."],
+  [/^Dogrywka — runda (\d+)\. Grają: (.+)\. Zaczyna (.+)\.$/, "Sudden death — round $1. Playing: $2. $3 starts."],
+  [/^Koniec partii — wygrywa (.+) po dogrywce \((\d+) pkt\)\.$/, "Game over — $1 wins after sudden death ($2 pts)."],
+  [/^Koniec partii — wygrywa (.+) \((\d+) pkt\)\.$/, "Game over — $1 wins ($2 pts)."],
+  [/^(.+) wygrywa walkowerem — przeciwnik poddał partię\.$/, "$1 wins by forfeit — opponent resigned."],
+  [/^(.+) wygrywa — przeciwnik opuścił grę\.$/, "$1 wins — opponent left the game."],
+  [/^(.+) zostaje jedynym graczem — wygrywa!$/, "$1 is the only player left — wins!"],
+  [/^Koniec partii — brak graczy\. Remis\.$/, "Game over — no players. Draw."],
+  [/^Koniec partii — remis\.$/, "Game over — draw."],
+  [/^najwyższa suma punktów$/, "highest total score"],
+  [/^wygrana po dogrywce$/, "won after sudden death"],
+  [/^przeciwnik poddał partię$/, "opponent resigned"],
+  [/^przeciwnik opuścił grę$/, "opponent left the game"],
+  [/^brak graczy$/, "no players"],
 ];
 
 /** Krótkie tokeny (kolory, role, statki, karty) w zdaniach silnika. */
@@ -151,6 +173,9 @@ export const ENGINE_EN_TOKENS: Array<[RegExp, string]> = [
   [/\bczarna damka\b/g, "black king"],
   [/\bczarny pion\b/g, "black pawn"],
   [/\bOwca\b/g, "Sheep"],
+  [/\bKapitan \(6\)/g, "Captain (6)"],
+  [/\bStatek \(5\)/g, "Ship (5)"],
+  [/\bZałoga \(4\)/g, "Crew (4)"],
   [/\bWilki\b/g, "Wolves"],
   [/\bWilka\b/g, "Wolf"],
   [/\bWilków\b/g, "Wolves"],

@@ -11248,3 +11248,334 @@ button.ttt-cell:focus-visible {
     display: none;
   }
 }
+
+/* ── Gra „Kapitan" (kapitan.table.v1) ───────────────────────────────────
+   Stół dziedziczy układ Warcabów (`.warcaby-*`). Kości to obrazki z
+   `public/kapitan-dice/` (pętla webp → wynik webp → finalny png); animacja
+   jest wyłącznie kosmetyczna, a przy prefers-reduced-motion od razu widać
+   finalny obrazek. Karta wyników: R1..R5 (+ kolumny dogrywki) i SUMA. */
+.game-layout.kapitan-layout {
+  --kapitan-die: clamp(42px, 10.5vw, 62px);
+}
+.game-table.kapitan-table .table-center {
+  top: 86px;
+  bottom: 54px;
+}
+.game-table.kapitan-table .warcaby-board-frame {
+  width: min(100%, 430px, calc(100dvh - 300px));
+  min-width: min(100%, 280px);
+}
+.kapitan-center {
+  gap: 6px;
+}
+.kapitan-table-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  pointer-events: auto;
+}
+.kapitan-dice-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.kapitan-die {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  transition: transform 160ms ease-out;
+}
+.kapitan-die.is-kept {
+  transform: translateY(-2px);
+}
+.kapitan-die-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 13px;
+  color: var(--on-green, #f6efdc);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.kapitan-die-role.is-cargo-role {
+  opacity: 0.72;
+  font-weight: 600;
+}
+.kapitan-die-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--kapitan-die, 52px);
+  height: var(--kapitan-die, 52px);
+  padding: 2px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--table-gold) 52%, transparent);
+  background: color-mix(in srgb, var(--table-chip-bg) 84%, transparent);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 244, 214, 0.12),
+    0 4px 10px rgba(6, 20, 14, 0.26);
+  overflow: hidden;
+}
+.kapitan-die.is-kept .kapitan-die-frame {
+  border-color: var(--table-gold);
+  background: color-mix(in srgb, var(--table-chip-bg) 64%, var(--table-gold));
+}
+.kapitan-die.is-idle .kapitan-die-frame {
+  border-style: dashed;
+  opacity: 0.55;
+  box-shadow: none;
+}
+.kapitan-die.is-cargo .kapitan-die-frame {
+  border-color: color-mix(in srgb, var(--table-gold) 74%, transparent);
+}
+.kapitan-die-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+.kapitan-die-img.is-loop {
+  animation: kapitan-die-tumble 420ms linear infinite;
+}
+.kapitan-die-empty {
+  color: color-mix(in srgb, var(--on-green) 55%, transparent);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+@keyframes kapitan-die-tumble {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translateY(-2px) rotate(-7deg) scale(0.97);
+  }
+  50% {
+    transform: translateY(0) rotate(4deg) scale(1.02);
+  }
+  75% {
+    transform: translateY(-1px) rotate(-3deg) scale(0.99);
+  }
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+}
+.kapitan-dice-row.is-rolling .kapitan-die.is-kept .kapitan-die-img {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--table-gold) 55%, transparent));
+}
+.kapitan-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.kapitan-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.kapitan-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.kapitan-cargo-info {
+  min-height: 15px;
+  color: var(--on-green, #f6efdc);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  opacity: 0.92;
+}
+.kapitan-hud {
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.kapitan-hud-sep {
+  opacity: 0.6;
+}
+.kapitan-opponent-total {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--table-gold) 45%, transparent);
+  background: color-mix(in srgb, var(--table-chip-bg) 78%, transparent);
+  color: var(--on-green, #f6efdc);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.kapitan-scoreboard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  overflow-x: auto;
+  font-variant-numeric: tabular-nums;
+}
+.kapitan-scoreboard-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: max-content;
+  padding: 4px 6px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  font-size: 12px;
+}
+.kapitan-scoreboard-row.is-header {
+  padding-top: 0;
+  padding-bottom: 2px;
+  color: var(--text-muted, #8a8578);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.kapitan-scoreboard-row.is-turn {
+  border-color: color-mix(in srgb, var(--table-gold) 60%, transparent);
+  background: color-mix(in srgb, var(--table-gold) 14%, transparent);
+}
+.kapitan-scoreboard-row.is-winner {
+  border-color: color-mix(in srgb, #2f9e50 60%, transparent);
+  background: color-mix(in srgb, #2f9e50 16%, transparent);
+}
+.kapitan-scoreboard-row.is-out {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.kapitan-scoreboard-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-width: 92px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.kapitan-scoreboard-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+.kapitan-you {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--table-gold) 26%, transparent);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.kapitan-scoreboard-cell {
+  flex: 0 0 27px;
+  text-align: center;
+  font-weight: 600;
+}
+.kapitan-scoreboard-cell.is-extra {
+  color: #b26a00;
+}
+.kapitan-scoreboard-cell.is-total {
+  flex: 0 0 40px;
+  font-weight: 800;
+  color: var(--text-strong, #1f2a24);
+}
+.kapitan-result .warcaby-result-row.is-winner {
+  border-color: color-mix(in srgb, #2f9e50 55%, transparent);
+}
+.kapitan-result .kolko-result-note {
+  margin-top: 6px;
+}
+.app-shell:has(.game-layout.kapitan-layout) .kapitan-aside .score-section {
+  min-width: 0;
+}
+@media (max-width: 380px) {
+  .game-layout.kapitan-layout {
+    --kapitan-die: 40px;
+  }
+  .kapitan-dice-row {
+    gap: 4px;
+  }
+  .kapitan-die-role {
+    max-width: 44px;
+    overflow: hidden;
+    font-size: 7.5px;
+  }
+  .kapitan-btn {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+  .kapitan-scoreboard-name {
+    min-width: 76px;
+    font-size: 11px;
+  }
+  .kapitan-scoreboard-cell {
+    flex-basis: 23px;
+    font-size: 11px;
+  }
+  .kapitan-scoreboard-cell.is-total {
+    flex-basis: 34px;
+  }
+}
+@media (max-height: 560px) and (min-width: 600px) {
+  .game-table.kapitan-table .table-center {
+    top: 0;
+    bottom: 0;
+  }
+  .game-table.kapitan-table .warcaby-board-frame {
+    width: min(100%, 520px, calc(100dvh - 120px));
+    min-width: 0;
+    aspect-ratio: auto;
+    height: min(100%, calc(100dvh - 120px));
+  }
+  .game-layout.kapitan-layout {
+    --kapitan-die: 38px;
+  }
+  .kapitan-table-area {
+    gap: 4px;
+  }
+  .kapitan-die-role {
+    font-size: 7.5px;
+  }
+  .kapitan-btn {
+    min-height: 30px;
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kapitan-die,
+  .kapitan-die-img.is-loop {
+    animation: none !important;
+    transition: none !important;
+  }
+  .kapitan-dice-row.is-rolling .kapitan-die.is-kept .kapitan-die-img {
+    filter: none;
+  }
+}

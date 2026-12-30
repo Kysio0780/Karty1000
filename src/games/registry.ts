@@ -13,7 +13,8 @@ export type GameId =
   | "warcaby"
   | "wilki"
   | "kropki"
-  | "chinczyk";
+  | "chinczyk"
+  | "kapitan";
 export type GameStatus = "gotowa" | "wkrotce";
 /** Kategoria menu głównego (SPEC 20): wybór z logo filtruje listę gier. */
 export type GameCategory = "karty" | "planszowki" | "inne";
@@ -185,6 +186,19 @@ export const GAMES: GameEntry[] = [
     storageKey: "chinczyk.table.v2",
     eyebrow: "PLANSZÓWKI · WYŚCIG DO DOMU",
     headline: "Rzuć szóstkę, obejdź planszę, wróć do domu pierwszy.",
+  },
+  {
+    id: "kapitan",
+    name: "Kapitan",
+    tagline:
+      "Gra w kości dla 2–4 graczy: zdobądź Kapitan (6), Statek (5) i Załogę (4), a potem ustaw jak najlepszy ładunek. Graj z komputerem, lokalnie albo przez Wi-Fi.",
+    rulesSummary:
+      "Kapitan (Gra w kości): Rzuć 5 kośćmi i zdobądź kolejno Kapitan (6), Statek (5) oraz Załogę (4) w maksymalnie 3 rzutach. Pozostałe 2 kości tworzą Ładunek (punkty od 2 do 12). Wygrywa gracz, który po 5 rundach uzbiera największą sumę punktów Ładunku.",
+    status: "gotowa",
+    category: "inne",
+    storageKey: "kapitan.table.v1",
+    eyebrow: "INNE · GRA W KOŚCI",
+    headline: "Kapitan, Statek, Załoga — i pełny ładunek.",
   },
 ];
 
